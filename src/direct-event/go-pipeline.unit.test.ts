@@ -365,7 +365,7 @@ describe("Go active local package review", () => {
           yield* Effect.promise(() => put(root, "payment.go", source))
           yield* Effect.promise(() => put(root, "support.go", support))
           if (mode === "budget")
-            for (let i = 0; i < 8; i++)
+            for (let i = 0; i < 16; i++)
               yield* Effect.promise(() => put(root, `sibling${i}.go`, `package payment\ntype Sibling${i} int\n`))
           const { result } = yield* prepare(addEvent(root, ["payment.go"]), {
             policy: {
@@ -571,7 +571,7 @@ describe("Go captured local-module review", () => {
     [
       "large package",
       async (root: string) => {
-        for (let i = 0; i < 8; i++) await put(root, `wire-v2/other${i}.go`, `package domain\ntype Other${i} string\n`)
+        for (let i = 0; i < 16; i++) await put(root, `wire-v2/other${i}.go`, `package domain\ntype Other${i} string\n`)
       }
     ]
   ] as const)

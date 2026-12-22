@@ -20,8 +20,35 @@ const staticRoot = (source: string): string | undefined => {
     const tool = record(data.tool)
     const setuptools = record(tool?.setuptools)
     const mapping = record(setuptools?.["package-dir"])
-    // Only one literal package-dir mapping is adopted. Other loader/root authorities are unavailable.
-    if (tool?.poetry !== undefined || tool?.hatch !== undefined || tool?.pdm !== undefined) return undefined
+    if (tool?.hatch !== undefined || tool?.pdm !== undefined) return undefined
+    if (tool?.poetry !== undefined) {
+      const poetry = record(tool.poetry)
+      if (poetry === undefined || setuptools !== undefined) return undefined
+      if (poetry.packages === undefined) return "."
+      if (!Array.isArray(poetry.packages) || poetry.packages.length === 0) return undefined
+      const roots = new Set<string>()
+      for (const value of poetry.packages) {
+        const entry = record(value)
+        if (
+          entry === undefined ||
+          Object.keys(entry).some((key) => !["include", "from", "format"].includes(key)) ||
+          typeof entry.include !== "string" ||
+          !/^[\p{ID_Start}_][\p{ID_Continue}]*(?:\/[\p{ID_Start}_][\p{ID_Continue}]*)*$/u.test(entry.include) ||
+          (entry.from !== undefined && typeof entry.from !== "string") ||
+          (entry.format !== undefined &&
+            entry.format !== "sdist" &&
+            entry.format !== "wheel" &&
+            (!Array.isArray(entry.format) ||
+              entry.format.length === 0 ||
+              entry.format.some((format) => format !== "sdist" && format !== "wheel")))
+        )
+          return undefined
+        const root = normalize(typeof entry.from === "string" ? entry.from : ".")
+        if (!within(root) || root.split(sep).length > 4) return undefined
+        roots.add(root)
+      }
+      return roots.size === 1 ? [...roots][0] : undefined
+    }
     const find = record(record(setuptools?.packages)?.find)
     const where = find?.where
     if (where !== undefined && (!Array.isArray(where) || where.length !== 1 || typeof where[0] !== "string"))
@@ -62,6 +89,32 @@ export const createPythonGraphPreparation = (
     if (expired() || limits.files < 1 || limits.work < 1) return undefined
     const captures = host.captureCache ?? new Map<string, StableCapture>()
     captures.set(rootPath, rootCapture)
+    const packageAuthorityCache = new Map<string, boolean>()
+    const moduleAuthorityCache = new Map<string, boolean>()
+    const inspectionCache = new Map<string, ReturnType<LanguageAdapter["inspect"]>>()
+    const bindingCache = new Map<string, Map<string, boolean>>()
+    const packageAuthority = (source: string): boolean => {
+      if (!packageAuthorityCache.has(source)) packageAuthorityCache.set(source, staticPackageAuthority(source))
+      return packageAuthorityCache.get(source)!
+    }
+    const moduleAuthority = (source: string): boolean => {
+      if (!moduleAuthorityCache.has(source)) moduleAuthorityCache.set(source, staticModuleAuthority(source))
+      return moduleAuthorityCache.get(source)!
+    }
+    const inspect = (path: string, source: string) => {
+      const key = JSON.stringify([path, source])
+      if (!inspectionCache.has(key)) inspectionCache.set(key, inspectPython(path, source))
+      return inspectionCache.get(key)
+    }
+    const packageBinding = (source: string, name: string): boolean => {
+      let names = bindingCache.get(source)
+      if (names === undefined) {
+        names = new Map()
+        bindingCache.set(source, names)
+      }
+      if (!names.has(name)) names.set(name, hasPackageBinding(source, name))
+      return names.get(name)!
+    }
     const dependencies: string[] = []
     const authority = new Map<string, StableCapture>()
     const failedCaptures = new Set<string>()
@@ -247,7 +300,7 @@ export const createPythonGraphPreparation = (
           if (!available || !stubStatus?.isFile()) return false
         } else if (!sourceStatus.isFile()) return false
         const capture = yield* readAuthority(selected)
-        if (capture === undefined || !staticPackageAuthority(capture.text)) return false
+        if (capture === undefined || !packageAuthority(capture.text)) return false
       }
       return true
     })
@@ -314,8 +367,8 @@ export const createPythonGraphPreparation = (
           // Only initializers are reexport authority. Ordinary modules must own the declaration.
           if (!/__init__\.pyi?$/u.test(target)) return member.includes(".") ? undefined : { path: target, name: member }
           const capture = yield* readAuthority(target)
-          if (capture === undefined || !staticPackageAuthority(capture.text)) return undefined
-          const file = inspectPython(target, capture.text)
+          if (capture === undefined || !packageAuthority(capture.text)) return undefined
+          const file = inspect(target, capture.text)
           const [head, ...tail] = member.split(".")
           if (tail.length > 0) {
             const forwarded = file?.imports.get(head!)
@@ -332,7 +385,7 @@ export const createPythonGraphPreparation = (
               member = [forwarded.name, ...tail].filter(Boolean).join(".")
               continue
             }
-            if (hasPackageBinding(capture.text, head!)) return undefined
+            if (packageBinding(capture.text, head!)) return undefined
             module += (module.endsWith(".") ? "" : ".") + head
             member = tail.join(".")
             continue
@@ -366,9 +419,7 @@ export const createPythonGraphPreparation = (
       limits,
       session: {
         inspect: (path, source, branch) =>
-          branch === "type" && (path === rootPath || staticModuleAuthority(source))
-            ? inspectPython(path, source)
-            : undefined,
+          branch === "type" && (path === rootPath || moduleAuthority(source)) ? inspect(path, source) : undefined,
         importCandidates: () => [],
         resolveImport,
         authorityUsage: usage,

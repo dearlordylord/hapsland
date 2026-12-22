@@ -11,6 +11,12 @@ export const bundledArtifactDomain = (origin: BundledArtifactOrigin): string =>
   `compiler://bend/${origin.compilerVersion}-${origin.compilerSource}/${origin.moduleHash}/Base`
 
 export type TypeDeclaration = {
+  readonly usageContexts?: ReadonlyArray<{
+    readonly source: string
+    readonly startLine: number
+    readonly endLine: number
+  }>
+  readonly bindings?: ReadonlyArray<{ readonly local: string; readonly qualified: string }>
   readonly origin?: BundledArtifactOrigin
   readonly path?: string
   readonly id: string

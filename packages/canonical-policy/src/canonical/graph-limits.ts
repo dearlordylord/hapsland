@@ -14,7 +14,7 @@ export const GRAPH_LIMIT_CEILINGS: GraphLimits = Object.freeze({
   version: 1,
   sourceBytes: 2_097_152,
   treeBytes: 20_480,
-  files: 8,
+  files: 16,
   readBytes: 12_582_912,
   outgoingEdges: 16,
   depth: 4,

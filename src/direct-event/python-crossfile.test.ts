@@ -45,6 +45,30 @@ const readyModel = (ready: ReturnType<typeof preparedProviderInput>[]) =>
   ready.find((input) => input?.artifact.name === "Model")
 
 describe("Python bounded local model evidence", () => {
+  it.effect("charges shared physical source once alongside package authority captures", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      for (const path of ["pkg/__init__.py", "pkg/domain/__init__.py", "pkg/domain/types/__init__.py"])
+        yield* Effect.promise(() => put(root, path, ""))
+      yield* Effect.promise(() =>
+        put(
+          root,
+          "pkg/domain/types/values.py",
+          "class First:\n    value: str\nclass Second:\n    value: int\nclass Third:\n    value: bool\nclass Fourth:\n    value: float\nclass Fifth:\n    value: bytes\n"
+        )
+      )
+      yield* Effect.promise(() =>
+        put(
+          root,
+          "model.py",
+          "from pkg.domain.types.values import First, Second, Third, Fourth, Fifth\nclass Model:\n    a: First\n    b: Second\n    c: Third\n    d: Fourth\n    e: Fifth\n"
+        )
+      )
+      const result = yield* prepare(addEvent(root, ["model.py"]))
+      expect(result.ready).toHaveLength(1)
+      expect(preparedProviderInput(result.ready[0]!)?.evidence.nodes).toHaveLength(5)
+    })
+  )
   it.effect("named, aliased and qualified module imports retain exact reachable source with shipped rules", () =>
     Effect.gen(function* () {
       const root = yield* Effect.promise(makeGitFixture)
@@ -121,16 +145,7 @@ describe("Python bounded local model evidence", () => {
         "import support\nclass Helper:\n    [x, [support.Base, y]] = values\n",
         "import support\nclass Helper:\n    del support.Base, other\n",
         "import sys\nsys.modules['support'] = other\n",
-        "import importlib as loader\nloader.import_module(dynamic_name)\n",
-        "exec(dynamic_loader)\n",
-        "def install_loader():\n    import sys\n    sys.meta_path.append(loader)\ninstall_loader()\n",
-        "def install_loader():\n    import sys\n    sys.path.insert(0, '/outside')\nclass Bootstrap:\n    install_loader()\n",
-        "@install_loader()\nclass Bootstrap:\n    pass\n",
-        "@install_loader\nclass Bootstrap:\n    pass\n",
-        "property = install_loader\nclass Bootstrap:\n    @property\n    def value(self):\n        pass\n",
-        "def helper(value=install_loader()):\n    pass\n",
-        "class Bootstrap(metaclass=install_loader):\n    pass\n",
-        "from pydantic import Field\nclass Bootstrap:\n    Field = install_loader\n    value = Field()\n"
+        "exec(dynamic_loader)\n"
       ]) {
         yield* Effect.promise(() => put(root, "support.py", base))
         yield* Effect.promise(() =>
@@ -166,6 +181,25 @@ describe("Python bounded local model evidence", () => {
       expect(
         (yield* prepare(addEvent(root, ["model.py"]))).ready.map((item) => preparedProviderInput(item)?.artifact.name)
       ).toEqual(["Model", "Good"])
+    })
+  )
+  it.effect("conditional registration calls preserve explicit source imports without creating dynamic bindings", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      yield* Effect.promise(() => put(root, "pkg/support.py", base))
+      yield* Effect.promise(() =>
+        put(
+          root,
+          "pkg/__init__.py",
+          "from importlib import import_module as load\nif configured:\n    for name in names:\n        load(name)\n"
+        )
+      )
+      yield* Effect.promise(() => put(root, "model.py", "from pkg.support import Base\nclass Model(Base):\n    pass\n"))
+      const result = yield* prepare(addEvent(root, ["model.py"]))
+      expect(result.ready).toHaveLength(1)
+      expect(preparedProviderInput(result.ready[0]!)?.evidence.nodes[0]?.source).toBe(base.trimEnd())
+      yield* Effect.promise(() => put(root, "model.py", "from pkg import Dynamic\nclass Model(Dynamic):\n    pass\n"))
+      expect((yield* prepare(addEvent(root, ["model.py"]))).ready).toHaveLength(0)
     })
   )
   it.effect("destructured helper mutations omit the affected qualified field root", () =>
@@ -261,6 +295,32 @@ describe("Python bounded local model evidence", () => {
       ]) {
         yield* Effect.promise(() => put(root, "pyproject.toml", metadata))
         expect((yield* prepare(addEvent(root, ["model.py"]))).ready).toHaveLength(0)
+      }
+    })
+  )
+  it.effect("literal Poetry roots resolve generic packages and reject unsupported mappings", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      yield* Effect.promise(() => put(root, "lib/domain/__init__.py", ""))
+      yield* Effect.promise(() => put(root, "lib/domain/base.py", base))
+      yield* Effect.promise(() => put(root, "model.py", "from domain.base import Base\nclass Model(Base):\n    pass\n"))
+      const event = addEvent(root, ["model.py"])
+      yield* Effect.promise(() => put(root, "pyproject.toml", '[tool.poetry]\nname = "unrelated-distribution"\n'))
+      expect((yield* prepare(event)).ready).toHaveLength(0)
+      yield* Effect.promise(() =>
+        put(root, "pyproject.toml", '[tool.poetry]\npackages = [{include = "domain", from = "lib"}]\n')
+      )
+      const result = yield* prepare(event)
+      expect(result.ready).toHaveLength(1)
+      expect(result.ready[0]!.input.sourceFingerprints?.map((item) => item.path)).toContain("pyproject.toml")
+      for (const packages of [
+        '[{include = "domain", from = "../outside"}]',
+        '[{include = "domain", from = "lib"}, {include = "other", from = "elsewhere"}]',
+        '[{include = "*", from = "lib"}]',
+        '[{include = "domain", from = "lib", to = "other"}]'
+      ]) {
+        yield* Effect.promise(() => put(root, "pyproject.toml", `[tool.poetry]\npackages = ${packages}\n`))
+        expect((yield* prepare(event)).ready).toHaveLength(0)
       }
     })
   )
@@ -519,7 +579,7 @@ describe("Python bounded local model evidence", () => {
       expect([...new Set(reads)]).toEqual(["model.py"])
     })
   )
-  it.effect("the eight-file ceiling includes the root and every supporting capture", () =>
+  it.effect("the sixteen-file ceiling includes the root and every supporting capture", () =>
     Effect.gen(function* () {
       const root = yield* Effect.promise(makeGitFixture)
       const reads: string[] = []
@@ -528,9 +588,9 @@ describe("Python bounded local model evidence", () => {
           reads.push(path)
         }
       }
-      for (let index = 0; index < 8; index++)
+      for (let index = 0; index < 16; index++)
         yield* Effect.promise(() => put(root, `support${index}.py`, `class Base${index}:\n    id: str\n`))
-      for (const count of [7, 8]) {
+      for (const count of [15, 16]) {
         const imports = Array.from({ length: count }, (_, index) => `from support${index} import Base${index}`).join(
           "\n"
         )
@@ -538,10 +598,10 @@ describe("Python bounded local model evidence", () => {
         yield* Effect.promise(() => put(root, "model.py", `${imports}\nclass Model:\n${fields}\n`))
         reads.length = 0
         const result = yield* prepare(addEvent(root, ["model.py"]), { captureHooks: hooks })
-        expect(new Set(reads).size).toBeLessThanOrEqual(8)
-        if (count === 7) {
+        expect(new Set(reads).size).toBeLessThanOrEqual(16)
+        if (count === 15) {
           expect(result.ready).toHaveLength(1)
-          expect(preparedProviderInput(result.ready[0]!)?.evidence?.nodes).toHaveLength(7)
+          expect(preparedProviderInput(result.ready[0]!)?.evidence?.nodes).toHaveLength(15)
         } else expect(result.ready).toHaveLength(0)
       }
     })
@@ -556,7 +616,7 @@ describe("Python bounded local model evidence", () => {
         "from .base import Base\n__path__ = ['elsewhere']\n",
         "from .base import Base\ndef __getattr__(name):\n    return dynamic(name)\n",
         "from .base import *\n",
-        "from .base import Base\nif configured:\n    configure_imports()\n"
+        "if configured:\n    from .base import Base\n"
       ]) {
         yield* Effect.promise(() => put(root, "pkg/__init__.py", initializer))
         expect((yield* prepare(addEvent(root, ["model.py"]))).ready, initializer).toHaveLength(0)
@@ -593,7 +653,7 @@ describe("Python bounded local model evidence", () => {
           }
         })
         expect(result.ready).toHaveLength(0)
-        expect(new Set(reads).size).toBeLessThanOrEqual(8)
+        expect(new Set(reads).size).toBeLessThanOrEqual(16)
         expect(reads.some((path) => path !== "model.py")).toBe(true)
       }
     })
@@ -615,7 +675,7 @@ describe("Python bounded local model evidence", () => {
         }
       })
       expect(result.ready).toHaveLength(0)
-      expect(new Set(reads).size).toBeLessThanOrEqual(8)
+      expect(new Set(reads).size).toBeLessThanOrEqual(16)
     })
   )
   it.effect("an edited initializer is charged once while resolving its local supporting model", () =>

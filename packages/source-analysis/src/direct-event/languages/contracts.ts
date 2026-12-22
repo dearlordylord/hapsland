@@ -6,7 +6,11 @@ import {
   type CaptureDiagnostic,
   type StableCapture
 } from "@hapsland/native-observation/direct-event/capture"
-import type { ReviewArtifact, TypeDeclaration } from "@hapsland/source-artifacts/direct-event/artifact-model"
+import type {
+  ConstantGroup,
+  ReviewArtifact,
+  TypeDeclaration
+} from "@hapsland/source-artifacts/direct-event/artifact-model"
 import type { PhysicalRootIdentity } from "@hapsland/native-observation/direct-event/observation"
 import type { DirectFilePolicy } from "@hapsland/native-observation/direct-event/selection"
 export type TypeExtractionFailure = {
@@ -50,9 +54,12 @@ export type GraphDeclaration = {
     readonly end: { readonly line: number; readonly column: number }
   }
 }
+export type GraphFileDeclaration = Omit<GraphDeclaration, "artifact"> & {
+  readonly artifact: TypeDeclaration | ConstantGroup
+}
 export type GraphFile = {
   readonly supportingDeclarations?: ReadonlyMap<string, GraphDeclaration>
-  readonly declarations: ReadonlyMap<string, GraphDeclaration>
+  readonly declarations: ReadonlyMap<string, GraphFileDeclaration>
   readonly imports: ReadonlyMap<string, { readonly path: string; readonly name: string }>
 }
 export type GraphFacts = {

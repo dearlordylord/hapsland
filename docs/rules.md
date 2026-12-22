@@ -41,6 +41,18 @@ New setup provisions seven defaults: `meaningless_combinations`,
 Repeated setup preserves existing selections and user-edited files.
 Use `hapsland rules disable --id <authored-id> --scope personal` to disable a rule.
 
+`bare_domain_value` checks whether a primitive representation loses a meaningful
+distinction established by the available source. It has no inventory of domain
+concepts that automatically require their own types. A primitive type or a
+suggestive name alone does not establish a finding. The same criterion applies
+to every declaration, including storage and transport shapes. Insufficient
+source evidence does not justify inventing a missing distinction.
+It checks each declared value position, including optional values and container
+elements. Nominal types preserve static identity; transparent aliases do not.
+Text accepted for later interpretation is judged by its input contract, rather
+than by the meaning of the parser's result. This does not exempt storage or
+transport records from distinctions their own contracts already establish.
+
 The [historical nine-rule comparison](./abide-contextual-review-study.md) and
 [larger-declaration comparison](./abide-large-declaration-study.md) summarize
 classifier observations for their original rule definitions and inputs.

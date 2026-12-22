@@ -14,7 +14,7 @@ const MAX_CANDIDATE_NODES = 128
 const MAX_CANDIDATE_EDGES = 128
 const sha256 = (value: string): string => createHash("sha256").update(value, "utf8").digest("hex")
 export const CANDIDATE_RENDERER_DIGEST = sha256(
-  "candidate-semantic-evidence/1:artifact(kind,name,domain,source):evidence(rootId,nodes[id,kind,name,domain,source,origin?,order],edges[from,to?,kind,symbol,reason?,order];omitted-symbol=bounded-opaque-source):inputContract(id,completeness,projectionFingerprint,rendererVersion,rendererDigest)"
+  "candidate-semantic-evidence/1:artifact(kind,name,domain,source,bindings?,usageContexts?):evidence(rootId,nodes[id,kind,name,domain,source,bindings?,origin?,order],edges[from,to?,kind,symbol,reason?,order];omitted-symbol=bounded-opaque-source):inputContract(id,completeness,projectionFingerprint,rendererVersion,rendererDigest)"
 )
 
 type Kind =
@@ -33,9 +33,11 @@ type Artifact = Readonly<{
   name: string
   domain: string
   source: string
+  usageContexts?: ReadonlyArray<{ readonly source: string; readonly startLine: number; readonly endLine: number }>
+  bindings?: ReadonlyArray<{ readonly local: string; readonly qualified: string }>
   origin?: BundledArtifactOrigin
 }>
-type Node = Artifact & Readonly<{ order: number }>
+type Node = Omit<Artifact, "usageContexts"> & Readonly<{ order: number }>
 type Edge =
   | Readonly<{ from: string; to: string; kind: "expanded" | "included"; symbol: string; order: number }>
   | Readonly<{
@@ -73,7 +75,14 @@ export type CandidateReviewInput = Readonly<{
   edges: ReadonlyArray<Edge>
 }>
 export type RenderedCandidateReviewInput = Readonly<{
-  artifact: Readonly<{ kind: Kind; name: string; domain: string; source: string }>
+  artifact: Readonly<{
+    kind: Kind
+    name: string
+    domain: string
+    source: string
+    usageContexts?: ReadonlyArray<{ readonly source: string; readonly startLine: number; readonly endLine: number }>
+    bindings?: ReadonlyArray<{ readonly local: string; readonly qualified: string }>
+  }>
   evidence: Readonly<{ rootId: string; nodes: ReadonlyArray<Node>; edges: ReadonlyArray<Edge> }>
   inputContract: Readonly<{
     id: CandidateReviewInput["contract"]
@@ -145,17 +154,66 @@ const artifactIdentityValid = (item: Record<string, unknown>): boolean =>
   item.id === `${item.domain}:${item.kind}:${item.name}`
 const validOrder = (value: unknown): boolean => Number.isSafeInteger(value) && Number(value) >= 0
 
-const artifact = (value: unknown, ordered: boolean): Artifact | Node | undefined => {
+function artifact(value: unknown, ordered: false): Artifact | undefined
+function artifact(value: unknown, ordered: true): Node | undefined
+function artifact(value: unknown, ordered: boolean): Artifact | Node | undefined {
   const item = record(value)
   if (
     item === undefined ||
     !exactKeys(
       item,
       ordered
-        ? ["id", "kind", "name", "domain", "source", "order", ...(item.origin === undefined ? [] : ["origin"])]
-        : ["id", "kind", "name", "domain", "source"]
+        ? [
+            "id",
+            "kind",
+            "name",
+            "domain",
+            "source",
+            "order",
+            ...(item.origin === undefined ? [] : ["origin"]),
+            ...(item.bindings === undefined ? [] : ["bindings"])
+          ]
+        : [
+            "id",
+            "kind",
+            "name",
+            "domain",
+            "source",
+            ...(item.bindings === undefined ? [] : ["bindings"]),
+            ...(item.usageContexts === undefined ? [] : ["usageContexts"])
+          ]
     ) ||
     !artifactIdentityValid(item) ||
+    (item.bindings !== undefined &&
+      (!Array.isArray(item.bindings) ||
+        item.bindings.length > 16 ||
+        !item.bindings.every((binding) => {
+          const entry = record(binding)
+          return (
+            entry !== undefined &&
+            exactKeys(entry, ["local", "qualified"]) &&
+            referenceName(entry.local) &&
+            referenceName(entry.qualified)
+          )
+        }))) ||
+    (item.usageContexts !== undefined &&
+      (ordered ||
+        !Array.isArray(item.usageContexts) ||
+        item.usageContexts.length > 4 ||
+        !item.usageContexts.every((context) => {
+          const entry = record(context)
+          return (
+            entry !== undefined &&
+            exactKeys(entry, ["source", "startLine", "endLine"]) &&
+            source(entry.source) &&
+            Number.isSafeInteger(entry.startLine) &&
+            Number(entry.startLine) >= 1 &&
+            Number.isSafeInteger(entry.endLine) &&
+            Number(entry.endLine) >= Number(entry.startLine) &&
+            entry.source.split("\n").length === Number(entry.endLine) - Number(entry.startLine) + 1
+          )
+        }) ||
+        item.usageContexts.reduce((bytes, context) => bytes + Buffer.byteLength(context.source, "utf8"), 0) > 4096)) ||
     (ordered && !validOrder(item.order))
   )
     return undefined
@@ -340,7 +398,14 @@ export const renderCandidateReviewInput = (
   if (ordered === undefined) return invalid()
   const { orderedNodes, orderedEdges } = ordered
   const tree = {
-    artifact: { kind: root.kind, name: root.name, domain: root.domain, source: root.source },
+    artifact: {
+      kind: root.kind,
+      name: root.name,
+      domain: root.domain,
+      source: root.source,
+      ...(root.bindings === undefined ? {} : { bindings: root.bindings }),
+      ...(root.usageContexts === undefined ? {} : { usageContexts: root.usageContexts })
+    },
     evidence: { rootId: root.id, nodes: orderedNodes, edges: orderedEdges }
   }
   const encodedTree = canonicalValue(tree)

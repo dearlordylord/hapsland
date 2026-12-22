@@ -41,6 +41,37 @@ vi.mock("@hapsland/canonical-policy/canonical/graph-adapter", async (importOrigi
 })
 
 describe("checked local graph budget authority", () => {
+  it.effect("counts the root within the sixteen-file capture boundary", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      for (let index = 0; index < 16; index++)
+        yield* Effect.promise(() => put(root, `part${index}.ts`, `export interface Part${index} { value: string }`))
+      for (const count of [15, 16]) {
+        const source =
+          Array.from({ length: count }, (_, index) => `import type { Part${index} } from "./part${index}"`).join("\n") +
+          "\nexport interface Root {\n" +
+          Array.from({ length: count }, (_, index) => `  value${index}: Part${index}`).join("\n") +
+          "\n}"
+        yield* Effect.promise(() => put(root, "root.ts", source))
+        const observation = yield* adaptCodexDirectEvent(addEvent(root, ["root.ts"]))
+        if (!observation) throw new Error("fixture adaptation failed")
+        const selected = yield* eligibleNamedPath(root, "root.ts", DEFAULT_DIRECT_FILE_POLICY, observation.rootIdentity)
+        if (!selected) throw new Error("root not selected")
+        const capture = yield* captureStable(root, selected, {}, observation.rootIdentity)
+        if (capture.status !== "captured") throw new Error("root not captured")
+        const unit = yield* resolveGraphUnit("root.ts", capture.capture, "Root", {
+          root,
+          rootIdentity: observation.rootIdentity,
+          policy: DEFAULT_DIRECT_FILE_POLICY
+        })
+        expect(unit).toBeDefined()
+        const references = unit!.root.references
+        expect(references.filter((ref) => ref.kind === "expanded")).toHaveLength(15)
+        expect(references.filter((ref) => ref.kind === "omitted")).toHaveLength(count === 15 ? 0 : 1)
+      }
+    })
+  )
+
   it.effect("does not use a partial root when Bend rejects the root capture", () =>
     Effect.gen(function* () {
       const root = yield* Effect.promise(makeGitFixture)

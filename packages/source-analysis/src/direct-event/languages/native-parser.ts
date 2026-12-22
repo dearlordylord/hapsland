@@ -43,8 +43,9 @@ export const descendants = (node: SyntaxNode): ReadonlyArray<SyntaxNode> => {
     const current = pending.pop()
     if (current === undefined) continue
     result.push(current)
-    for (let index = current.namedChildren.length - 1; index >= 0; index -= 1) {
-      const child = current.namedChildren[index]
+    const children = current.namedChildren
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      const child = children[index]
       if (child !== undefined) pending.push(child)
     }
   }

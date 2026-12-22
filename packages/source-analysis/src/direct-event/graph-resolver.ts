@@ -201,7 +201,8 @@ const materializeLocalReference = (frame: LocalFrame, reference: FactReference):
     return
   }
   const local = declarationFor(frame.file, reference.bindingName ?? reference.name, reference.expectedKind)
-  const imported = frame.file.imports.get(reference.name)
+  const imported =
+    frame.file.imports.get(reference.bindingName ?? reference.name) ?? frame.file.imports.get(reference.name)
   fileTargets.add(localReferenceTargetKey(frame.path, reference.name, local, imported))
   budget.maxTargetsInFile = Math.max(budget.maxTargetsInFile, fileTargets.size)
   if (ambiguousLocalReference(local, imported, reference.expectedKind)) {
@@ -749,8 +750,11 @@ const executeGraphCommand = (frame: GraphFrame): Effect.Effect<GraphCommandResul
 /** Captures that fail semantic inspection still consume the reader's budget. */
 const sourceCaptureUsage = (frame: GraphFrame) => {
   const spent = projectImportGraph(frame.state)
+  const bundledFiles = [...frame.artifactsByTarget.keys()].filter(
+    (target) => frame.pathForTarget.get(target)?.kind === "bundled"
+  ).length
   return {
-    files: Math.max(spent.files, frame.sourceCaptures.size + frame.failedCaptures.size),
+    files: frame.sourceCaptures.size + frame.failedCaptures.size + bundledFiles,
     readBytes: Math.max(
       spent.readBytes,
       [...frame.sourceCaptures.values()].reduce((sum, capture) => sum + capture.byteLength, 0) +

@@ -232,6 +232,7 @@ describe("configuration v1 decoding", () => {
     ["invalid pattern array", '{"version":1,"includes":"src/**"}', "includes"],
     ["retired runtime settings", '{"version":1,"settings":{"deadlineMs":0}}', "settings"],
     ["invalid graph version", '{"version":1,"graphLimits":{"version":null}}', "graphLimits.version"],
+    ["above graph file cap", '{"version":1,"graphLimits":{"version":1,"files":17}}', "graphLimits.files"],
     ["zero graph file cap", '{"version":1,"graphLimits":{"version":1,"files":0}}', "graphLimits.files"],
     [
       "oversized graph tree cap",
@@ -293,7 +294,13 @@ describe("configuration v1 decoding", () => {
 describe("layered selection and provenance", () => {
   it("captures bounded graph limits with field origins and lower-only project policy", () => {
     const original = effectiveGraphLimits(resolveConfiguration([], "/repo"))
-    expect(original).toMatchObject({ version: 1, sourceBytes: 2097152, treeBytes: 20480, readBytes: 12582912 })
+    expect(original).toMatchObject({
+      version: 1,
+      sourceBytes: 2097152,
+      treeBytes: 20480,
+      files: 16,
+      readBytes: 12582912
+    })
     const user = source(
       "user",
       '{"version":1,"graphLimits":{"version":1,"sourceBytes":100,"readBytes":200,"treeBytes":1000}}'

@@ -110,7 +110,7 @@ describe("Pydantic declaration import authority", () => {
     }
   })
 
-  it("keeps dynamic calls and shadowed declaration names from establishing imports", () => {
+  it("keeps unrelated dynamic calls from invalidating static imports", () => {
     for (const setup of [
       "from pydantic import BeforeValidator\nBeforeValidator = custom\nmetadata = BeforeValidator(clean)",
       "from other import BeforeValidator\nmetadata = BeforeValidator(clean)",
@@ -121,11 +121,11 @@ describe("Pydantic declaration import authority", () => {
       "import pydantic as pd\nmetadata = pd.UnknownConstructor(clean)"
     ]) {
       const source = `${setup}\nfrom support import Base\nclass Neighbor(Base):\n    pass\n`
-      expect(inspectGraphFile("model.py", source)?.imports.has("Base") ?? false, setup).toBe(false)
+      expect(inspectGraphFile("model.py", source)?.imports.has("Base") ?? false, setup).toBe(true)
     }
   })
 
-  it.effect("a validator alias does not block an independent model or claim complete validator evidence", () =>
+  it.effect("retains a validator annotation without adding its callback body to type evidence", () =>
     Effect.gen(function* () {
       const root = yield* Effect.promise(makeGitFixture)
       yield* Effect.promise(() =>
@@ -149,8 +149,20 @@ class Validated(BaseModel):
         outcome.status === "ready" ? [outcome.prepared.input.declaration.name] : []
       )
       expect(names).toContain("Price")
-      expect(names).not.toContain("Validated")
-      expect(names).not.toContain("OptionalText")
+      expect(names).toContain("Validated")
+      expect(names).toContain("OptionalText")
+      const validated = result.outcomes.find(
+        (outcome) => outcome.status === "ready" && outcome.prepared.input.declaration.name === "Validated"
+      )
+      if (validated?.status !== "ready") throw new Error("Missing model evidence")
+      const input = preparedProviderInput(validated.prepared)!
+      expect(input.evidence.nodes).toContainEqual(
+        expect.objectContaining({
+          name: "OptionalText",
+          source: "OptionalText: TypeAlias = Annotated[str | None, Before(clean)]"
+        })
+      )
+      expect(input.evidence.nodes.some((node) => node.name === "clean")).toBe(false)
     })
   )
 })
@@ -479,13 +491,19 @@ describe("Python same-file shipped review", () => {
     const source =
       "from pydantic import BaseModel, ConfigDict, field_validator\nclass Model(BaseModel):\n    value: str\n    model_config = ConfigDict(strict=True)\n    @field_validator('value')\n    def validate(cls, value):\n        return value\n"
     const facts = inspectGraphFile("model.py", source)!
-    const declarations = [...facts.declarations.values()].map((fact) => ({
-      path: "model.py",
-      kind: fact.artifact.kind,
-      name: fact.artifact.name,
-      location: fact.location,
-      ...(fact.selectionLocations === undefined ? {} : { selectionLocations: fact.selectionLocations })
-    }))
+    const declarations = [...facts.declarations.values()].flatMap((fact) =>
+      fact.artifact.kind === "constant-group"
+        ? []
+        : [
+            {
+              path: "model.py",
+              kind: fact.artifact.kind,
+              name: fact.artifact.name,
+              location: fact.location,
+              ...(fact.selectionLocations === undefined ? {} : { selectionLocations: fact.selectionLocations })
+            }
+          ]
+    )
     for (const line of [2, 3, 4, 5, 6, 7]) {
       const selected = selectEditedRoots(
         { path: "model.py", operation: "update", source },
@@ -782,5 +800,260 @@ describe("Python same-file shipped review", () => {
       "class Empty:\n    target.value: str"
     ])
       expect(inspectGraphFile("model.py", source)).toBeUndefined()
+  })
+})
+
+describe("standard Python evidence identities", () => {
+  it("resolves static imports beside unrelated executable initialization", () => {
+    const source = `from support import Item
+value = initialize()
+class Bootstrap:
+    config = Settings()
+class Record:
+    item: Item
+`
+    expect(inspectGraphFile("model.py", source)?.imports.get("Item")).toEqual({ path: "support", name: "Item" })
+    expect(inspectGraphFile("model.py", source)?.declarations.get("Record")?.references).toContainEqual({
+      kind: "named",
+      name: "Item"
+    })
+  })
+  it("retains source enum members and generic arguments with ordinary logging initialization", () => {
+    const source = `import logging
+from enum import StrEnum
+from collections.abc import Mapping
+from typing import TypeVar, Generic, Literal, TypeAlias
+logger = logging.getLogger(__name__)
+class Phase(StrEnum):
+    READY = "ready"
+Choice = Literal["first", "second"]
+T = TypeVar("T", bound=Phase)
+NonEmpty: TypeAlias = tuple[T, *tuple[T, ...]]
+class Envelope(Generic[T]):
+    phase: T
+    choices: Mapping[str, tuple[Choice, ...]]
+`
+    const facts = inspectGraphFile("model.py", source)!
+    expect(facts.declarations.has("Phase")).toBe(true)
+    expect(facts.declarations.has("Choice")).toBe(true)
+    expect(facts.declarations.has("T")).toBe(true)
+    expect(facts.declarations.get("NonEmpty")?.references).toEqual([{ kind: "named", name: "T" }])
+    expect(facts.declarations.get("Envelope")?.references.filter((ref) => ref.kind === "unsupported")).toEqual([])
+    expect(facts.declarations.get("Phase")?.artifact.source).toContain('READY = "ready"')
+  })
+})
+
+describe("Python model methods", () => {
+  it.effect("delivers canonical constructor bindings for aliases in exact supporting source", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      for (const constructor of ["NewType", "N"]) {
+        const source = `from typing import NewType${constructor === "N" ? " as N" : ""}
+Key = ${constructor}("Key", str)
+class Model:
+    key: Key
+`
+        yield* Effect.promise(() => put(root, "model.py", source))
+        const prepared = yield* prepare(addEvent(root, ["model.py"]))
+        const selected = prepared.outcomes.find(
+          (outcome) => outcome.status === "ready" && outcome.prepared.input.declaration.name === "Model"
+        )
+        if (selected?.status !== "ready") throw new Error("expected selected model")
+        const input = preparedProviderInput(selected.prepared)!
+        const key = input.evidence.nodes.find((node) => node.name === "Key")!
+        expect(key.source).toBe(`Key = ${constructor}("Key", str)`)
+        expect(key.bindings).toEqual([{ local: constructor, qualified: "typing.NewType" }])
+      }
+    })
+  )
+  it("resolves symbolic defaults through their unshadowed declaration owner", () => {
+    const prefix = 'from enum import StrEnum\nclass Status(StrEnum):\n    READY = "ready"\n'
+    const valid = inspectGraphFile("model.py", prefix + "class Model:\n    value: Status = Status.READY\n")!
+    expect(valid.declarations.get("Model")?.references).toEqual([{ kind: "named", name: "Status" }])
+    const shadowed = inspectGraphFile(
+      "model.py",
+      prefix + "class Model:\n    Status = 1\n    value: int = Status.READY\n"
+    )!
+    expect(shadowed.declarations.get("Model")?.references).toContainEqual({ kind: "unsupported", name: "binding" })
+    expect(shadowed.declarations.get("Model")?.references).not.toContainEqual({ kind: "named", name: "Status" })
+  })
+  it("retains builtin-decorated methods without inventing computed fields", () => {
+    for (const decorator of ["property", "classmethod", "staticmethod"]) {
+      const source = `class Record:
+    value: str
+    @${decorator}
+    def computed(self):
+        return dynamic()
+`
+      const facts = inspectGraphFile("model.py", source)!
+      expect(facts.declarations.get("Record")?.references).toEqual([])
+      expect(facts.declarations.get("Record")?.artifact.source).toContain("return dynamic()")
+      const shadowed = inspectGraphFile(
+        "model.py",
+        `property = custom
+${source.replace(`@${decorator}`, "@property")}`
+      )!
+      expect(shadowed.declarations.get("Record")?.references).toContainEqual({ kind: "unsupported", name: "behavior" })
+    }
+  })
+})
+
+describe("Python canonical supporting type identities", () => {
+  it("recognizes NamedTuple bases and StrictStr annotations without project declarations", () => {
+    const source = `from typing import NamedTuple as TupleBase
+from pydantic import StrictStr as Text
+class Entry(TupleBase):
+    value: Text
+`
+    const facts = inspectGraphFile("model.py", source)!
+    expect(facts.declarations.get("Entry")?.references).toEqual([])
+    const shadowed = inspectGraphFile("model.py", source.replace("class Entry", "Text = custom\nclass Entry"))!
+    expect(shadowed.declarations.get("Entry")?.references).not.toEqual([])
+  })
+})
+
+describe("Python descriptor value context", () => {
+  it.effect("keeps imported literal values separate from type annotations", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      yield* Effect.promise(() => put(root, "names.py", 'LABEL = "external"\n'))
+      const prefix = "from pydantic import BaseModel, Field, StrictStr\nfrom names import LABEL\n"
+      const valid = prefix + "class Model(BaseModel):\n    y: int = Field(alias=LABEL)\n"
+      yield* Effect.promise(() => put(root, "model.py", valid))
+      const prepared = yield* prepare(addEvent(root, ["model.py"]))
+      const model = prepared.outcomes.find(
+        (outcome) => outcome.status === "ready" && outcome.prepared.input.declaration.name === "Model"
+      )
+      expect(model?.status).toBe("ready")
+      if (model?.status === "ready")
+        expect(preparedProviderInput(model.prepared)?.evidence.nodes).toContainEqual(
+          expect.objectContaining({ kind: "constant-group", name: "LABEL", source: 'LABEL = "external"' })
+        )
+      for (const source of [
+        prefix + "class Model(BaseModel):\n    x: LABEL\n    y: int = Field(alias=LABEL)\n",
+        valid.replace("alias=LABEL", "alias=str"),
+        valid.replace("alias=LABEL", "alias=StrictStr"),
+        valid.replace("    y:", "    LABEL = custom\n    y:")
+      ]) {
+        yield* Effect.promise(() => put(root, "model.py", source))
+        expect(
+          (yield* prepare(addEvent(root, ["model.py"]))).outcomes.some(
+            (outcome) => outcome.status === "ready" && outcome.prepared.input.declaration.name === "Model"
+          )
+        ).toBe(false)
+      }
+    })
+  )
+
+  it.effect("retains a literal alias as supporting value source without creating a constant root", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      const source = `from typing import Annotated, Final
+from pydantic import BaseModel, Field, StrictStr, BeforeValidator
+ALIAS: Final = "external_name"
+def clean(value):
+    return value
+Text = Annotated[StrictStr, BeforeValidator(clean)]
+class Model(BaseModel):
+    value: Text = Field(alias=ALIAS)
+`
+      yield* Effect.promise(() => put(root, "model.py", source))
+      const result = yield* prepare(addEvent(root, ["model.py"]))
+      const ready = result.outcomes.filter((outcome) => outcome.status === "ready")
+      const model = ready.find((outcome) => outcome.prepared.input.declaration.name === "Model")
+      expect(model).toBeDefined()
+      const input = preparedProviderInput(model!.prepared)!
+      expect(input.evidence.nodes).toContainEqual(
+        expect.objectContaining({ kind: "constant-group", name: "ALIAS", source: 'ALIAS: Final = "external_name"' })
+      )
+      expect(ready.some((outcome) => outcome.prepared.input.declaration.name === "ALIAS")).toBe(false)
+      yield* Effect.promise(() =>
+        put(root, "model.py", source.replace('ALIAS: Final = "external_name"', "ALIAS = dynamic()"))
+      )
+      expect(
+        (yield* prepare(addEvent(root, ["model.py"]))).outcomes.some(
+          (outcome) => outcome.status === "ready" && outcome.prepared.input.declaration.name === "Model"
+        )
+      ).toBe(false)
+    })
+  )
+})
+
+describe("Python observed same-file usage", () => {
+  it("retains exact typed union reads and constructor functions without function roots", () => {
+    const source = `class Record:
+    value: str
+class Other:
+    value: str
+Both = Record | Other
+Alias = Both | None
+def consume(renamed: Alias):
+    return renamed.value
+
+def construct():
+    return Record()
+`
+    const file = inspectGraphFile("sample.py", source)!
+    const contexts = file.declarations.get("Record")!.artifact.usageContexts!
+    expect(contexts).toEqual([
+      { source: "def consume(renamed: Alias):\n    return renamed.value", startLine: 7, endLine: 8 },
+      { source: "def construct():\n    return Record()", startLine: 10, endLine: 11 }
+    ])
+    expect(file.declarations.has("consume")).toBe(false)
+    expect(file.declarations.has("construct")).toBe(false)
+  })
+
+  it("does not infer uses through reassignment, nested bodies or a shadowed constructor", () => {
+    const source = `class Record:
+    value: str
+def rebound(item: Record):
+    item = other
+    return item.value
+def nested(item: Record):
+    def inner():
+        return item.value
+def shadowed():
+    Record = other
+    return Record()
+`
+    expect(inspectGraphFile("sample.py", source)!.declarations.get("Record")!.artifact.usageContexts).toBeUndefined()
+  })
+
+  it("keeps the first four complete excerpts and skips oversized functions intact", () => {
+    const small = Array.from(
+      { length: 6 },
+      (_, index) => `def read${index}(item: Record):\n    return item.value\n`
+    ).join("\n")
+    const huge = `def oversized(item: Record):\n    text = "${"x".repeat(4200)}"\n    return item.value\n`
+    const source = `class Record:\n    value: str\n${huge}\n${small}`
+    const contexts = inspectGraphFile("sample.py", source)!.declarations.get("Record")!.artifact.usageContexts!
+    expect(contexts).toHaveLength(4)
+    expect(contexts[0]!.source).toBe("def read0(item: Record):\n    return item.value")
+    expect(contexts.every((context) => source.includes(context.source))).toBe(true)
+  })
+})
+
+describe("Python usage linkage boundaries", () => {
+  it("refuses parameter and generic binder shadowing and non-union expressions", () => {
+    for (const extra of [
+      "def consume(Record):\n    return Record()\n",
+      "def consume[Record](value: Record):\n    return value.value\n",
+      "Alias = (Record | Other) + Record\ndef consume(value: Alias):\n    return value.value\n"
+    ]) {
+      const source = `class Record:\n    value: str\nclass Other:\n    value: str\n${extra}`
+      expect(inspectGraphFile("sample.py", source)?.declarations.get("Record")?.artifact.usageContexts).toBeUndefined()
+    }
+  })
+
+  it("bounds repeated alias expansion without refusing the class declaration", () => {
+    const aliases = Array.from(
+      { length: 8 },
+      (_, index) =>
+        `A${index} = ${Array.from({ length: 16 }, () => (index === 0 ? "Record" : `A${index - 1}`)).join(" | ")}`
+    ).join("\n")
+    const source = `class Record:\n    value: str\n${aliases}\ndef consume(value: A7):\n    return value.value\n`
+    const record = inspectGraphFile("sample.py", source)?.declarations.get("Record")
+    expect(record).toBeDefined()
+    expect(record!.artifact.usageContexts).toBeUndefined()
   })
 })

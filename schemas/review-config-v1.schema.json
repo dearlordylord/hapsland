@@ -347,9 +347,9 @@
         "files": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 8,
+          "maximum": 16,
           "description": "Maximum files read, including the root.",
-          "default": 8
+          "default": 16
         },
         "readBytes": {
           "type": "integer",

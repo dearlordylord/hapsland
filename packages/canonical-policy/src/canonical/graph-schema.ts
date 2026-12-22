@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema"
 import * as SchemaGetter from "effect/SchemaGetter"
 import { Nat, decoder, boundedArray } from "./boundary-schema.ts"
+import { GRAPH_LIMIT_CEILINGS } from "./graph-limits.ts"
 
 // Generated graph output supports bigint; input remains Bend's numeric 48-bit Nat.
 const SafeNatural = Schema.Number.check(
@@ -99,13 +100,13 @@ export const BoundedGraphConstructor = ctor("Bounded", { graph: GraphConstructor
 export const GraphStepConstructor = ctor("BoundedStep", { state: Schema.Unknown, command: GraphCommandSchema })
 export const GraphProfileSchema = Schema.Struct({
   version: Schema.Literal(1),
-  sourceBytes: Nat.check(Schema.isBetween({ minimum: 1, maximum: 2_097_152 })),
-  treeBytes: Nat.check(Schema.isBetween({ minimum: 1, maximum: 20_480 })),
-  files: Nat.check(Schema.isBetween({ minimum: 1, maximum: 8 })),
-  readBytes: Nat.check(Schema.isBetween({ minimum: 1, maximum: 12_582_912 })),
-  outgoingEdges: Nat.check(Schema.isBetween({ minimum: 1, maximum: 16 })),
-  depth: Nat.check(Schema.isBetween({ minimum: 1, maximum: 4 })),
-  work: Nat.check(Schema.isBetween({ minimum: 1, maximum: 128 }))
+  sourceBytes: Nat.check(Schema.isBetween({ minimum: 1, maximum: GRAPH_LIMIT_CEILINGS.sourceBytes })),
+  treeBytes: Nat.check(Schema.isBetween({ minimum: 1, maximum: GRAPH_LIMIT_CEILINGS.treeBytes })),
+  files: Nat.check(Schema.isBetween({ minimum: 1, maximum: GRAPH_LIMIT_CEILINGS.files })),
+  readBytes: Nat.check(Schema.isBetween({ minimum: 1, maximum: GRAPH_LIMIT_CEILINGS.readBytes })),
+  outgoingEdges: Nat.check(Schema.isBetween({ minimum: 1, maximum: GRAPH_LIMIT_CEILINGS.outgoingEdges })),
+  depth: Nat.check(Schema.isBetween({ minimum: 1, maximum: GRAPH_LIMIT_CEILINGS.depth })),
+  work: Nat.check(Schema.isBetween({ minimum: 1, maximum: GRAPH_LIMIT_CEILINGS.work }))
 }).check(Schema.makeFilter((value) => value.readBytes >= value.sourceBytes))
 export const ImportGraphProjectionSchema = Schema.Struct({
   limits: GraphProfileSchema,

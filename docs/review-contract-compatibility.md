@@ -95,7 +95,11 @@ The active input contracts are direct-event/type-shape/v1 and
 direct-event/function/v1. Each request carries one changed root and its
 evidence tree within graph limits with marked omissions. Supporting declarations can come from other
 selected files through local imports the analyzer resolves. They do not become separate
-edited roots. Omitted reference sites may contain opaque expression text, such
+edited roots. Artifacts may carry bounded adapter-proven symbol bindings for
+recognized type constructors. For example, the Python adapter can establish that
+`N` denotes `typing.NewType` while retaining the exact declaration source. These
+facts come from captured lexical bindings, carry no review verdict and participate
+in the canonical projection and renderer identity. Omitted reference sites may contain opaque expression text, such
 as an anonymous callback or dynamic call, rather than a named binding. This
 text remains a size-limited JSON string with its omission reason; it neither adds
 a resolved node nor makes the graph complete. Resolved edges retain their
@@ -200,3 +204,14 @@ tools are unsupported/incomplete rather than inferred Add or Update observations
 
 The previous compatibility assessment for the one-file input remains in Git
 history. Its old prospective gates do not govern the 2026-09-29 decision.
+
+
+## Selected Python usage context
+
+Root artifacts may carry optional `usageContexts`: exact same-file source and
+one-based line ranges for selected observed uses. Supporting nodes do not carry
+these contexts. Renderer identity and the total tree-byte limit include them;
+formats remain version 1. The [Python profile](type-function-review-proposal.md#selected-python-usage-context)
+owns attachment rules and bounds. Contexts are nonexhaustive and do not change
+declaration-closure completeness or make their absence evidence of unrestricted
+meaning. Full-file capture and freshness checks cover their source.

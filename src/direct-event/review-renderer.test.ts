@@ -42,6 +42,76 @@ const fixture = (): CandidateReviewInput => ({
 })
 
 describe("candidate review input renderer", () => {
+  it("preserves bounded same-file root usage and fingerprints its source and location", () => {
+    const input = fixture()
+    const context = { source: "def consume(value: A):\n    return value.b", startLine: 10, endLine: 11 }
+    const candidate = { ...input, artifact: { ...input.artifact, usageContexts: [context] } }
+    const rendered = renderCandidateReviewInput(candidate)!
+    expect(rendered.artifact.source).toBe(input.artifact.source)
+    expect(rendered.artifact.usageContexts).toEqual([context])
+    expect(rendered.inputContract.projectionFingerprint).not.toBe(
+      renderCandidateReviewInput(input)?.inputContract.projectionFingerprint
+    )
+    for (const changed of [
+      { ...context, source: context.source.replace("value.b", "value.c") },
+      { ...context, startLine: 11, endLine: 12 }
+    ]) {
+      expect(
+        renderCandidateReviewInput({ ...candidate, artifact: { ...candidate.artifact, usageContexts: [changed] } })
+          ?.inputContract.projectionFingerprint
+      ).not.toBe(rendered.inputContract.projectionFingerprint)
+    }
+    for (const contexts of [
+      Array(5).fill(context),
+      [{ ...context, source: "x".repeat(4097), endLine: 10 }],
+      [{ ...context, startLine: 0 }],
+      [{ ...context, endLine: 10 }],
+      [{ ...context, extra: true }]
+    ]) {
+      expect(
+        renderCandidateReviewInput({ ...candidate, artifact: { ...candidate.artifact, usageContexts: contexts } })
+      ).toBeUndefined()
+    }
+    expect(renderCandidateReviewInput({ ...candidate, treeBytesLimit: 32 })).toBeUndefined()
+    expect(
+      renderCandidateReviewInput({
+        ...input,
+        nodes: input.nodes.map((node) => ({ ...node, usageContexts: [context] }))
+      })
+    ).toBeUndefined()
+  })
+
+  it("preserves proven bindings without changing source and fingerprints their identity", () => {
+    const input = fixture()
+    const bindings = [{ local: "N", qualified: "typing.NewType" }]
+    const withBindings = {
+      ...input,
+      artifact: { ...input.artifact, bindings },
+      nodes: input.nodes.map((node) => ({ ...node, bindings }))
+    }
+    const rendered = renderCandidateReviewInput(withBindings)!
+    expect(rendered.artifact.source).toBe(input.artifact.source)
+    expect(rendered.artifact.bindings).toEqual(bindings)
+    expect(rendered.evidence.nodes.every((node) => node.bindings?.[0]?.qualified === "typing.NewType")).toBe(true)
+    expect(rendered.inputContract.projectionFingerprint).not.toBe(
+      renderCandidateReviewInput(input)?.inputContract.projectionFingerprint
+    )
+    expect(
+      renderCandidateReviewInput({
+        ...withBindings,
+        artifact: { ...withBindings.artifact, bindings: [{ local: "N", qualified: "typing.TypeVar" }] }
+      })?.inputContract.projectionFingerprint
+    ).not.toBe(rendered.inputContract.projectionFingerprint)
+    for (const invalid of [
+      [{ local: "N", qualified: "typing..NewType" }],
+      [{ local: "N()", qualified: "typing.NewType" }],
+      [{ local: "N", qualified: "typing.NewType", extra: "unexpected" }],
+      Array.from({ length: 17 }, () => bindings[0])
+    ])
+      expect(
+        renderCandidateReviewInput({ ...input, artifact: { ...input.artifact, bindings: invalid } })
+      ).toBeUndefined()
+  })
   it("renders ordered complete evidence with stable version and fingerprint", () => {
     const input = fixture()
     const rendered = renderCandidateReviewInput(input)

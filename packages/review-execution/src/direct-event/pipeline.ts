@@ -1215,7 +1215,9 @@ const candidateRootArtifact = (
       kind: root.artifact.kind,
       name: root.artifact.name,
       domain: path,
-      source: root.artifact.source
+      source: root.artifact.source,
+      ...(root.artifact.bindings === undefined ? {} : { bindings: root.artifact.bindings }),
+      ...(root.artifact.usageContexts === undefined ? {} : { usageContexts: root.artifact.usageContexts })
     }
   }
 }
@@ -1252,6 +1254,7 @@ export const candidateReviewInput = (
       name: child.artifact.name,
       domain,
       source: child.artifact.source,
+      ...(child.artifact.bindings === undefined ? {} : { bindings: child.artifact.bindings }),
       ...(origin === undefined ? {} : { origin }),
       order: nodes.length
     })

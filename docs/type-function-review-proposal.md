@@ -554,24 +554,38 @@ imports do not establish a framework marker.
 Static type expressions include builtin primitives/containers, same-file model
 references, unions with `|`, supported typing containers, literal alternatives,
 Required/NotRequired, simple literal forward annotations, and generic type
-parameters with supported bounds and tuple constraints. Variadic parameters are
+parameters with supported bounds and tuple constraints. Canonical `typing.TypeVar`
+declarations retain their source, bounds and constraints. Implicit aliases with
+supported static type expressions retain their source and referenced types.
+Homogeneous `tuple[T, ...]` and statically unpacked tuple annotations retain their
+element references. Variadic parameters are
 explicitly uncertain. Type-parameter defaults unsupported by the pinned grammar remain
 parse-unavailable. Literal `Annotated` metadata is retained; supported imported
 `Field`, `field`, and `ConfigDict` calls admit literal metadata and traverse
-`default_factory` and ConfigDict `ignored_types` as type references. Unknown executable metadata/defaults,
+`default_factory` and ConfigDict `ignored_types` as type references. Uniquely bound
+literal metadata values can use source-owned constant groups as supporting
+evidence; these constants are not independently selected type roots. Value
+lookups remain separate from type lookups. Known `BeforeValidator` and
+`AfterValidator` descriptors retain direct named callbacks as authored value
+metadata, without proving callback bodies, returns or runtime validation.
+Computed callback expressions and unresolved metadata values remain omissions.
+Unknown executable metadata/defaults,
 conditional class schema statements, assignments through attribute/subscript or
 destructuring targets, mutation of `__annotations__`, and unsupported class-body
 statements (including deletion and assertion) are explicit uncertainty with
 structural attribution. Arbitrary executable class-body expressions,
-custom constructors and decorated methods are explicit uncertainty, without
-helper/function traversal. Known Pydantic declaration constructors for functional validators and serializers,
-field/configuration metadata, aliases, JSON-schema metadata, and constrained-type
-factories preserve static import bindings. The explicit constructor inventory is
-owned by the Python adapter; root reexports and their declared module paths are
-recognized through unshadowed imported identities. Constructing these descriptors
-does not establish the semantics of their callbacks or make executable metadata
-complete. Unknown calls in arguments, shadowed names, dynamic model creation and
-schema-building operations such as `TypeAdapter` remain uncertain.
+custom constructors and unknown method decorators are explicit uncertainty,
+without helper/function traversal. Unshadowed builtin `property`, `classmethod`
+and `staticmethod` decorators may coexist with declared model fields. Their
+method source is retained, but computed properties do not become inferred fields
+and method-only edits do not become model-shape edits. Symbolic field defaults
+retain references to their unshadowed source declaration owners. Module-level
+calls do not invalidate unrelated explicit import bindings. Metadata recognition
+still requires the supported unshadowed standard or framework identity and
+argument form. Constructing a descriptor does not establish callback semantics or
+runtime constraints. Computed metadata arguments and shadowed constructors remain
+uncertain. Dynamic model creation and schema-building operations such as
+`TypeAdapter` do not produce inferred type declarations.
 
 Configuration and validator source is evidence of
 what was authored, never complete runtime constraints. Unknown external types
@@ -579,13 +593,23 @@ remain opaque. Local supporting declarations use the module authority amendment
 below; system dependencies are never traversed and no synthetic framework
 declarations are emitted.
 
+The recognized library module identities are reserved by this static profile.
+Local modules shadowing `typing`, `typing_extensions`, `dataclasses`, `pydantic`,
+`enum`, `collections`, `datetime` or `pathlib` are outside the supported profile.
+This limitation is separate from lexical aliases, rebinding and class-local
+shadowing, which the adapter tracks. Standard enum bases preserve their
+source-defined members; supported standard collection annotations preserve
+their type arguments. Standard date/time and path types are recognized leaves.
+These semantics do not supply built-in definitions for project-specific types.
+
 | Edited root family | Shipped type rules | Evidence and controls |
 | --- | --- | --- |
 | Annotated class and local inherited model | `meaningless_combinations`, `absence_confusion`, `bare_domain_value` | Declared fields and resolved eligible local bases/types; unrelated method source retained |
 | Dataclass | Same three | Imported marker, static options, declared fields; fieldless class is a clear control |
 | Class TypedDict | Same three | Imported marker, field annotations, Required/NotRequired and literal total; empty shape is clear |
 | Static BaseModel | Same three | Authored static field/base/configuration evidence; dynamic behavior is an omission, no runtime schema guarantee |
-| Explicit alias/type statement | Same three | Supported underlying expression and complete reachable eligible local declarations; primitive/fieldless expressions are clear controls where criterion is absent |
+| Explicit or implicit alias/type statement | Same three | Supported underlying expression and complete reachable eligible local declarations; primitive/fieldless expressions are clear controls where criterion is absent |
+| Standard enum subclass | Same three | Exact source members and recognized standard base; custom enum behavior can still make the declaration incomplete |
 | NewType | Same three | Exact nominal wrapper and underlying type; nominal primitive wrapper is a clear control |
 
 All three rules preserve `root-declaration`, `resolved-outbound-types`, and
@@ -607,8 +631,8 @@ containment, exclusions, canonical evidence, and the aggregate limits.
 
 | Authority or binding | Adopted forms | Unavailable forms |
 | --- | --- | --- |
-| Import roots | Conventional repository flat and `src` layouts; one literal setuptools root from captured `pyproject.toml` (`package-dir` with only `""`, or `packages.find.where` with one element) | Competing local module/package or root alternatives; conflicting metadata; `setup.py`/`setup.cfg` authorities; Poetry/Hatch/PDM loader configuration; editable installs, ambient PYTHONPATH, arbitrary loaders |
-| Packages | Conventional packages with a captured `__init__.py` or supporting `__init__.pyi` at every package boundary | Namespace packages, symlink traversal, outside-root paths, dynamic `__path__`/`__getattr__`, loader/path setup calls or conditional initializer authority, wildcard imports |
+| Import roots | Conventional repository flat and `src` layouts; one literal setuptools root from captured `pyproject.toml` (`package-dir` with only `""`, or `packages.find.where` with one element); conventional Poetry layouts or literal `packages` entries sharing one contained `from` root | Competing local module/package or root alternatives; conflicting metadata; `setup.py`/`setup.cfg` authorities; Poetry globs, destination remapping or multiple roots; Hatch/PDM loader configuration; editable installs, ambient PYTHONPATH, arbitrary loaders |
+| Packages | Conventional packages with a captured `__init__.py` or supporting `__init__.pyi` at every package boundary; unrelated conditional registration does not invent or invalidate static bindings | Namespace packages, symlink traversal, outside-root paths, dynamic `__path__`/`__getattr__`, explicit loader-hook/path mutation, conditional relevant bindings, wildcard imports |
 | Imports | Named members, module imports, aliases and qualified names; relative imports within an established package; unique local absolute imports; explicit named initializer reexports, including bounded chains | Star exports, runtime conditional imports, ambiguous or rebound names; ordinary-module forwarding without an owned declaration; unresolved or over-budget chains/cycles |
 | Static types | Positive unshadowed `typing.TYPE_CHECKING` (including aliases/qualification) blocks containing only imports/comments/pass; the same supported simple/literal forward-expression subset as same-file review | Else branches, computed guards/annotations, runtime/type conflicts, lexical shadowing and rebindings |
 | Source and stub | Eligible `.py` governs each module/package route; `.pyi` supplies supporting declarations only when that route has no source implementation | Merging conflicting alternatives; replacing source bodies/constructors with stubs; newly attributing `.pyi` roots |
@@ -625,7 +649,7 @@ generated/vendor, Git-ignore, physical-root and file-kind checks still apply.
 Supporting `.pyi` and the named root-authority file `setup.cfg` are recognized
 context path forms; neither acquires model-root registration.
 
-All authority reads and supporting-source captures share the existing eight-file,
+All authority reads and supporting-source captures share the sixteen-file,
 2 MiB per-source, 12 MiB read, depth-four, sixteen-reference, 128-work, 20 KiB
 canonical-tree and five-second analysis ceilings. Metadata and initializers count
 as files/read bytes; every bounded membership probe and its final revalidation
@@ -646,11 +670,18 @@ invented declaration nodes. Independent complete roots remain eligible when
 another root has an omission. Loader/path effects and imported-namespace mutation
 in edited or supporting modules cannot establish static import authority; effects
 inside an unevaluated function or lambda body do not change module bindings.
-Unknown evaluated calls, including class-body calls, decorators, custom
-metaclasses and function default expressions, make import authority unavailable.
-Recognized declarative dataclass/Pydantic metadata and validator decorators,
-standard method decorators and the declared `typing.NewType` constructor remain
-supported. Independent roots with only self-contained primitive evidence retain
+The general Python amendment authorized on 2026-12-21 uses static source
+declarations and explicit imports, not equivalence to executing Python imports.
+Ordinary initialization calls outside a selected declaration do not invalidate
+unrelated imported bindings. Conditional source bindings still cannot establish
+an unconditional import or reexport. Explicit path, loader-hook and imported
+namespace mutations remain unavailable. Calls that load modules do not themselves
+establish source declarations or exports. Runtime monkeypatching through arbitrary
+helpers, import side effects, decorator execution and framework execution are
+outside this static-source guarantee. Unknown metadata, decorators, custom bases
+and executable schema statements in the selected declaration retain their
+own uncertainty; ignoring unrelated initialization does not make their evidence
+complete. Independent roots with only self-contained primitive evidence retain
 their own authority; unavailable module bindings cannot support cross-file
 declarations. Qualified member chains retain initializer
 binding authority: a bound class or rebound name is never guessed to be a
@@ -774,3 +805,30 @@ The pinned `tree-sitter-go` 0.25.0 grammar and existing `tree-sitter` 0.25.1 run
 Named local array bounds retain their defining constant group. Other computed array-bound expressions remain unsupported evidence; the adapter does not evaluate them.
 
 Constant discovery infers types per binding for explicit named types, direct conversions, aliases, parentheses, unary and arithmetic/bitwise/boolean expressions, shifts from their left operand, and builtin min/max. Comparisons yield an untyped boolean and do not bring their groups into scalar evidence. Named alias identity follows only established package bindings. Expression inference and alias steps spend the same work ceiling; no constant values are computed. Local imported type/alias/conversion/constant bindings can establish typed constant demands across captured packages; their original groups remain intact. Comparisons remain untyped and do not add reverse demands. External qualifiers and dot-import uncertainty remain explicit omissions in relevant groups.
+
+
+## Selected Python usage context
+
+A reviewed Python class may carry `usageContexts` on its root artifact: exact
+same-file function source with one-based start and end lines. The parser selects
+at most four whole excerpts and 4096 UTF-8 source bytes, in source order, from
+at most 256 module-level functions. Type-relationship resolution permits eight
+alias links, expression depth sixteen and 4096 visits per file. Exhaustion omits
+optional context. Oversized excerpts are omitted intact.
+These observations do not change `artifact.source`, create function roots, or
+appear on supporting nodes. Renderer identity and the total tree-byte limit
+include them; formats remain version 1.
+
+A context must have a statically linked direct field read on an annotated
+parameter, including supported unambiguous local union aliases, or a direct
+constructor call of a uniquely bound local class. Ambiguous bindings and local
+shadowing or rebinding prevent attachment. Decorated or generic functions, methods,
+nested-only uses, inferred aliases and cross-file callers are not traversed.
+The exact excerpt retains its governing conditions; a union annotation does not
+prove that every branch handles every union member.
+
+Contexts are selected observed usage, not exhaustive reverse-reference coverage.
+Their absence never establishes unrestricted meaning. Input completeness still
+means declaration dependency closure, not complete coverage of uses. Freshness
+and source capture apply to the owning file, and classification concerns the
+reviewed declaration rather than defects confined to its related functions.

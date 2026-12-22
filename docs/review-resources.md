@@ -97,7 +97,7 @@ The configured graph profile bounds the evidence for one review unit. Projects m
 | --- | --- |
 | `sourceBytes` | 2,097,152 bytes |
 | `treeBytes` | 20,480 bytes |
-| `files` | 8 |
+| `files` | 16 |
 | `readBytes` | 12,582,912 bytes |
 | `outgoingEdges` | 16 |
 | `depth` | 4 |

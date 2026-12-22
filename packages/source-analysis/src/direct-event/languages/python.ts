@@ -5,6 +5,7 @@ import { Parser, Python, type SyntaxNode, descendants } from "./native-parser.ts
 import {
   MAX_TYPE_DECLARATIONS,
   type GraphDeclaration,
+  type GraphFileDeclaration,
   type GraphReference,
   type LanguageAdapter,
   type TypeExtractionFailure
@@ -41,7 +42,17 @@ const rootFor = (source: string): SyntaxNode => {
   parser.setLanguage(Python)
   return (parser.parse(source) as unknown as { rootNode: SyntaxNode }).rootNode
 }
-const standard = new Set(["dataclasses", "typing", "typing_extensions", "pydantic", "__future__"])
+const standard = new Set([
+  "dataclasses",
+  "typing",
+  "typing_extensions",
+  "pydantic",
+  "__future__",
+  "enum",
+  "collections",
+  "datetime",
+  "pathlib"
+])
 /** Visit bindings evaluated in this lexical scope, excluding nested bodies. */
 const scopedNodes = (node: SyntaxNode): SyntaxNode[] => {
   if (node.type === "lambda") return node.childForFieldName("parameters")?.namedChildren.flatMap(scopedNodes) ?? []
@@ -128,6 +139,23 @@ const primitives = new Set([
   "frozenset",
   "tuple"
 ])
+const standardLeaves = new Set([
+  "enum.Enum",
+  "enum.IntEnum",
+  "enum.StrEnum",
+  "enum.Flag",
+  "enum.IntFlag",
+  "datetime.date",
+  "datetime.datetime",
+  "datetime.time",
+  "datetime.timedelta",
+  "pathlib.Path",
+  "pathlib.PurePath",
+  "typing.NamedTuple",
+  "typing_extensions.NamedTuple",
+  "pydantic.StrictStr",
+  "pydantic.types.StrictStr"
+])
 const typingLeaves = new Set(["Any", "Never", "NoReturn", "Self", "LiteralString"])
 const typingContainers = new Set([
   "Optional",
@@ -160,7 +188,8 @@ const scopedIdentity = (text: string, scope: Scope): string | undefined => {
   return scope.parameters.has(head) || scope.shadowed.has(head) ? undefined : identityFor(text, scope.bindings)
 }
 const references = (node: SyntaxNode, scope: Scope): GraphReference[] => {
-  if (node.type === "type") return node.namedChildren.flatMap((child) => references(child, scope))
+  if (["type", "splat_type", "list_splat"].includes(node.type))
+    return node.namedChildren.flatMap((child) => references(child, scope))
   if (["identifier", "attribute"].includes(node.type)) {
     const name = node.text
     if (scope.parameters.has(name)) return []
@@ -171,6 +200,12 @@ const references = (node: SyntaxNode, scope: Scope): GraphReference[] => {
       identity !== undefined &&
       /^(typing|typing_extensions)\./u.test(identity) &&
       (typingLeaves.has(identity.split(".")[1] ?? "") || typingContainers.has(identity.split(".")[1] ?? ""))
+    )
+      return []
+    if (
+      standardLeaves.has(identity ?? "") ||
+      (identity?.startsWith("collections.abc.") &&
+        ["Mapping", "Sequence", "Collection", "Iterable", "Iterator", "Callable", "Set"].includes(identity.slice(16)))
     )
       return []
     if (["pydantic.BaseModel", "typing.TypedDict", "typing_extensions.TypedDict"].includes(identity ?? "")) return []
@@ -193,8 +228,12 @@ const references = (node: SyntaxNode, scope: Scope): GraphReference[] => {
     const children = node.namedChildren
     const base = children[0]
     if (base === undefined) return [{ kind: "unsupported", name: "annotation" }]
-    if (scope.parameters.has(base.text.split(".")[0]!)) return [{ kind: "unsupported", name: "annotation" }]
-    const identity = scopedIdentity(base.text, scope)
+    const head = base.type === "list_splat" ? base.namedChildren[0] : base
+    if (head === undefined || scope.parameters.has(head.text.split(".")[0]!))
+      return [{ kind: "unsupported", name: "annotation" }]
+    const identity = scopedIdentity(head.text, scope)
+    if (base.type === "list_splat" && head.text !== "tuple" && !typingMarker(identity, "Tuple"))
+      return [{ kind: "unsupported", name: "annotation" }]
     const args = children
       .slice(1)
       .flatMap((child) => (child.type === "type_parameter" ? child.namedChildren : [child]))
@@ -214,7 +253,14 @@ const references = (node: SyntaxNode, scope: Scope): GraphReference[] => {
       // Preserve metadata source; unknown executable metadata cannot establish closure.
       return args.flatMap((arg, index) => (index === 0 ? references(arg, scope) : metadataReferences(arg, scope)))
     }
-    return [...references(base, scope), ...args.flatMap((arg) => references(arg, scope))]
+    return [
+      ...references(base, scope),
+      ...args.flatMap((arg) =>
+        arg.type === "ellipsis" && args.length === 2 && (head.text === "tuple" || typingMarker(identity, "Tuple"))
+          ? []
+          : references(arg, scope)
+      )
+    ]
   }
   if (["type_parameter", "tuple", "list"].includes(node.type))
     return node.namedChildren.flatMap((child) => references(child, scope))
@@ -227,8 +273,29 @@ const staticValue = (node: SyntaxNode): boolean =>
     node.namedChildren.every(staticValue))
 const metadataReferences = (node: SyntaxNode, scope: Scope): GraphReference[] => {
   if (staticValue(node)) return []
+  if (["identifier", "attribute"].includes(node.type)) {
+    const owner = node.type === "attribute" ? node.childForFieldName("object") : node
+    return owner === null ? [{ kind: "unsupported", name: "metadata" }] : references(owner, scope)
+  }
   if (node.type !== "call") return [{ kind: "unsupported", name: "metadata" }]
   const identity = scopedIdentity(node.childForFieldName("function")?.text ?? "", scope)
+  if (
+    [
+      "pydantic.BeforeValidator",
+      "pydantic.AfterValidator",
+      "pydantic.functional_validators.BeforeValidator",
+      "pydantic.functional_validators.AfterValidator"
+    ].includes(identity ?? "")
+  ) {
+    const args = node.childForFieldName("arguments")?.namedChildren ?? []
+    const callback = args[0]
+    return args.length === 1 &&
+      callback !== undefined &&
+      ["identifier", "attribute"].includes(callback.type) &&
+      !scope.shadowed.has(callback.text.split(".")[0]!)
+      ? []
+      : [{ kind: "unsupported", name: "metadata" }]
+  }
   if (!["pydantic.Field", "dataclasses.field", "pydantic.ConfigDict"].includes(identity ?? ""))
     return [{ kind: "unsupported", name: "metadata" }]
   return (node.childForFieldName("arguments")?.namedChildren ?? []).flatMap((arg): GraphReference[] => {
@@ -238,7 +305,13 @@ const metadataReferences = (node: SyntaxNode, scope: Scope): GraphReference[] =>
     if (!value) return [{ kind: "unsupported", name: "metadata" }]
     if (key === "default_factory" || (identity === "pydantic.ConfigDict" && key === "ignored_types"))
       return references(value, scope)
-    return staticValue(value) ? [] : [{ kind: "unsupported", name: "metadata" }]
+    return staticValue(value)
+      ? []
+      : value.type === "identifier"
+        ? scope.shadowed.has(value.text) || scope.parameters.has(value.text)
+          ? [{ kind: "unsupported", name: "binding" }]
+          : [{ kind: "named", name: value.text, bindingName: `value:${value.text}` }]
+        : [{ kind: "unsupported", name: "metadata" }]
   })
 }
 const fieldsFor = (cls: SyntaxNode): SyntaxNode[] =>
@@ -288,111 +361,13 @@ const evaluatedNodes = (node: SyntaxNode): SyntaxNode[] => [
     )
     .flatMap(evaluatedNodes)
 ]
-const pydanticDeclarationCalls = [
-  [
-    "functional_validators",
-    [
-      "BeforeValidator",
-      "AfterValidator",
-      "PlainValidator",
-      "WrapValidator",
-      "SkipValidation",
-      "InstanceOf",
-      "ValidateAs",
-      "field_validator",
-      "model_validator"
-    ]
-  ],
-  [
-    "functional_serializers",
-    ["PlainSerializer", "WrapSerializer", "SerializeAsAny", "field_serializer", "model_serializer"]
-  ],
-  ["fields", ["Field", "PrivateAttr", "computed_field"]],
-  ["config", ["ConfigDict", "with_config"]],
-  ["aliases", ["AliasPath", "AliasChoices", "AliasGenerator"]],
-  ["json_schema", ["WithJsonSchema"]],
-  [
-    "types",
-    [
-      "Strict",
-      "AllowInfNan",
-      "StringConstraints",
-      "FailFast",
-      "Tag",
-      "Discriminator",
-      "EncodedBytes",
-      "EncodedStr",
-      "GetPydanticSchema",
-      "conint",
-      "confloat",
-      "condecimal",
-      "constr",
-      "conbytes",
-      "conlist",
-      "conset",
-      "confrozenset",
-      "condate"
-    ]
-  ],
-  ["deprecated.class_validators", ["validator", "root_validator"]]
-] satisfies ReadonlyArray<readonly [string, ReadonlyArray<string>]>
-
-const declarativeImportCalls = new Set([
-  "dataclasses.dataclass",
-  "dataclasses.field",
-  "typing.NewType",
-  "typing_extensions.NewType",
-  "pydantic.json_schema.Examples",
-  "pydantic.types.UuidVersion",
-  "pydantic.types.PathType",
-  ...pydanticDeclarationCalls.flatMap(([module, names]) =>
-    names.flatMap((name) => [`pydantic.${name}`, `pydantic.${module}.${name}`])
-  )
-])
-/** Class bodies, decorators and defaults execute; function/lambda bodies do not. */
-const unknownEvaluatedCall = (
-  node: SyntaxNode,
-  bindings: ReadonlyMap<string, string>,
-  shadowed: ReadonlySet<string>
-): boolean => {
-  if (
-    node.type === "class_definition" &&
-    node
-      .childForFieldName("superclasses")
-      ?.namedChildren.some(
-        (base) => base.type === "keyword_argument" && base.childForFieldName("name")?.text === "metaclass"
-      )
-  )
-    return true
-  if (node.type === "call" || node.type === "decorator") {
-    const marker = node.type === "decorator" ? node.namedChildren[0] : node
-    const name = marker?.type === "call" ? (marker.childForFieldName("function")?.text ?? "") : (marker?.text ?? "")
-    const identity = identityFor(name, bindings)
-    const builtinDecorator =
-      node.type === "decorator" && !shadowed.has(name) && ["classmethod", "staticmethod", "property"].includes(name)
-    if (!builtinDecorator && !declarativeImportCalls.has(identity ?? "")) return true
-  }
-  return node.namedChildren.some((child) => {
-    if (node.type === "function_definition" && child.type === "block") return false
-    if (node.type === "lambda" && child === node.childForFieldName("body")) return false
-    if (node.type === "class_definition" && child.type === "block") {
-      const scoped = new Map(bindings)
-      const localNames = new Set(shadowed)
-      for (const member of child.namedChildren)
-        for (const binding of scopeBindings(member)) {
-          scoped.delete(binding.name)
-          localNames.add(binding.name)
-        }
-      return unknownEvaluatedCall(child, scoped, localNames)
-    }
-    return unknownEvaluatedCall(child, bindings, shadowed)
-  })
-}
 const namespaceTargets = (node: SyntaxNode): SyntaxNode[] =>
   ["attribute", "subscript"].includes(node.type) ? [node] : node.namedChildren.flatMap(namespaceTargets)
-/** Dynamic loader or imported-namespace mutation cannot establish a static target. */
-const unavailableImportNamespace = (root: SyntaxNode, bindings: ReadonlyMap<string, string>): boolean =>
-  unknownEvaluatedCall(root, bindings, new Set(moduleScope(root).facts.map((fact) => fact.name))) ||
+const unavailableImportNamespace = (
+  root: SyntaxNode,
+  bindings: ReadonlyMap<string, string>,
+  facts: ReturnType<typeof moduleScope>["facts"]
+): boolean =>
   evaluatedNodes(root).some((node) => {
     if (["assignment", "augmented_assignment", "named_expression", "delete_statement"].includes(node.type)) {
       const target = node.childForFieldName("left")
@@ -404,9 +379,7 @@ const unavailableImportNamespace = (root: SyntaxNode, bindings: ReadonlyMap<stri
             : namespaceTargets(target)
       if (
         targets.some((target) =>
-          moduleScope(root).facts.some(
-            (fact) => fact.identity !== undefined && fact.name === target.text.split(/[.[]/u)[0]!
-          )
+          facts.some((fact) => fact.identity !== undefined && fact.name === target.text.split(/[.[]/u)[0]!)
         )
       )
         return true
@@ -414,20 +387,23 @@ const unavailableImportNamespace = (root: SyntaxNode, bindings: ReadonlyMap<stri
     if (node.type !== "call") return false
     const name = node.childForFieldName("function")?.text ?? ""
     const identity = identityFor(name, bindings) ?? name
+    if (["importlib.import_module", "__import__", "builtins.__import__"].includes(identity)) return false
     return (
       /^(?:sys\.(?:path|meta_path|path_hooks|modules)(?:[.[]|$)|importlib\.|builtins\.(?:__import__|exec|eval|setattr|delattr))/u.test(
         identity
       ) || /^(?:__import__|exec|eval|globals|locals|setattr|delattr)(?:$|\()/u.test(identity)
     )
   })
-export const pythonImports = (source: string): ReadonlyMap<string, PythonImport> | undefined => {
-  const root = rootFor(source)
+const importsFor = (
+  root: SyntaxNode,
+  scope: ReturnType<typeof moduleScope>
+): ReadonlyMap<string, PythonImport> | undefined => {
   if (root.hasError) return undefined
-  const { facts, bindings, staticBlocks } = moduleScope(root)
+  const { facts, bindings, staticBlocks } = scope
   if (descendants(root).some((node) => node.type === "wildcard_import")) return undefined
   if (
     facts.some((fact) => ["__path__", "__getattr__"].includes(fact.name)) ||
-    unavailableImportNamespace(root, bindings)
+    unavailableImportNamespace(root, bindings, facts)
   )
     return undefined
   const statements = root.namedChildren.flatMap((node) =>
@@ -454,39 +430,15 @@ export const pythonImports = (source: string): ReadonlyMap<string, PythonImport>
   }
   return result
 }
-/** Initializer authority cannot assume the effects of executable loader/path setup. */
-const staticPackageAuthority = (source: string): boolean => {
+const analyzeSource = (source: string) => {
   const root = rootFor(source)
-  if (root.hasError || pythonImports(source) === undefined) return false
-  const { bindings, staticBlocks } = moduleScope(root)
-  const statements = root.namedChildren.flatMap((node) =>
-    staticBlocks.has(node.startIndex) ? (node.childForFieldName("consequence")?.namedChildren ?? []) : [node]
-  )
-  for (const node of statements) {
-    if (
-      [
-        "if_statement",
-        "for_statement",
-        "while_statement",
-        "try_statement",
-        "with_statement",
-        "delete_statement"
-      ].includes(node.type)
-    )
-      return false
-    for (const evaluated of evaluatedNodes(node)) {
-      if (
-        ["assignment", "augmented_assignment", "named_expression"].includes(evaluated.type) &&
-        evaluated.childForFieldName("left")?.type !== "identifier"
-      )
-        return false
-      if (evaluated.type !== "call") continue
-      const identity = identityFor(evaluated.childForFieldName("function")?.text ?? "", bindings)
-      if (!declarativeImportCalls.has(identity ?? "")) return false
-    }
-  }
-  return true
+  const scope = moduleScope(root)
+  return { root, scope, imports: importsFor(root, scope) }
 }
+export const pythonImports = (source: string): ReadonlyMap<string, PythonImport> | undefined =>
+  analyzeSource(source).imports
+/** Initializer authority cannot assume the effects of executable loader/path setup. */
+const staticPackageAuthority = (source: string): boolean => pythonImports(source) !== undefined
 
 const importedReference = (name: string, imports: ReadonlyMap<string, PythonImport>) => {
   const [head, ...tail] = name.split(".")
@@ -499,10 +451,14 @@ const importedReference = (name: string, imports: ReadonlyMap<string, PythonImpo
   }
   return { path: imported.path, name: [imported.name, ...tail].join(".") }
 }
-const parsePython = (path: string, source: string): TypeExtractionFailure | readonly GraphDeclaration[] => {
-  const root = rootFor(source)
+const parsePython = (
+  path: string,
+  source: string,
+  analysis = analyzeSource(source)
+): TypeExtractionFailure | readonly GraphDeclaration[] => {
+  const { root } = analysis
   if (root.hasError) return { status: "unsupported", reason: "parse", units: [] }
-  const { facts: bindingFacts, bindings, staticBlocks } = moduleScope(root)
+  const { facts: bindingFacts, bindings, staticBlocks } = analysis.scope
   const locals = new Set(bindingFacts.map((fact) => fact.name))
   const uncertainBindings = root.namedChildren.some(
     (node) =>
@@ -518,7 +474,7 @@ const parsePython = (path: string, source: string): TypeExtractionFailure | read
     return cls?.type === "class_definition" ? [{ node, cls, name: cls.childForFieldName("name")?.text ?? "" }] : []
   })
   if (classes.length > MAX_TYPE_DECLARATIONS) return { status: "unsupported", reason: "declaration-limit", units: [] }
-  const resolvedImports = pythonImports(source)
+  const resolvedImports = analysis.imports
   const imports = resolvedImports ?? new Map<string, PythonImport>()
   const admitted = new Set<string>()
   for (let pass = 0; pass <= classes.length; pass++) {
@@ -549,6 +505,7 @@ const parsePython = (path: string, source: string): TypeExtractionFailure | read
                 ["generic_type", "subscript"].includes(base.type) ? (base.namedChildren[0]?.text ?? "") : base.text,
                 imports
               ) !== undefined ||
+              standardLeaves.has(identityFor(base.text, bindings) ?? "") ||
               ["pydantic.BaseModel", "typing.TypedDict", "typing_extensions.TypedDict"].includes(
                 identityFor(base.text, bindings) ?? ""
               )
@@ -684,7 +641,19 @@ const parsePython = (path: string, source: string): TypeExtractionFailure | read
         const method = member.type === "decorated_definition" ? member.childForFieldName("definition") : member
         if (
           method?.type === "function_definition" &&
-          (member.type === "decorated_definition" ||
+          ((member.type === "decorated_definition" &&
+            !member.namedChildren
+              .filter((part) => part.type === "decorator")
+              .every((part) => {
+                const marker = part.namedChildren[0]
+                return (
+                  marker?.type === "identifier" &&
+                  ["property", "classmethod", "staticmethod"].includes(marker.text) &&
+                  !locals.has(marker.text) &&
+                  !shadowed.has(marker.text) &&
+                  !bindings.has(marker.text)
+                )
+              })) ||
             ["__init__", "__new__", "__init_subclass__"].includes(method.childForFieldName("name")?.text ?? ""))
         )
           extra.push({ kind: "unsupported", name: "behavior" })
@@ -696,6 +665,31 @@ const parsePython = (path: string, source: string): TypeExtractionFailure | read
       const annotation = value?.childForFieldName("type")?.text
       if (name && right && typingMarker(identityFor(annotation ?? "", bindings), "TypeAlias")) expressions.push(right)
       else if (
+        name &&
+        right &&
+        ["subscript", "generic_type", "binary_operator"].includes(right.type) &&
+        references(right, scope).every((ref) => ref.kind === "named")
+      )
+        expressions.push(right)
+      else if (
+        name &&
+        right?.type === "call" &&
+        typingMarker(identityFor(right.childForFieldName("function")?.text ?? "", bindings), "TypeVar")
+      ) {
+        const args = right.childForFieldName("arguments")?.namedChildren ?? []
+        if (!args[0] || ![JSON.stringify(name), "'" + name + "'"].includes(args[0].text)) continue
+        for (const arg of args.slice(1)) {
+          if (arg.type !== "keyword_argument") expressions.push(arg)
+          else if (arg.childForFieldName("name")?.text === "bound") {
+            const bound = arg.childForFieldName("value")
+            if (bound) expressions.push(bound)
+          } else if (
+            !["covariant", "contravariant", "infer_variance"].includes(arg.childForFieldName("name")?.text ?? "") ||
+            !["true", "false"].includes(arg.childForFieldName("value")?.type ?? "")
+          )
+            extra.push({ kind: "unsupported", name: "type-parameter" })
+        }
+      } else if (
         name &&
         right?.type === "call" &&
         typingMarker(identityFor(right.childForFieldName("function")?.text ?? "", bindings), "NewType")
@@ -726,6 +720,15 @@ const parsePython = (path: string, source: string): TypeExtractionFailure | read
       )
     )
       extra.push({ kind: "unsupported", name: "import-authority" })
+    const factory = value?.childForFieldName("right")
+    const factoryName = factory?.type === "call" ? factory.childForFieldName("function")?.text : undefined
+    const factoryIdentity = factoryName === undefined ? undefined : identityFor(factoryName, bindings)
+    const provenBindings =
+      kind === "type-alias" &&
+      factoryName !== undefined &&
+      (typingMarker(factoryIdentity, "NewType") || typingMarker(factoryIdentity, "TypeVar"))
+        ? [{ local: factoryName, qualified: factoryIdentity! }]
+        : []
     const rendered = source.slice(node.startIndex, node.endIndex)
     const refs = [...extra, ...expressions.flatMap((expression) => references(expression, scope))]
     if (resolvedImports === undefined && refs.some((reference) => reference.kind === "named"))
@@ -734,12 +737,20 @@ const parsePython = (path: string, source: string): TypeExtractionFailure | read
       artifact: {
         path,
         id: `${path}:${kind}:${name}`,
+        ...(provenBindings.length === 0 ? {} : { bindings: provenBindings }),
         kind,
         name,
         source: rendered,
         sourceHash: createHash("sha256").update(rendered).digest("hex")
       },
-      references: [...new Map(refs.map((ref) => [`${ref.kind}:${ref.name}`, ref])).values()],
+      references: [
+        ...new Map(
+          refs.map((ref) => [
+            JSON.stringify([ref.kind, ref.name, ref.bindingName, ref.targetId, ref.expectedKind]),
+            ref
+          ])
+        ).values()
+      ],
       exported: true,
       location: location(node),
       ...(kind === "class" ? { selectionLocations: defining } : {})
@@ -751,6 +762,136 @@ const parsePython = (path: string, source: string): TypeExtractionFailure | read
     return { status: "unsupported", reason: "declaration-merge", units: [] }
   return declarations.length === 0 ? { status: "unsupported", reason: "no-declarations", units: [] } : declarations
 }
+const observedUsages = (
+  source: string,
+  analysis: ReturnType<typeof analyzeSource>,
+  declarations: readonly GraphDeclaration[]
+) => {
+  const classes = new Map(
+    analysis.root.namedChildren.flatMap((node) => {
+      const cls = classNode(node)
+      const name = cls?.childForFieldName("name")?.text
+      return cls && name
+        ? [[name, new Set(fieldsFor(cls).map((field) => field.childForFieldName("left")?.text))] as const]
+        : []
+    })
+  )
+  const result = new Map<string, Array<{ source: string; startLine: number; endLine: number }>>()
+  if (classes.size === 0 || analysis.imports === undefined) return result
+  const counts = new Map<string, number>()
+  for (const fact of analysis.scope.facts) counts.set(fact.name, (counts.get(fact.name) ?? 0) + 1)
+  const aliases = new Map(
+    analysis.root.namedChildren.flatMap((node) => {
+      const value = assignment(node)
+      const left = value?.childForFieldName("left"),
+        right = value?.childForFieldName("right")
+      return left?.type === "identifier" && right ? [[left.text, right] as const] : []
+    })
+  )
+  let remainingVisits = 4096
+  const resolve = (node: SyntaxNode, seen = new Set<string>(), depth = 0): Set<string> | undefined => {
+    if (--remainingVisits < 0 || depth > 16 || seen.size > 8) return undefined
+    if (["type", "parenthesized_expression"].includes(node.type) && node.namedChildren.length === 1)
+      return resolve(node.namedChildren[0]!, seen, depth + 1)
+    if (node.type === "none") return new Set()
+    if (node.type === "identifier") {
+      const name = node.text
+      if (counts.get(name) !== 1 || seen.has(name)) return undefined
+      if (classes.has(name)) return new Set([name])
+      const alias = aliases.get(name)
+      return alias ? resolve(alias, new Set([...seen, name]), depth + 1) : undefined
+    }
+    if (
+      node.type === "union_type" ||
+      (node.type === "binary_operator" && node.childForFieldName("operator")?.text === "|")
+    ) {
+      const arms = node.namedChildren.map((part) => resolve(part, seen, depth + 1))
+      return arms.some((arm) => arm === undefined) ? undefined : new Set(arms.flatMap((arm) => [...arm!]))
+    }
+    if (["subscript", "generic_type"].includes(node.type)) {
+      const head = node.namedChildren[0]
+      if (!head) return undefined
+      if (classes.has(head.text) && counts.get(head.text) === 1) return new Set([head.text])
+      const identity = identityFor(head.text, analysis.scope.bindings)
+      if (typingMarker(identity, "Union") || typingMarker(identity, "Optional")) {
+        const args = node.namedChildren
+          .slice(1)
+          .flatMap((part) => (part.type === "type_parameter" ? part.namedChildren : [part]))
+        const arms = args.map((part) => resolve(part, seen, depth + 1))
+        return arms.some((arm) => arm === undefined) ? undefined : new Set(arms.flatMap((arm) => [...arm!]))
+      }
+    }
+    return undefined
+  }
+  const eligible = new Set(
+    declarations.filter((item) => item.artifact.kind === "class").map((item) => item.artifact.name)
+  )
+  for (const fn of analysis.root.namedChildren.filter((node) => node.type === "function_definition").slice(0, 256)) {
+    if (fn.childForFieldName("type_parameters")) continue
+    const functionName = fn.childForFieldName("name")?.text
+    if (!functionName || counts.get(functionName) !== 1) continue
+    const body = fn.childForFieldName("body")
+    if (!body) continue
+    const nodes = scopedNodes(body)
+    if (nodes.some((node) => ["global_statement", "nonlocal_statement"].includes(node.type))) continue
+    const shadowed = new Set(scopeBindings(body).map((fact) => fact.name))
+    for (const node of nodes) {
+      if (node.type !== "for_in_clause") continue
+      const target = node.childForFieldName("left")
+      if (target) for (const name of targetNames(target)) shadowed.add(name)
+    }
+    const parameters = new Map<string, Set<string>>()
+    for (const parameter of fn.childForFieldName("parameters")?.namedChildren ?? []) {
+      if (!["typed_parameter", "typed_default_parameter"].includes(parameter.type)) continue
+      const name = parameter.namedChildren[0]
+      const type = parameter.childForFieldName("type")
+      if (name?.type !== "identifier" || !type || shadowed.has(name.text)) continue
+      const resolved = resolve(type)
+      if (resolved) parameters.set(name.text, resolved)
+    }
+    const constructorShadowed = new Set(shadowed)
+    for (const parameter of fn.childForFieldName("parameters")?.namedChildren ?? []) {
+      const named = parameter.childForFieldName("name") ?? parameter.namedChildren[0] ?? parameter
+      for (const name of targetNames(named)) constructorShadowed.add(name)
+    }
+    const linked = new Set<string>()
+    for (const node of nodes) {
+      if (node.type === "attribute") {
+        const owner = node.childForFieldName("object"),
+          field = node.childForFieldName("attribute")
+        const left = node.parent?.childForFieldName("left")
+        if (left && left.startIndex <= node.startIndex && left.endIndex >= node.endIndex) continue
+        if (node.parent?.type === "delete_statement") continue
+        if (owner?.type !== "identifier" || !field) continue
+        for (const name of parameters.get(owner.text) ?? []) if (classes.get(name)?.has(field.text)) linked.add(name)
+      }
+      if (node.type === "call") {
+        const factory = node.childForFieldName("function")
+        if (
+          factory?.type === "identifier" &&
+          classes.has(factory.text) &&
+          counts.get(factory.text) === 1 &&
+          !constructorShadowed.has(factory.text)
+        )
+          linked.add(factory.text)
+      }
+    }
+    const excerpt = source.slice(fn.startIndex, fn.endIndex)
+    const bytes = Buffer.byteLength(excerpt, "utf8")
+    for (const name of linked) {
+      if (!eligible.has(name)) continue
+      const prior = result.get(name) ?? []
+      if (
+        prior.length >= 4 ||
+        prior.reduce((total, item) => total + Buffer.byteLength(item.source, "utf8"), bytes) > 4096
+      )
+        continue
+      prior.push({ source: excerpt, startLine: fn.startPosition.row + 1, endLine: fn.endPosition.row + 1 })
+      result.set(name, prior)
+    }
+  }
+  return result
+}
 const parseTypes: LanguageAdapter["parseTypes"] = (path, source) => {
   try {
     return parsePython(path, source)
@@ -759,11 +900,58 @@ const parseTypes: LanguageAdapter["parseTypes"] = (path, source) => {
   }
 }
 export const inspectPython: LanguageAdapter["inspect"] = (path, source) => {
-  const parsed = parseTypes(path, source)
-  const imports = pythonImports(source) ?? new Map<string, PythonImport>()
+  let analysis: ReturnType<typeof analyzeSource>
+  let parsed: ReturnType<typeof parsePython>
+  try {
+    analysis = analyzeSource(source)
+    parsed = parsePython(path, source, analysis)
+  } catch {
+    return undefined
+  }
+  const imports = analysis.imports ?? new Map<string, PythonImport>()
   if ("status" in parsed && parsed.reason !== "no-declarations") return undefined
-  const declarations = "status" in parsed ? [] : parsed
-  if (declarations.length === 0 && imports.size === 0) return undefined
+  const extracted = "status" in parsed ? [] : parsed
+  const usages = observedUsages(source, analysis, extracted)
+  const declarations = extracted.map((item) =>
+    usages.has(item.artifact.name)
+      ? { ...item, artifact: { ...item.artifact, usageContexts: usages.get(item.artifact.name)! } }
+      : item
+  )
+  const {
+    root,
+    scope: { facts }
+  } = analysis
+  const constants = root.namedChildren.flatMap((node) => {
+    const value = assignment(node)
+    const left = value?.childForFieldName("left")
+    const right = value?.childForFieldName("right")
+    if (
+      !left ||
+      left.type !== "identifier" ||
+      !right ||
+      !staticValue(right) ||
+      facts.filter((fact) => fact.name === left.text).length !== 1
+    )
+      return []
+    const rendered = source.slice(node.startIndex, node.endIndex)
+    return [
+      {
+        artifact: {
+          path,
+          id: `${path}:constant-group:${left.text}`,
+          kind: "constant-group" as const,
+          name: left.text,
+          source: rendered,
+          sourceHash: createHash("sha256").update(rendered).digest("hex")
+        },
+        references: [],
+        exported: true,
+        location: location(node)
+      }
+    ]
+  })
+  if (constants.length + declarations.length > MAX_TYPE_DECLARATIONS) return undefined
+  if (declarations.length === 0 && constants.length === 0 && imports.size === 0) return undefined
   const graphImports = new Map<string, { readonly path: string; readonly name: string }>()
   for (const [name, imported] of imports) {
     graphImports.set(name, {
@@ -774,10 +962,17 @@ export const inspectPython: LanguageAdapter["inspect"] = (path, source) => {
   for (const declaration of declarations)
     for (const reference of declaration.references) {
       const imported = importedReference(reference.name, imports)
-      if (imported !== undefined) graphImports.set(reference.name, imported)
+      if (imported !== undefined)
+        graphImports.set(
+          reference.bindingName ?? reference.name,
+          reference.bindingName?.startsWith("value:") ? { ...imported, name: `value:${imported.name}` } : imported
+        )
     }
   return {
-    declarations: new Map(declarations.map((declaration) => [declaration.artifact.name, declaration])),
+    declarations: new Map<string, GraphFileDeclaration>([
+      ...declarations.map((declaration) => [declaration.artifact.name, declaration] as const),
+      ...constants.map((declaration) => [`value:${declaration.artifact.name}`, declaration] as const)
+    ]),
     imports: graphImports
   }
 }
