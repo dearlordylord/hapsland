@@ -1,6 +1,7 @@
 import { formatStatusOutcome } from "../interaction/outcome.ts"
 import type { readAnalytics, formatAnalyticsHuman } from "@hapsland/activity-observation/activity/analytics"
-import type { formatActivityHuman } from "@hapsland/activity-observation/activity/status"
+import type { formatActivityHuman, ActivityStatus } from "@hapsland/activity-observation/activity/status"
+import { PRE_EDIT_REGISTRATION_REFUSAL_REASONS } from "@hapsland/native-observation/direct-event/observation"
 import { effectiveSessionAnalytics } from "@hapsland/runtime-inputs/configuration/resolve"
 import * as Effect from "effect/Effect"
 import {
@@ -21,14 +22,49 @@ type StatusCredential = Effect.Success<ReturnType<typeof resolveCredential>>
 const statusFileSelection = (settings: ReviewSettings | undefined): string =>
   settings === undefined ? "unavailable" : fileSelectionReadiness(settings).selected ? "configured" : "none"
 
-const statusReadiness = (settings: ReviewSettings | undefined, credential: StatusCredential) => {
+type PreEditRegistrationRefusal = (typeof PRE_EDIT_REGISTRATION_REFUSAL_REASONS)[number]
+const preEditRefusalGuidance: Readonly<Record<PreEditRegistrationRefusal, string>> = {
+  "permit-missing": "no pre-edit (PreToolUse) registration arrived; re-run `hapsland setup` for this agent",
+  "permit-late": "the pre-edit hook registered too late because the host was slow; check machine load",
+  "permit-expired": "the pre-edit registration expired before the edit finished; check machine load",
+  "permit-rejected": "the resident refused the pre-edit registration; run `hapsland doctor`"
+}
+
+/** Edits whose pre-edit registration failed or never happened mean review is silently degraded. */
+const preEditHookReadiness = (activity: ActivityStatus) => {
+  const refusals = PRE_EDIT_REGISTRATION_REFUSAL_REASONS.flatMap((reason) => {
+    const events = activity.editPolicyRefusals[reason] ?? 0
+    return events === 0 ? [] : [{ reason, events }]
+  })
+  if (refusals.length > 0) return { status: "degraded" as const, refusals }
+  return { status: activity.observed ? ("observed" as const) : ("unverified" as const) }
+}
+
+const preEditHookLines = (preEditHook: ReturnType<typeof preEditHookReadiness>) =>
+  preEditHook.status === "degraded"
+    ? preEditHook.refusals.map(
+        ({ reason, events }) =>
+          `pre-edit hook: ${events} edit${events === 1 ? "" : "s"} not reviewed (${reason}): ${preEditRefusalGuidance[reason]}`
+      )
+    : []
+
+const statusReadiness = (
+  settings: ReviewSettings | undefined,
+  credential: StatusCredential,
+  activity: ActivityStatus
+) => {
   const configuration = settings === undefined ? "invalid" : "ready"
   const fileSelection = statusFileSelection(settings)
   const present = credential.status === "present"
+  const preEditHook = preEditHookReadiness(activity)
   return {
-    status: configuration === "ready" && present && fileSelection === "configured" ? "ready" : "not-ready",
+    status:
+      configuration === "ready" && present && fileSelection === "configured" && preEditHook.status !== "degraded"
+        ? "ready"
+        : "not-ready",
     configuration,
     fileSelection,
+    preEditHook,
     credentials: {
       envVar: settings?.credentialEnvVar ?? DEFAULT_CREDENTIAL_ENV_VAR,
       present,
@@ -70,7 +106,15 @@ const humanStatusReceipt = (
   formatActivity: typeof formatActivityHuman,
   formatAnalytics: typeof formatAnalyticsHuman
 ) =>
-  `${formatStatusOutcome(output.readiness.status, `readiness: ${output.readiness.status} (configuration=${output.readiness.configuration}, files=${output.readiness.fileSelection}, credentials=${output.readiness.credentials.present ? "present" : "absent"})`)}\n${formatActivity(operation.sessionId ?? "<session id required>", output.activity)}\n${formatAnalytics(output.analytics)}`
+  `${[
+    formatStatusOutcome(
+      output.readiness.status,
+      `readiness: ${output.readiness.status} (configuration=${output.readiness.configuration}, files=${output.readiness.fileSelection}, credentials=${output.readiness.credentials.present ? "present" : "absent"}, pre-edit-hook=${output.readiness.preEditHook.status})`
+    ),
+    ...preEditHookLines(output.readiness.preEditHook)
+  ].join(
+    "\n"
+  )}\n${formatActivity(operation.sessionId ?? "<session id required>", output.activity)}\n${formatAnalytics(output.analytics)}`
 
 const statusOutput = (
   operation: StatusOperation,
@@ -101,7 +145,6 @@ export const runStatusOperation = Effect.fn("Cli.runStatusOperation")(function* 
   )
   const { formatActivityHuman } = yield* Effect.promise(() => import("@hapsland/activity-observation/activity/status"))
   const credential = yield* statusCredential(settings)
-  const readiness = statusReadiness(settings, credential)
   const resident = yield* inspectResidentEffect()
   const residentActivity = readActivity({
     statePath: activityPath,
@@ -109,6 +152,7 @@ export const runStatusOperation = Effect.fn("Cli.runStatusOperation")(function* 
     sessionId: operation.sessionId ?? "",
     resident
   })
+  const readiness = statusReadiness(settings, credential, residentActivity)
   const analytics = readAnalytics({
     enabled: settings !== undefined && effectiveSessionAnalytics(settings.configuration.policy),
     statePath: activityPath,

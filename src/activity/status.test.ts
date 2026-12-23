@@ -259,7 +259,8 @@ it("reports malformed persisted marker fields without presenting healthy activit
     { unitKey: "bad" },
     { expectedUnitKeys: "bad" },
     { expectedUnitKeys: ["bad"] },
-    { expectedUnitKeys: Array(65).fill("a".repeat(64)) }
+    { expectedUnitKeys: Array(65).fill("a".repeat(64)) },
+    { editPolicyRefusal: "host-was-slow" }
   ]
   for (const invalid of [null, [], ...patches.map((patch) => ({ ...marker, ...patch }))]) {
     writeFileSync(file, JSON.stringify(invalid))
@@ -408,4 +409,34 @@ it("formats submissions, round closures and missing instrumentation without clai
   expect(missing).toContain("activity: no-observation\n")
   expect(missing).toContain("events: none\n")
   expect(missing).toContain("limitation: session-id-required\n")
+})
+
+it("counts each event without a pre-edit policy once by its latest reason", () => {
+  const statePath = makeRoot()
+  const root = "/synthetic/repository"
+  const options = { statePath, root, lifetime: "resident", stage: "incomplete" as const }
+  recordActivity({ ...options, advicee: advicee("refusals", "late-a"), editPolicyRefusal: "permit-late", now: 1 })
+  recordActivity({ ...options, advicee: advicee("refusals", "late-b"), editPolicyRefusal: "permit-late", now: 2 })
+  recordActivity({ ...options, advicee: advicee("refusals", "retried"), editPolicyRefusal: "permit-missing", now: 3 })
+  recordActivity({
+    ...options,
+    advicee: advicee("refusals", "retried"),
+    editPolicyRefusal: "resident-unreachable",
+    now: 4
+  })
+  recordActivity({ ...options, advicee: advicee("refusals", "reviewed"), stage: "clear", now: 5 })
+  const status = readActivity({
+    statePath,
+    root,
+    sessionId: "refusals",
+    resident: { available: true, lifetime: "resident" }
+  })
+  expect(status.editPolicyRefusals).toEqual({ "permit-late": 2, "resident-unreachable": 1 })
+  expect(formatActivityHuman("refusals", status)).toContain(
+    "edit-policy-unavailable: permit-late=2, resident-unreachable=1\n"
+  )
+  expect(
+    readActivity({ statePath, root, sessionId: "absent", resident: { available: true, lifetime: "resident" } })
+      .editPolicyRefusals
+  ).toEqual({})
 })

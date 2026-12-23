@@ -6,6 +6,9 @@ import { advicee, makeReviewGitFixture, put } from "@hapsland/build-tooling/test
 import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
 import { residentPaths } from "@hapsland/resident-transport/resident/paths"
 import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/resident-runtime/resident/composed-delivery"
+import { adaptClaudeDirectEvent } from "@hapsland/native-observation/direct-event/adapter"
+import type { DirectAdvicee, NativeEditMetadata } from "@hapsland/native-observation/direct-event/observation"
+import { readActivity } from "@hapsland/activity-observation/activity/status"
 import { acquireResidentFixture, type ResidentRuntime } from "./runtime-fixture.ts"
 
 // The resident reads this offset through the shared machine clock, so a test can
@@ -113,5 +116,84 @@ describe("pre-edit registration timing", () => {
     await register(fixture, "edit", 13_000)
     expect(await register(fixture, "edit", 100)).toEqual({ status: "advanced" })
     expect((await editPolicy(fixture, "edit")).status).toBe("edit-policy")
+  })
+})
+
+describe("post-edit hook without a usable pre-edit registration", () => {
+  const claudeEdit = (root: string, path: string) => ({
+    hook_event_name: "PostToolUse",
+    cwd: root,
+    session_id: "slow-host-session",
+    tool_use_id: "slow-host-edit",
+    tool_name: "Write",
+    tool_input: { file_path: path, content: "type Count = number\n" },
+    tool_response: { filePath: path, content: "type Count = number\n", originalFile: null, userModified: false }
+  })
+
+  it.each([
+    ["PostToolUse arrives with no PreToolUse registration", "permit-missing", undefined],
+    ["PreToolUse registers after its window on a loaded host", "permit-late", 13_000]
+  ] as const)("records and counts the reason when %s", async (_case, reason, registrationAgeMs) => {
+    const fixture = await resident()
+    const path = await put(fixture.root, "count.ts", "type Count = number\n")
+    const activityPath = join(fixture.root, "activity")
+    const observed: NativeEditMetadata[] = []
+    const preEdit = (identity: DirectAdvicee) =>
+      registrationAgeMs === undefined
+        ? Effect.void
+        : fixture.server.handle({
+            requestRoute: "shared",
+            operation: "register-edit",
+            lifetime: fixture.server.lifetime,
+            root: fixture.root,
+            advicee: identity,
+            startedAt: monotonicNow() - registrationAgeMs,
+            hostTimeoutMs: 15_000,
+            userConfigPath: fixture.user
+          })
+    const observation = await Effect.runPromise(
+      adaptClaudeDirectEvent(claudeEdit(fixture.root, path), {
+        observeNative: (metadata) => observed.push(metadata),
+        capturePolicy: (root, identity) =>
+          preEdit(identity).pipe(
+            Effect.andThen(
+              fixture.server.handle({
+                requestRoute: "shared",
+                operation: "edit-policy",
+                lifetime: fixture.server.lifetime,
+                root,
+                advicee: identity
+              })
+            ),
+            Effect.map((response) => {
+              if (response.status !== "edit-policy-refused") throw new Error(`unexpected ${response.status}`)
+              return { status: "refused", reason: response.reason } as const
+            }),
+            Effect.orDie
+          )
+      })
+    )
+    expect(observation).toBeUndefined()
+    expect(observed.map((metadata) => metadata.candidates[0]?.selection)).toEqual([
+      { status: "unavailable", diagnostic: { stage: "selection", code: "edit-policy-unavailable", args: { reason } } }
+    ])
+    await Effect.runPromise(
+      fixture.server.handle({
+        requestRoute: "shared",
+        operation: "record-native",
+        lifetime: fixture.server.lifetime,
+        metadata: observed,
+        userConfigPath: null,
+        activityPath
+      })
+    )
+    expect(
+      readActivity({
+        statePath: activityPath,
+        root: fixture.root,
+        sessionId: "slow-host-session",
+        resident: { available: true, lifetime: fixture.server.lifetime }
+      })
+    ).toMatchObject({ kind: "incomplete", editPolicyRefusals: { [reason]: 1 } })
   })
 })

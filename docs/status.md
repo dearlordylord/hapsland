@@ -65,6 +65,28 @@ for the same hashed unit remain idempotent. Submission does not prove that the m
 `modelReaction` remains `unavailable` until separate host evidence
 exists. Missing instrumentation and silence are never reported as `clear`.
 
+Each post-edit hook needs the policy its pre-edit hook registered. When none is
+available, the edit is recorded as `edit-policy-unavailable` with one reason, and
+`activity.editPolicyRefusals` counts affected events by that reason:
+
+| Reason | Meaning |
+| --- | --- |
+| `permit-missing` | No pre-edit (PreToolUse) registration arrived for this edit |
+| `permit-late` | The pre-edit hook registered after its window; the host was slow |
+| `permit-expired` | The registration expired before the edit finished |
+| `permit-rejected` | The resident refused the registration |
+| `root-changed` | The repository root changed between the two hooks |
+| `resident-unavailable` | No resident was running when the edit finished |
+| `resident-unreachable` | The resident did not answer in time |
+| `resident-replaced` | The resident was replaced or updated between the two hooks |
+
+`readiness.preEditHook` is `unverified` before any event, `observed` once events
+arrive, and `degraded` when any event in the session has one of the four `permit-*`
+reasons. A degraded hook makes readiness `not-ready`, and human output names each
+reason, its event count and the next step. The other reasons describe resident
+availability rather than the pre-edit hook, so they are counted but do not change
+readiness. The dashboard shows the same reason beside the diagnostic.
+
 ## Preview the message sent to the agent
 
 Run `hapsland --feedback-preview` to display the shared feedback heading,

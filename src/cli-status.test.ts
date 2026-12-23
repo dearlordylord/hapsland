@@ -5,6 +5,8 @@ import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, expect, it } from "vitest"
 import { makeGitFixture } from "@hapsland/build-tooling/test-support/test-fixtures"
+import { recordActivity } from "@hapsland/activity-observation/activity/status"
+import type { EditPolicyRefusalReason } from "@hapsland/native-observation/direct-event/observation"
 
 const roots: string[] = []
 afterEach(() => {
@@ -65,7 +67,61 @@ it("renders readiness and the session receipt in human format without exposing t
   roots.push(root)
   const result = status(root, "human")
   expect(result.status, result.stderr).toBe(0)
-  expect(result.stdout).toContain("readiness: ready (configuration=ready, files=configured, credentials=present)")
+  expect(result.stdout).toContain(
+    "readiness: ready (configuration=ready, files=configured, credentials=present, pre-edit-hook=unverified)"
+  )
   expect(result.stdout).toContain("status-session")
   expect(result.stdout).not.toContain("synthetic-status-marker")
+})
+
+const recordEdit = (root: string, toolUseId: string, editPolicyRefusal?: EditPolicyRefusalReason) =>
+  recordActivity({
+    statePath: join(root, "activity"),
+    root,
+    advicee: {
+      agentRuntime: "claude-code",
+      agentRuntimeVersion: "2.1.218",
+      sessionId: "status-session",
+      turnId: null,
+      toolUseId,
+      subagentId: null
+    },
+    lifetime: "resident",
+    stage: editPolicyRefusal === undefined ? "clear" : "incomplete",
+    ...(editPolicyRefusal === undefined ? {} : { editPolicyRefusal })
+  })
+
+it("is not ready when edits arrived whose pre-edit registration failed", async () => {
+  const root = await makeGitFixture()
+  roots.push(root)
+  recordEdit(root, "reviewed")
+  recordEdit(root, "late-a", "permit-late")
+  recordEdit(root, "late-b", "permit-late")
+  const json = status(root)
+  expect(json.status, json.stderr).toBe(0)
+  expect(JSON.parse(json.stdout)).toMatchObject({
+    readiness: {
+      status: "not-ready",
+      configuration: "ready",
+      fileSelection: "configured",
+      preEditHook: { status: "degraded", refusals: [{ reason: "permit-late", events: 2 }] }
+    },
+    activity: { editPolicyRefusals: { "permit-late": 2 } }
+  })
+  const human = status(root, "human")
+  expect(human.stdout).toContain("readiness: not-ready (")
+  expect(human.stdout).toContain(
+    "pre-edit hook: 2 edits not reviewed (permit-late): the pre-edit hook registered too late because the host was slow; check machine load"
+  )
+})
+
+it("stays ready when edits were observed and only the resident was unavailable", async () => {
+  const root = await makeGitFixture()
+  roots.push(root)
+  recordEdit(root, "reviewed")
+  recordEdit(root, "resident-down", "resident-unavailable")
+  expect(JSON.parse(status(root).stdout).readiness).toMatchObject({
+    status: "ready",
+    preEditHook: { status: "observed" }
+  })
 })

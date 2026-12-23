@@ -695,6 +695,13 @@ const nativeMetadataStage = (metadata: NativeEditMetadata) =>
       ? "unavailable"
       : "incomplete"
 
+const nativeEditPolicyRefusal = (metadata: NativeEditMetadata) => {
+  for (const { selection } of metadata.candidates)
+    if (selection.status === "unavailable" && selection.diagnostic.code === "edit-policy-unavailable")
+      return { editPolicyRefusal: selection.diagnostic.args.reason }
+  return {}
+}
+
 const residentRecordNative = Effect.fn("ResidentRuntime.recordNative")(function* (
   deps: Dependencies,
   request: Extract<ResidentRequest, { operation: "record-native" }>
@@ -714,7 +721,8 @@ const residentRecordNative = Effect.fn("ResidentRuntime.recordNative")(function*
         root: metadata.root,
         advicee: metadata.advicee,
         lifetime: deps.lifetime,
-        stage: nativeMetadataStage(metadata)
+        stage: nativeMetadataStage(metadata),
+        ...nativeEditPolicyRefusal(metadata)
       })
   }
   return residentResponse({ status: "empty" })
