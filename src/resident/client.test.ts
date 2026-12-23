@@ -23,6 +23,7 @@ import {
   residentRequestEffect,
   ResidentStartup,
   ensureResidentEffect,
+  readComposedEditPolicyEffect,
   type ResidentStartupOperations
 } from "@hapsland/resident-transport/resident/client"
 import {
@@ -764,3 +765,62 @@ it.each([true, false])(
     expect(frames[0]?.updateNotice).toBe(eligible ? true : undefined)
   }
 )
+
+describe("post-edit policy read names why no policy is available", () => {
+  const policy = {
+    filePolicy: { includes: ["**/*"], excludes: [] },
+    credentialEnvVar: "JEV_API_KEY",
+    sessionAnalytics: false
+  }
+  const readPolicy = async (editPolicyResponse: Record<string, unknown> | "silent" | "absent") => {
+    const directory = await mkdtemp(join(tmpdir(), "haps-edit-policy-"))
+    directories.push(directory)
+    await chmod(directory, 0o700)
+    const paths = residentPaths(directory)
+    if (editPolicyResponse !== "absent") {
+      const server = createServer((socket) => {
+        sockets.push(socket)
+        let frame = ""
+        socket.on("data", (chunk) => {
+          frame += chunk.toString("utf8")
+          if (!frame.includes("\n")) return
+          const request = JSON.parse(frame)
+          if (request.operation === "hello")
+            socket.end(
+              `${JSON.stringify({ version: 1, status: "ready", lifetime: "owned", pid: process.pid, build: "/fixture" })}\n`
+            )
+          else if (editPolicyResponse !== "silent")
+            socket.end(`${JSON.stringify({ version: 1, ...editPolicyResponse })}\n`)
+        })
+      })
+      servers.push(server)
+      await new Promise<void>((resolve) => server.listen(paths.socket, resolve))
+      await chmod(paths.socket, 0o600)
+    }
+    return runClient(readComposedEditPolicyEffect("/repo", fixtureAdvicee(), paths, ["/repo/edit.ts"]))
+  }
+
+  it("returns the registered policy", async () => {
+    expect(await readPolicy({ status: "edit-policy", policy })).toEqual({ status: "policy", policy })
+  })
+
+  it("reports another pinned root as a skip, not a refusal", async () => {
+    expect(await readPolicy({ status: "skipped-other-root" })).toEqual({ status: "skipped-other-root" })
+  })
+
+  it.each(["permit-missing", "permit-late", "permit-expired", "permit-rejected", "root-changed"] as const)(
+    "keeps the resident refusal reason %s",
+    async (reason) => {
+      expect(await readPolicy({ status: "edit-policy-refused", reason })).toEqual({ status: "refused", reason })
+    }
+  )
+
+  it.each([
+    ["no resident endpoint", "absent", "resident-unavailable"],
+    ["a resident that never answers", "silent", "resident-unreachable"],
+    ["an obsolete resident lifetime", { status: "obsolete-lifetime" }, "resident-replaced"],
+    ["an incompatible hook contract", { status: "update-required", warn: false }, "resident-replaced"]
+  ] as const)("names %s", async (_case, response, reason) => {
+    expect(await readPolicy(response)).toEqual({ status: "refused", reason })
+  })
+})

@@ -20,10 +20,16 @@ import * as Schema from "effect/Schema"
 import { Socket } from "node:net"
 import { resolve } from "node:path"
 import { closeSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import type { DirectObservation, DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
+import type {
+  DirectObservation,
+  DirectAdvicee,
+  EditPolicyRead,
+  EditPolicyRefusalReason
+} from "@hapsland/native-observation/direct-event/observation"
 
 import { ReviewConfigError } from "@hapsland/runtime-inputs/runtime/review-settings-error"
 import { loadConfiguration } from "@hapsland/runtime-inputs/configuration/load"
+import type { DirectFilePolicy } from "@hapsland/native-observation/direct-event/selection"
 import {
   type ResidentControlledOptions,
   CLIENT_REQUEST_DEADLINE_MS,
@@ -51,7 +57,9 @@ import {
 const monotonicMillis = Clock.monotonicTimeNanos.pipe(Effect.map((now) => Number(now) / 1_000_000))
 
 export class ResidentIpcError extends Schema.TaggedError<ResidentIpcError>()("ResidentIpcError", {
-  message: Schema.String
+  message: Schema.String,
+  /** Set when the resident refused this hook's contract version. */
+  reason: Schema.optionalKey(Schema.Literal("update-required"))
 }) {}
 
 const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* (
@@ -149,7 +157,10 @@ export const residentRequestEffect = Effect.fn("ResidentClient.request")(functio
   if (response.status === "update-required") {
     if (response.warn && Option.isSome(eligibleNotice)) yield* eligibleNotice.value.record
     return yield* Effect.fail(
-      new ResidentIpcError({ message: "resident hook contract incompatible; update this runtime's hooks" })
+      new ResidentIpcError({
+        message: "resident hook contract incompatible; update this runtime's hooks",
+        reason: "update-required"
+      })
     )
   }
   return response
@@ -414,19 +425,38 @@ const nullableResolvedPath = (path: string | undefined) => (path === undefined ?
 const dispatchUsesCredential = (controlled: ReturnType<typeof controlledDispatchOptions>) =>
   controlled === null || controlled.requireCredential === true
 
+const refusedEditPolicy = (reason: EditPolicyRefusalReason) => ({ status: "refused", reason }) as const
+const editPolicyRead = (response: ResidentResponse): EditPolicyRead<ResidentEditPolicy> => {
+  switch (response.status) {
+    case "edit-policy":
+      return { status: "policy", policy: response.policy }
+    case "edit-policy-refused":
+      return refusedEditPolicy(response.reason)
+    case "skipped-other-root":
+      return { status: "skipped-other-root" }
+    case "obsolete-lifetime":
+    case "replacing":
+      return refusedEditPolicy("resident-replaced")
+    default:
+      return refusedEditPolicy("resident-unreachable")
+  }
+}
+
+/** Read the policy the pre-edit hook registered; every failure names why no policy is available. */
 export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readComposedEditPolicy")(function* (
   root: string,
   advicee: DirectAdvicee,
   paths: ResidentPaths | undefined = undefined,
-  targetPaths?: ReadonlyArray<string>,
-  onRefusal?: (outcome: "skipped-other-root" | "unavailable") => void
-) {
-  paths ??= yield* resolveResidentPaths()
-  const owner = yield* inspectResidentEffect(paths)
-  const lifetime = inspectedLifetime(owner)
-  if (lifetime === undefined) return undefined
-  const response = yield* residentRequestEffect(
-    paths,
+  targetPaths?: ReadonlyArray<string>
+): Effect.fn.Return<EditPolicyRead<ResidentEditPolicy>> {
+  const resolved = paths ?? (yield* resolveResidentPaths().pipe(Effect.catch(() => Effect.succeed(undefined))))
+  if (resolved === undefined) return refusedEditPolicy("resident-unavailable")
+  const lifetime = inspectedLifetime(
+    yield* inspectResidentEffect(resolved).pipe(Effect.catch(() => Effect.succeed({ available: false })))
+  )
+  if (lifetime === undefined) return refusedEditPolicy("resident-unavailable")
+  return yield* residentRequestEffect(
+    resolved,
     {
       requestRoute: "shared",
       operation: "edit-policy",
@@ -436,11 +466,23 @@ export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readCompos
       ...(targetPaths === undefined ? {} : { targetPaths })
     },
     250
+  ).pipe(
+    Effect.map(editPolicyRead),
+    Effect.catch((error) =>
+      Effect.succeed(
+        refusedEditPolicy(
+          error._tag === "ResidentIpcError" && error.reason === "update-required"
+            ? "resident-replaced"
+            : "resident-unreachable"
+        )
+      )
+    )
   )
-  if (response.status === "edit-policy") return response.policy
-  onRefusal?.(response.status === "skipped-other-root" ? "skipped-other-root" : "unavailable")
-  return undefined
 })
+
+/** The selection policy part of a post-edit read. */
+export const editFilePolicyRead = (read: EditPolicyRead<ResidentEditPolicy>): EditPolicyRead<DirectFilePolicy> =>
+  read.status === "policy" ? { status: "policy", policy: read.policy.filePolicy } : read
 
 export const makeResidentReviewExecutionContextEffect = Effect.fn("ResidentClient.makeResidentReviewExecutionContext")(
   function* (

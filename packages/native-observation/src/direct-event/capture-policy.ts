@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect"
 import { captureStable, type CaptureHooks } from "./capture.ts"
-import type { NativeEditMetadata, DirectAdvicee } from "./observation.ts"
+import type { NativeEditMetadata, DirectAdvicee, EditPolicyRead } from "./observation.ts"
 import { resolvedDirectFilePolicy, type DirectFilePolicy } from "./selection.ts"
 import { loadConfiguration } from "@hapsland/runtime-inputs/configuration/load"
 
@@ -9,47 +9,39 @@ export type DirectCaptureOptions = {
 
   readonly userConfigPath?: string
   readonly captureHooks?: CaptureHooks
-  readonly filePolicy?: DirectFilePolicy
+  /** The policy the pre-edit hook registered; without it the current configuration decides. */
   readonly capturePolicy?: (
     root: string,
     advicee: DirectAdvicee,
     path: string
-  ) => Effect.Effect<DirectFilePolicy | undefined>
+  ) => Effect.Effect<EditPolicyRead<DirectFilePolicy>>
 }
 
 /** Resolve edit-owned policy before either native adapter reads source. */
-export const captureOptionsForTarget = Effect.fn("DirectEvent.captureOptionsForTarget")(function* (
+export const captureEditPolicy = Effect.fn("DirectEvent.captureEditPolicy")(function* (
   options: DirectCaptureOptions,
   root: string,
   advicee: DirectAdvicee,
   path: string
 ) {
-  if (options.capturePolicy === undefined) return options
-  const filePolicy = yield* options.capturePolicy(root, advicee, path)
-  return filePolicy === undefined ? undefined : { ...options, filePolicy }
+  if (options.capturePolicy !== undefined) return yield* options.capturePolicy(root, advicee, path)
+  const configuration = yield* loadConfiguration(
+    root,
+    options.userConfigPath === undefined ? {} : { userConfigPath: options.userConfigPath }
+  )
+  return { status: "policy", policy: resolvedDirectFilePolicy(configuration.policy) } as const
 })
 
-export const captureFilePolicy = Effect.fn("DirectEvent.captureFilePolicy")(function* (
-  root: string,
-  selected: DirectCaptureOptions | undefined,
-  userConfigPath: string | undefined
-) {
-  if (selected === undefined) return undefined
-  if (selected.filePolicy !== undefined && selected.filePolicy !== null) return selected.filePolicy
-  const configuration = yield* loadConfiguration(root, userConfigPath === undefined ? {} : { userConfigPath })
-  return resolvedDirectFilePolicy(configuration.policy)
-})
 export const captureNativeTarget = Effect.fn("DirectEvent.captureNativeTarget")(function* (
   metadata: NativeEditMetadata,
   relativePath: string,
   absolutePath: string,
-  selected: DirectCaptureOptions,
   options: DirectCaptureOptions
 ) {
   const captured = yield* captureStable(
     metadata.root,
     { relativePath, absolutePath },
-    selected.captureHooks,
+    options.captureHooks,
     metadata.rootIdentity
   )
   if (captured.status === "unavailable") {

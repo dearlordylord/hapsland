@@ -2,6 +2,7 @@ import type { DirectFilePolicy } from "@hapsland/native-observation/direct-event
 import type { CodexDirectEventOutput } from "@hapsland/delivery-output/direct-event/output"
 import {
   InspectionCaptureDiagnostic,
+  type InspectionEditPolicyRefusalReason,
   InspectionNativeCandidate,
   InspectionRecordingRoot
 } from "@hapsland/inspection-records/inspection/contract"
@@ -9,6 +10,9 @@ import { ROUND_CLOSE_REASONS, type RoundCloseReason } from "@hapsland/activity-o
 import {
   isCodexAgentRuntimeVersion,
   isClaudeAgentRuntimeVersion,
+  RESIDENT_EDIT_POLICY_REFUSAL_REASONS,
+  type EditPolicyRefusalReason,
+  type ResidentEditPolicyRefusalReason,
   type NativeEditMetadata,
   type DirectObservation,
   type DirectAdvicee
@@ -24,15 +28,6 @@ export const MAX_IPC_CONNECTIONS = 32
 export const CLIENT_REQUEST_DEADLINE_MS = 4_000
 /** Upper bound on a declared host hook timeout; Claude's documented default is 600 s. */
 export const MAX_HOST_TIMEOUT_MS = 600_000
-/** Why the resident holds no edit policy for an edit: no permit, late, expired or refused registration, or a moved root. */
-export const EDIT_POLICY_REFUSAL_REASONS = [
-  "permit-missing",
-  "permit-late",
-  "permit-expired",
-  "permit-rejected",
-  "root-changed"
-] as const
-export type EditPolicyRefusalReason = (typeof EDIT_POLICY_REFUSAL_REASONS)[number]
 export const STARTUP_READINESS_DEADLINE_MS = 10_000
 export const DELIVERY_LEASE_MS = 5_000
 export type CollectionMode = "ordinary" | "turn-end"
@@ -225,7 +220,7 @@ export type ResidentResponse =
   | { readonly status: "update-required"; readonly warn: boolean }
   | { readonly status: "replacing" }
   | { readonly status: "edit-policy"; readonly policy: ResidentEditPolicy }
-  | { readonly status: "edit-policy-refused"; readonly reason: EditPolicyRefusalReason }
+  | { readonly status: "edit-policy-refused"; readonly reason: ResidentEditPolicyRefusalReason }
   | { readonly status: "recipient-root"; readonly root: string | null }
   | {
       readonly requestRoute: "edit"
@@ -398,6 +393,11 @@ const RootIdentity = Schema.Struct({
   gitDevice: BoundedString,
   gitInode: BoundedString
 })
+type SameLiterals<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never
+/** Recorded reasons must stay exactly the native observer's reasons. */
+const editPolicyReasonParity: SameLiterals<typeof InspectionEditPolicyRefusalReason.Type, EditPolicyRefusalReason> =
+  true
+void editPolicyReasonParity
 const NativeMetadata = Schema.Struct({
   root: AbsolutePath,
   rootIdentity: RootIdentity,
@@ -653,7 +653,7 @@ const ResidentResponseSchema = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("edit-policy-refused"),
-    reason: Schema.Literals(EDIT_POLICY_REFUSAL_REASONS)
+    reason: Schema.Literals(RESIDENT_EDIT_POLICY_REFUSAL_REASONS)
   }),
   Schema.Struct({ status: Schema.Literal("recipient-root"), root: Schema.NullOr(AbsolutePath) }),
   Schema.Struct({

@@ -15,6 +15,7 @@ import {
   inspectResidentEffect,
   makeResidentReviewExecutionContextEffect,
   readComposedEditPolicyEffect,
+  editFilePolicyRead,
   registerComposedEditEffect,
   residentRequestEffect,
   resolveComposedRootEffect,
@@ -98,26 +99,16 @@ const close = Effect.fn("Pi.close")(function* ({ root, advicee, paths }: Context
 const admitEdit = Effect.fn("Pi.admit")(function* (context: Context) {
   const { event, paths, options } = context
   let metadata: NativeEditMetadata | undefined
-  let skippedOtherRoot = false
   let policy: import("@hapsland/resident-transport/resident/protocol").ResidentEditPolicy | undefined
   const observation = yield* adaptPiDirectEvent(event, {
     observeNative: (value) => {
-      metadata = skippedOtherRoot
-        ? {
-            ...value,
-            admission: "skipped-other-root",
-            candidates: value.candidates.map((candidate) => ({ ...candidate, selection: { status: "not-evaluated" } }))
-          }
-        : value
+      metadata = value
     },
     capturePolicy: (root, advicee, path) =>
-      readComposedEditPolicyEffect(root, advicee, paths, [path], (outcome) => {
-        skippedOtherRoot = outcome === "skipped-other-root"
-      }).pipe(
-        Effect.catch(() => Effect.succeed(undefined)),
-        Effect.map((selected) => {
-          policy = selected
-          return selected?.filePolicy
+      readComposedEditPolicyEffect(root, advicee, paths, [path]).pipe(
+        Effect.map((read) => {
+          if (read.status === "policy") policy = read.policy
+          return editFilePolicyRead(read)
         })
       )
   })

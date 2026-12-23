@@ -368,3 +368,56 @@ it("records a source-free Pi capture panic at the failing boundary", async () =>
   ])
   expect(JSON.stringify(observed)).not.toContain("PRIVATE_PI_CAPTURE_ERROR")
 })
+it.each(["permit-missing", "permit-late"] as const)(
+  "records why Pi had no pre-edit policy (%s) without reading source",
+  async (reason) => {
+    const { root, event } = await fixture()
+    const observed: Array<import("@hapsland/native-observation/direct-event/observation").NativeEditMetadata> = []
+    let reads = 0
+    const result = await Effect.runPromise(
+      adaptPiDirectEvent(event, {
+        observeNative: (metadata) => observed.push(metadata),
+        capturePolicy: () => Effect.succeed({ status: "refused", reason }),
+        captureHooks: {
+          sourceRead: () => {
+            reads += 1
+          }
+        }
+      })
+    )
+    expect(result).toBeUndefined()
+    expect(reads).toBe(0)
+    expect(observed).toEqual([
+      expect.objectContaining({
+        root,
+        candidates: [
+          {
+            position: 0,
+            operation: "update",
+            path: "a.ts",
+            selection: {
+              status: "unavailable",
+              diagnostic: { stage: "selection", code: "edit-policy-unavailable", args: { reason } }
+            }
+          }
+        ]
+      })
+    ])
+  }
+)
+it("marks another pinned root as skipped without evaluating Pi selection", async () => {
+  const { event } = await fixture()
+  const observed: Array<import("@hapsland/native-observation/direct-event/observation").NativeEditMetadata> = []
+  await Effect.runPromise(
+    adaptPiDirectEvent(event, {
+      observeNative: (metadata) => observed.push(metadata),
+      capturePolicy: () => Effect.succeed({ status: "skipped-other-root" })
+    })
+  )
+  expect(observed).toEqual([
+    expect.objectContaining({
+      admission: "skipped-other-root",
+      candidates: [expect.objectContaining({ selection: { status: "not-evaluated" } })]
+    })
+  ])
+})

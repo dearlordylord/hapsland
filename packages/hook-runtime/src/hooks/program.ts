@@ -17,6 +17,7 @@ import { hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-
 import type { ResidentEditPolicy } from "@hapsland/resident-transport/resident/protocol"
 import {
   readComposedEditPolicyEffect,
+  editFilePolicyRead,
   residentStartupLayer,
   ResidentUpdateNotice
 } from "@hapsland/resident-transport/resident/client"
@@ -113,32 +114,19 @@ const runClaudeNative = Effect.fn("Hook.runClaudeNative")(function* (
   if (!options["composed-edit-hook"]) return {}
   let editPolicy: ResidentEditPolicy | undefined
   let metadata: NativeEditMetadata | undefined
-  let skippedOtherRoot = false
   const callerCwd = hookCallerCwd(event)
   const observation = yield* adaptClaudeDirectEvent(
     event,
     {
       ...(userConfigPath === undefined ? {} : { userConfigPath }),
       observeNative: (value) => {
-        metadata = skippedOtherRoot
-          ? {
-              ...value,
-              admission: "skipped-other-root",
-              candidates: value.candidates.map((candidate) => ({
-                ...candidate,
-                selection: { status: "not-evaluated" }
-              }))
-            }
-          : value
+        metadata = value
       },
       capturePolicy: (root, advicee, path) =>
-        readComposedEditPolicyEffect(root, advicee, undefined, [path], (outcome) => {
-          skippedOtherRoot = outcome === "skipped-other-root"
-        }).pipe(
-          Effect.catch(() => Effect.succeed(undefined)),
-          Effect.map((policy) => {
-            editPolicy = policy
-            return policy?.filePolicy
+        readComposedEditPolicyEffect(root, advicee, undefined, [path]).pipe(
+          Effect.map((read) => {
+            if (read.status === "policy") editPolicy = read.policy
+            return editFilePolicyRead(read)
           })
         )
     },

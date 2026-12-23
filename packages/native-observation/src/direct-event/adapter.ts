@@ -1,9 +1,4 @@
-import {
-  captureOptionsForTarget,
-  captureFilePolicy,
-  captureNativeTarget,
-  type DirectCaptureOptions
-} from "./capture-policy.ts"
+import { captureEditPolicy, captureNativeTarget, type DirectCaptureOptions } from "./capture-policy.ts"
 import {
   discoverPhysicalWorkingTreeRoot,
   discoverToolTargetRoot,
@@ -614,28 +609,28 @@ export const adaptClaudeDirectEvent = Effect.fn("DirectEvent.adaptClaudeDirectEv
   const root = yield* discoverToolTargetRoot(event.cwd, path).pipe(Effect.option)
   if (root._tag === "None") return undefined
   const relativePath = relative(root.value.root, root.value.absolutePath).replaceAll(sep, "/")
-  const selectedOptions = yield* captureOptionsForTarget(
+  const policy = yield* captureEditPolicy(
     options,
     root.value.root,
     claudeAdvicee(event, claudeVersion),
     root.value.absolutePath
   )
-  const filePolicy = yield* captureFilePolicy(root.value.root, selectedOptions, options.userConfigPath)
   const selection = yield* nativeSelection(
     root.value.root,
     { operation: "update", path: relativePath },
-    filePolicy,
+    policy,
     root.value.rootIdentity
   )
   const metadata: NativeEditMetadata = {
     root: root.value.root,
     rootIdentity: root.value.rootIdentity,
     advicee: claudeAdvicee(event, claudeVersion),
-    candidates: [{ position: 0, operation: claudeEditOperation(event, response), path: relativePath, selection }]
+    candidates: [{ position: 0, operation: claudeEditOperation(event, response), path: relativePath, selection }],
+    ...(policy.status === "skipped-other-root" ? { admission: policy.status } : {})
   }
   options.observeNative?.(metadata)
-  if (selection.status !== "selected" || selectedOptions === undefined) return undefined
-  const content = yield* captureNativeTarget(metadata, relativePath, root.value.absolutePath, selectedOptions, options)
+  if (selection.status !== "selected") return undefined
+  const content = yield* captureNativeTarget(metadata, relativePath, root.value.absolutePath, options)
   if (content === undefined) return undefined
 
   const change = verifiedClaudeChange(event, input, response, path, relativePath, content.text)

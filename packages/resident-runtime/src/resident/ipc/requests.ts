@@ -3,7 +3,8 @@ import type { makeResidentInspection } from "../inspection/observer.ts"
 import {
   type NativeEditMetadata,
   type DirectObservation,
-  type DirectAdvicee
+  type DirectAdvicee,
+  type ResidentEditPolicyRefusalReason
 } from "@hapsland/native-observation/direct-event/observation"
 import { packageBuildIdentity } from "@hapsland/runtime-environment/runtime/package-runtime"
 import { inspectionSourceId } from "@hapsland/inspection-records/inspection/contract"
@@ -36,7 +37,6 @@ import {
   type ResidentReviewExecutionContext,
   type ResidentRequest,
   type ResidentResponse,
-  type EditPolicyRefusalReason,
   type CollectionMode
 } from "@hapsland/resident-transport/resident/protocol"
 import type { EditRegistrationRefusal } from "../state/delivery/operations.ts"
@@ -614,7 +614,7 @@ const editPolicyRefusalReasons = {
   late: "permit-late",
   expired: "permit-expired",
   rejected: "permit-rejected"
-} as const satisfies Record<"missing" | EditRegistrationRefusal, EditPolicyRefusalReason>
+} as const satisfies Record<"missing" | EditRegistrationRefusal, ResidentEditPolicyRefusalReason>
 
 const residentHandleEditPolicy = Effect.fn("ResidentRuntime.handle.edit-policy")(function* (
   deps: Dependencies,

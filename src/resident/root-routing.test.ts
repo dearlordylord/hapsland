@@ -374,7 +374,12 @@ describe("target-root virtual rounds", () => {
           Effect.catch(() => Effect.succeed(undefined)),
           Effect.map((response) => {
             capturedPolicy = response?.status === "edit-policy" ? response.policy : undefined
-            return capturedPolicy?.filePolicy
+            if (capturedPolicy !== undefined) return { status: "policy", policy: capturedPolicy.filePolicy } as const
+            if (response?.status === "skipped-other-root") return { status: "skipped-other-root" } as const
+            return {
+              status: "refused",
+              reason: response?.status === "edit-policy-refused" ? response.reason : "resident-unreachable"
+            } as const
           })
         )
     const observation = await Effect.runPromise(

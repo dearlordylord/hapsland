@@ -184,3 +184,20 @@ describe("inspection recorded outcome filtering", () => {
     expect(matches([], "")).toBe(true)
   })
 })
+
+describe("inspection edit-policy diagnostics", () => {
+  const diagnosticLabel = new Script(
+    script.slice(script.indexOf("function omissionLabel("), script.indexOf("function editReviewBadges(")) +
+      "\ndiagnosticLabel"
+  ).runInNewContext()
+  const label = (reason: string) =>
+    diagnosticLabel({ stage: "selection", code: "edit-policy-unavailable", args: { reason } })
+
+  it("names why the post-edit hook had no pre-edit policy", () => {
+    expect(label("permit-late")).toBe(
+      "selection · Pre-edit selection policy unavailable · Pre-edit hook registered too late (host was slow) [edit-policy-unavailable]"
+    )
+    expect(label("permit-missing")).toContain("No pre-edit (PreToolUse) registration for this edit")
+    expect(label("resident-unreachable")).toContain("Resident did not answer in time")
+  })
+})

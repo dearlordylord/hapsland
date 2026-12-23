@@ -28,7 +28,7 @@ vi.mock("@hapsland/resident-transport/resident/client", async () => {
   return {
     ResidentUpdateNotice,
     residentStartupLayer: (await import("effect/Layer")).empty,
-    readComposedEditPolicyEffect: () => Effect.succeed(undefined)
+    readComposedEditPolicyEffect: () => Effect.succeed({ status: "refused", reason: "resident-unavailable" })
   }
 })
 vi.mock("../../packages/hook-runtime/src/hooks/direct.ts", () => ({

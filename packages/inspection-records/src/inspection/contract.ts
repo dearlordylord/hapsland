@@ -68,11 +68,29 @@ export const InspectionSelectionExclusion = Schema.Union([
     args: Schema.Struct({})
   })
 ])
-export const InspectionSelectionUnavailable = Schema.Struct({
-  stage: Schema.Literal("selection"),
-  code: Schema.Literals(["path-observation-unavailable", "edit-policy-unavailable"]),
-  args: Schema.Struct({})
-})
+/** Why a post-edit hook held no pre-edit policy; the native observer owns the same list. */
+export const InspectionEditPolicyRefusalReason = Schema.Literals([
+  "permit-missing",
+  "permit-late",
+  "permit-expired",
+  "permit-rejected",
+  "root-changed",
+  "resident-unavailable",
+  "resident-unreachable",
+  "resident-replaced"
+])
+export const InspectionSelectionUnavailable = Schema.Union([
+  Schema.Struct({
+    stage: Schema.Literal("selection"),
+    code: Schema.Literal("path-observation-unavailable"),
+    args: Schema.Struct({})
+  }),
+  Schema.Struct({
+    stage: Schema.Literal("selection"),
+    code: Schema.Literal("edit-policy-unavailable"),
+    args: Schema.Struct({ reason: InspectionEditPolicyRefusalReason })
+  })
+])
 // Accepted #252 interface; producers remain independent of the inspector.
 export const InspectionCaptureDiagnostic = Schema.Union([
   Schema.Struct({

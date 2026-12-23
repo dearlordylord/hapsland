@@ -91,6 +91,38 @@ export type DirectObservation = {
   }
 }
 
+/** Why the resident holds no policy for an edit: no permit, late, expired or refused registration, or a moved root. */
+export const RESIDENT_EDIT_POLICY_REFUSAL_REASONS = [
+  "permit-missing",
+  "permit-late",
+  "permit-expired",
+  "permit-rejected",
+  "root-changed"
+] as const
+export type ResidentEditPolicyRefusalReason = (typeof RESIDENT_EDIT_POLICY_REFUSAL_REASONS)[number]
+/** Resident refusals plus the client-side reasons no resident answered for this edit. */
+export const EDIT_POLICY_REFUSAL_REASONS = [
+  ...RESIDENT_EDIT_POLICY_REFUSAL_REASONS,
+  "resident-unavailable",
+  "resident-unreachable",
+  "resident-replaced"
+] as const
+export type EditPolicyRefusalReason = (typeof EDIT_POLICY_REFUSAL_REASONS)[number]
+/** Refusals meaning the pre-edit hook registration failed or never happened. */
+export const PRE_EDIT_REGISTRATION_REFUSAL_REASONS = [
+  "permit-missing",
+  "permit-late",
+  "permit-expired",
+  "permit-rejected"
+] as const satisfies ReadonlyArray<ResidentEditPolicyRefusalReason>
+export const isPreEditRegistrationRefusal = (reason: EditPolicyRefusalReason): boolean =>
+  PRE_EDIT_REGISTRATION_REFUSAL_REASONS.some((candidate) => candidate === reason)
+/** One post-edit read of the policy the pre-edit hook registered. */
+export type EditPolicyRead<Policy> =
+  | { readonly status: "policy"; readonly policy: Policy }
+  | { readonly status: "skipped-other-root" }
+  | { readonly status: "refused"; readonly reason: EditPolicyRefusalReason }
+
 /** Native diagnostic facts do not depend on inspection storage or presentation. */
 export type NativeSelection =
   | { readonly status: "selected" | "not-evaluated" }
@@ -112,11 +144,13 @@ export type NativeSelection =
     }
   | {
       readonly status: "unavailable"
-      readonly diagnostic: {
-        readonly stage: "selection"
-        readonly code: "path-observation-unavailable" | "edit-policy-unavailable"
-        readonly args: {}
-      }
+      readonly diagnostic:
+        | { readonly stage: "selection"; readonly code: "path-observation-unavailable"; readonly args: {} }
+        | {
+            readonly stage: "selection"
+            readonly code: "edit-policy-unavailable"
+            readonly args: { readonly reason: EditPolicyRefusalReason }
+          }
     }
 export type NativeCandidateMetadata = {
   readonly position: number

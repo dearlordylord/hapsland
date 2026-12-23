@@ -394,6 +394,16 @@ function diagnosticLabel(diagnostic) {
     'projection-invalid': 'The evidence graph does not match the review input contract',
     'request-invalid': 'The assembled provider request is invalid'
   })[args.reason] || args.reason;
+  else if (diagnostic.code === 'edit-policy-unavailable') details = ({
+    'permit-missing': 'No pre-edit (PreToolUse) registration for this edit',
+    'permit-late': 'Pre-edit hook registered too late (host was slow)',
+    'permit-expired': 'Pre-edit registration expired before the edit finished',
+    'permit-rejected': 'Pre-edit registration was refused by the resident',
+    'root-changed': 'Repository root changed after the pre-edit hook',
+    'resident-unavailable': 'Resident was not running when the edit finished',
+    'resident-unreachable': 'Resident did not answer in time',
+    'resident-replaced': 'Resident was replaced or updated between the hooks'
+  })[args.reason] || args.reason;
   else if (diagnostic.code === 'capture-budget-limit') details = args.resource + ': used ' + args.used + ', requested ' + args.requested + ', limit ' + args.limit;
   else if (diagnostic.code === 'preparation-resource-refused') details = args.phase + ': requested ' + args.requestedBytes + ' bytes' + (args.constraint ? '; constraint ' + args.constraint : '');
   else if (args.reason !== undefined) details = args.reason === 'unknown' ? 'precise cause not observed' : args.reason;

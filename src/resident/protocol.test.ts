@@ -395,6 +395,28 @@ it("bounds source-free native recording independently of review admission", () =
     userConfigPath: null
   }
   expect(decodeResidentRequest(JSON.stringify(request))).toEqual(request)
+  const unavailable = (args: object) => ({
+    ...request,
+    metadata: [
+      {
+        ...projection,
+        candidates: [
+          {
+            ...projection.candidates[0],
+            selection: {
+              status: "unavailable",
+              diagnostic: { stage: "selection", code: "edit-policy-unavailable", args }
+            }
+          }
+        ]
+      }
+    ]
+  })
+  expect(decodeResidentRequest(JSON.stringify(unavailable({ reason: "permit-late" })))).toEqual(
+    unavailable({ reason: "permit-late" })
+  )
+  for (const args of [{}, { reason: "host-was-slow" }, { reason: "permit-late", detail: "PRIVATE" }])
+    expect(decodeResidentRequest(JSON.stringify(unavailable(args)))).toBeUndefined()
   const admission = {
     requestRoute: "shared",
     operation: "admit",
