@@ -402,6 +402,14 @@ def release(+state: AdmissionState, +token: Nat) -> AdmissionResult:
     case AdmissionState{_, _, _, _, _, _, permits}:
       release.found(state, token, find_permit(token, permits))
 
+# A host that settles every edit it started before its finish hook leaves no
+# edit in flight at that hook, so every pending permit belongs to an abandoned
+# edit, such as one whose permission prompt the user denied.
+def retire_pending(state: AdmissionState) -> AdmissionState:
+  match state:
+    case AdmissionState{partition, lifetime, round, active, closed_at, next_token, _}:
+      AdmissionState{partition, lifetime, round, active, closed_at, next_token, Nil{}}
+
 # The adapter measures the exact fractional deadline comparison. Bend decides
 # whether to keep the native permit and removes the matching source-free token.
 def expire.due(state: AdmissionState, +token: Nat) -> ExpiryResult:

@@ -709,6 +709,74 @@ law swept_permit_allows_cleanup_commit:
     Canonical.EventEstablished{Canonical.CleanupCommitted{}} <> Nil{}
     : List<&2, Canonical.Output>}
 
+# Stop retirement fixtures. Advicee 1 has an open round and an abandoned
+# permit (its permission prompt was denied, so no post-edit event follows).
+# Advicee 2 has its own open round and a permit for an edit still in flight.
+def stop_limits() -> Ledger.Limits:
+  Ledger.Limits{3n, 100n, 2n, 60n}
+
+def stop_round(partition: Nat, id: Nat) -> Canonical.Round:
+  Canonical.Round{partition, 1n, id, False{}, False{}, None{}, False{}, None{}}
+
+def stop_admission(partition: Nat, permits: List<&2, Admission.Permit>) -> Admission.AdmissionState:
+  Admission.AdmissionState{partition, 1n, 1n, True{}, 0n, 2n, permits}
+
+def abandoned_permit() -> List<&2, Admission.Permit>:
+  Admission.Permit{1n, 11n, 1n, 100n, 600000100n} <> Nil{}
+
+def in_flight_permit() -> List<&2, Admission.Permit>:
+  Admission.Permit{1n, 21n, 1n, 100n, 600000100n} <> Nil{}
+
+def stop_state(main: List<&2, Admission.Permit>) -> Canonical.State:
+  Canonical.State{Ledger.initial(stop_limits()), stop_round(1n, 1n) <> stop_round(2n, 2n) <> Nil{},
+    Nil{}, 3n, 1n, stop_admission(1n, main) <> stop_admission(2n, in_flight_permit()) <> Nil{},
+    Dispatch.initial(), CollectionState.initial(), EditHistory.initial()}
+
+def advanced_state(step: Canonical.Step) -> Canonical.State:
+  match step:
+    case Canonical.Advanced{state, _}: state
+    case Canonical.Rejected{state, _}: state
+
+def state_pending_permits(+partition: Nat, state: Canonical.State) -> Nat:
+  match state:
+    case Canonical.State{_, _, _, _, _, admissions, _, _, _}:
+      Canonical.pending_advicee_permits(partition, admissions)
+
+# A host that has settled every edit before its finish hook proves the
+# advicee's pending permits are abandoned, so Stop retires them.
+law stop_retires_abandoned_permits_for_settled_host:
+  {Canonical.step(stop_state(abandoned_permit()), Canonical.RetireFinishPermits{1n, 1n, True{}}) ==
+    Canonical.Advanced{stop_state(Nil{}),
+      Canonical.EventEstablished{Canonical.PermitsRetired{1n}} <> Nil{}} : Canonical.Step}
+
+# Without that host fact a pending permit may be an edit in flight.
+law stop_keeps_permits_for_unsettled_host:
+  {Canonical.step(stop_state(abandoned_permit()), Canonical.RetireFinishPermits{1n, 1n, False{}}) ==
+    Canonical.Advanced{stop_state(abandoned_permit()),
+      Canonical.PolicyDecided{Canonical.PermitKept{}} <> Nil{}} : Canonical.Step}
+
+law stop_retirement_with_no_permits_is_unchanged:
+  {Canonical.step(stop_state(Nil{}), Canonical.RetireFinishPermits{1n, 1n, True{}}) ==
+    Canonical.Advanced{stop_state(Nil{}),
+      Canonical.EventEstablished{Canonical.PermitsRetired{0n}} <> Nil{}} : Canonical.Step}
+
+law stop_retirement_rejects_other_lifetime:
+  {Canonical.step(stop_state(abandoned_permit()), Canonical.RetireFinishPermits{1n, 2n, True{}}) ==
+    Canonical.Rejected{stop_state(abandoned_permit()),
+      Canonical.PermitDenied{Admission.WrongLifetime{}}} : Canonical.Step}
+
+# The finish gate counts the advicee's pending permits as unfinished; after
+# retirement none remain for it to wait on.
+law finish_gate_has_no_retired_permit_to_wait_on:
+  {state_pending_permits(1n, advanced_state(Canonical.step(stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}}))) == 0n : Nat}
+
+# Retirement is scoped to the finishing advicee: another advicee's permit for
+# an edit still in flight survives.
+law stop_keeps_permits_for_other_advicees:
+  {state_pending_permits(2n, advanced_state(Canonical.step(stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}}))) == 1n : Nat}
+
 law pending_notice_blocks_cleanup:
   {Retention.cleanup_gate(Retention.CleanupFacts{True{}, True{}, True{}, False{},
     True{}, True{}, True{}, True{}, True{}}) ==

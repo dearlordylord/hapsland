@@ -1196,3 +1196,21 @@ def Laws.swept_permit_allows_cleanup_check():
 
 def Laws.swept_permit_allows_cleanup_commit():
   {==}
+
+def Laws.stop_retires_abandoned_permits_for_settled_host():
+  {==}
+
+def Laws.stop_keeps_permits_for_unsettled_host():
+  {==}
+
+def Laws.stop_retirement_with_no_permits_is_unchanged():
+  {==}
+
+def Laws.stop_retirement_rejects_other_lifetime():
+  {==}
+
+def Laws.stop_keeps_permits_for_other_advicees():
+  {==}
+
+def Laws.finish_gate_has_no_retired_permit_to_wait_on():
+  {==}

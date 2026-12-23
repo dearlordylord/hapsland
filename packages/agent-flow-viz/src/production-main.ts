@@ -297,7 +297,7 @@ const coverageFamilies = [
   {
     name: "Round and observation admission",
     match:
-      /^(openRound|admitObservation|startObservation|completeObservation|interruptObservation|issuePermit|consumePermit|releasePermit|expirePermit|closePermitRound)$/,
+      /^(openRound|admitObservation|startObservation|completeObservation|interruptObservation|issuePermit|consumePermit|releasePermit|expirePermit|retireFinishPermits|closePermitRound)$/,
     source: "packages/agent-flow-bend/Canonical.bend"
   },
   {
