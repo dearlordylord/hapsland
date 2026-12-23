@@ -61,7 +61,6 @@ export const deliveryEditIdentity = (
     state.toolIds.delete(digest)
   }
 
-  /** Record or clear why `key` holds no permit; the newest refusal is kept last. */
   function rememberRefusal(key: string, refusal: EditRegistrationRefusal | undefined): void {
     state.registrationRefusals.delete(key)
     if (refusal === undefined) return

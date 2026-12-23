@@ -11,8 +11,6 @@ import type { DirectAdvicee, NativeEditMetadata } from "@hapsland/native-observa
 import { readActivity } from "@hapsland/activity-observation/activity/status"
 import { acquireResidentFixture, type ResidentRuntime } from "./runtime-fixture.ts"
 
-// The resident reads this offset through the shared machine clock, so a test can
-// age a permit past its deadline without waiting.
 const clock = vi.hoisted(() => ({ offset: 0 }))
 vi.mock("@hapsland/resident-transport/resident/hook-clock", async (importOriginal) => {
   const original = await importOriginal<typeof import("@hapsland/resident-transport/resident/hook-clock")>()
@@ -60,7 +58,6 @@ const editPolicy = ({ root, server }: { root: string; server: ResidentRuntime },
 describe("pre-edit registration timing", () => {
   it("measures the late-registration window from the declared host timeout", async () => {
     const fixture = await resident()
-    // A 4 s hook, as measured on a loaded machine: late under a 5 s host timeout.
     expect(await register(fixture, "short-host", 4_000, 5_000)).toEqual({
       status: "rejected-stale",
       reason: "StaleInvocation"

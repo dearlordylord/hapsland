@@ -54,9 +54,6 @@ type ProspectiveDecision is Data:
   PermitLate{}
   PermitInvalidClock{}
 
-# A permit proves the edit tool was still held behind the pre-edit hook, so
-# admission closes host_margin before the host timeout. A margin covering the
-# whole timeout admits no edit.
 def pre_edit_window(+host_timeout: Nat, +host_margin: Nat) -> Nat:
   Bool.pick(Nat, Nat.is_gt(host_timeout, host_margin),
     (host_timeout - host_margin : Nat), 0n)
@@ -402,9 +399,6 @@ def release(+state: AdmissionState, +token: Nat) -> AdmissionResult:
     case AdmissionState{_, _, _, _, _, _, permits}:
       release.found(state, token, find_permit(token, permits))
 
-# A host that settles every edit it started before its finish hook leaves no
-# edit in flight at that hook, so every pending permit belongs to an abandoned
-# edit, such as one whose permission prompt the user denied.
 def retire_pending(state: AdmissionState) -> AdmissionState:
   match state:
     case AdmissionState{partition, lifetime, round, active, closed_at, next_token, _}:

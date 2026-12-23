@@ -10,7 +10,6 @@ import {
 import { monotonicNow, PRE_EDIT_HOST_MARGIN_MS } from "@hapsland/resident-transport/resident/hook-clock"
 import { DELIVERY_LEASE_MS } from "@hapsland/resident-transport/resident/protocol"
 
-/** A host timeout whose admission window is 2.5 s. */
 const HOST_TIMEOUT_MS = PRE_EDIT_HOST_MARGIN_MS + 2_500
 
 const makeDeliveryFixture = (...args: Parameters<typeof makeResidentState>) => {

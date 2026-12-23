@@ -29,7 +29,6 @@ type ActivityMarker = BaseMarker & {
   readonly findings: number
   readonly unitKey?: string
   readonly expectedUnitKeys?: ReadonlyArray<string>
-  /** Why the post-edit hook held no pre-edit policy for this event. */
   readonly editPolicyRefusal?: EditPolicyRefusalReason
 }
 type SubmissionMarker = BaseMarker & { readonly kind: "submission"; readonly findings: number }
@@ -75,7 +74,6 @@ export type ActivityStatus = {
   readonly source: "resident-v1"
   readonly boundedToEvents: number
   readonly counts: Readonly<Record<ActivityKind, number>>
-  /** Events whose post-edit hook held no pre-edit policy, by reason; reasons never seen are absent. */
   readonly editPolicyRefusals: Readonly<Partial<Record<EditPolicyRefusalReason, number>>>
   readonly findings: number
   readonly children: ReadonlyArray<{

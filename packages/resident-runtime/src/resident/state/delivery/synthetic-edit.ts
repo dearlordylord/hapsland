@@ -74,7 +74,6 @@ export const deliverySyntheticEdit = (
       minimumStarted: canonicalOwner.minimumFreshStart(),
       facts: {
         clockValid: true,
-        // Internal edits issue and consume in one commit; no host holds them.
         hostTimeout: 1,
         hostMargin: 0,
         startedUpper: syntheticNow,

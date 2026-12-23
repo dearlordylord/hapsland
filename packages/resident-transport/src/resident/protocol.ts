@@ -142,7 +142,6 @@ export type ResidentRequest = (
       readonly root: string
       readonly advicee: DirectAdvicee
       readonly startedAt: number
-      /** The installed host pre-edit hook timeout; the resident admits only before it, less a margin. */
       readonly hostTimeoutMs: number
       readonly activityPath?: string
       readonly userConfigPath?: string
@@ -394,7 +393,6 @@ const RootIdentity = Schema.Struct({
   gitInode: BoundedString
 })
 type SameLiterals<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never
-/** Recorded reasons must stay exactly the native observer's reasons. */
 const editPolicyReasonParity: SameLiterals<typeof InspectionEditPolicyRefusalReason.Type, EditPolicyRefusalReason> =
   true
 void editPolicyReasonParity

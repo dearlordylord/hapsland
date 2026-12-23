@@ -50,7 +50,6 @@ export const deliveryStopGate = (
     return result.outputs[0]?.kind === "roundActive"
   }
 
-  /** Bend retires the finishing advicee's pending permits when its host has settled every edit. */
   function retireFinishPermits(partition: string, editsSettled: boolean): void {
     const owner = canonicalOwner.knownPartitionId(partition)
     if (owner === undefined) return

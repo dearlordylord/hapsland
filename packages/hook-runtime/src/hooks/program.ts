@@ -74,7 +74,6 @@ const hookRuntimeOptions = ({ statePath, activityPath, userConfigPath, controlle
   ...(controlled === undefined ? {} : { controlled })
 })
 
-/** Installed pre-edit hooks carry the host timeout; without it the hook cannot prove the host still waits. */
 const preEditHostTimeout = (options: HookArguments) =>
   options["pre-edit-host-timeout-ms"] === undefined ? {} : { hostTimeoutMs: options["pre-edit-host-timeout-ms"] }
 

@@ -784,8 +784,6 @@ describe("registry-free Claude edit response", () => {
   })
 })
 
-// Claude Code fires no hook when the user denies a permission prompt, so the denied edit's
-// pre-edit permit never meets a post-edit observation.
 describe("abandoned pre-edit permits at Claude Stop", () => {
   const quietDispatch = (dispatch: ResidentReviewExecutionContext): ResidentReviewExecutionContext => ({
     ...dispatch,
@@ -836,7 +834,6 @@ describe("abandoned pre-edit permits at Claude Stop", () => {
 
   it.each([
     ["finishes without waiting on", "2.1.218", "empty"],
-    // Before 2.1.69 a subagent's hooks carried no agent_id, so its edits share this partition.
     ["keeps waiting on", "2.1.68", "pending"]
   ] as const)("main-thread Stop %s a denied edit's permit (Claude %s)", async (_, version, status) => {
     const data = await fixture()

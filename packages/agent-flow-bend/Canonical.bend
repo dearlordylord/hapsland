@@ -87,9 +87,6 @@ type CanonicalEvent is Data:
   ConsumePermit{partition: Nat, lifetime: Nat, token: Nat, tool: Nat, now: Nat}
   ReleasePermit{partition: Nat, lifetime: Nat, token: Nat}
   ExpirePermit{partition: Nat, lifetime: Nat, token: Nat, deadline_reached: Bool}
-  # edits_settled is the adapter's host fact that the agent runtime has run
-  # every edit tool this advicee started, with its synchronous post-edit hook,
-  # before invoking the finish hook that sends this event.
   RetireFinishPermits{partition: Nat, lifetime: Nat, edits_settled: Bool}
   ClosePermitRound{partition: Nat, lifetime: Nat, round: Nat, at: Nat}
   ForgetAdmission{partition: Nat, lifetime: Nat}
@@ -849,9 +846,6 @@ def retire_finish_permits_settled(+state: State, +partition: Nat,
         Advanced{with_admission(state, partition, Admission.retire_pending(admission)),
           EventEstablished{PermitsRetired{List.length(&2, Admission.Permit, permits)}} <> Nil{}})
 
-# Retiring is the finish hook's decision for its own advicee only. A host
-# without the settled fact keeps every permit, and the finish gate keeps
-# counting it as pending.
 def retire_finish_permits_checked(+state: State, +partition: Nat, +lifetime: Nat,
     edits_settled: Bool, +admission: Admission.AdmissionState) -> Step:
   match admission:

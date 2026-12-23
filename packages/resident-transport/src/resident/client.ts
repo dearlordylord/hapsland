@@ -58,7 +58,6 @@ const monotonicMillis = Clock.monotonicTimeNanos.pipe(Effect.map((now) => Number
 
 export class ResidentIpcError extends Schema.TaggedError<ResidentIpcError>()("ResidentIpcError", {
   message: Schema.String,
-  /** Set when the resident refused this hook's contract version. */
   reason: Schema.optionalKey(Schema.Literal("update-required"))
 }) {}
 
@@ -442,7 +441,6 @@ const editPolicyRead = (response: ResidentResponse): EditPolicyRead<ResidentEdit
   }
 }
 
-/** Read the policy the pre-edit hook registered; every failure names why no policy is available. */
 export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readComposedEditPolicy")(function* (
   root: string,
   advicee: DirectAdvicee,
@@ -480,7 +478,6 @@ export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readCompos
   )
 })
 
-/** The selection policy part of a post-edit read. */
 export const editFilePolicyRead = (read: EditPolicyRead<ResidentEditPolicy>): EditPolicyRead<DirectFilePolicy> =>
   read.status === "policy" ? { status: "policy", policy: read.policy.filePolicy } : read
 
@@ -923,11 +920,6 @@ export const retireComposedEditEffect = Effect.fn("ResidentClient.retireComposed
   return response.status === "advanced"
 })
 
-/**
- * Startup and the request share the hook's answer deadline, measured from the hook process
- * start. A request that arrives after the admission window still reaches the resident, which
- * records why the edit holds no permit.
- */
 export const registerComposedEditEffect = Effect.fn("ResidentClient.registerComposedEdit")(function* (
   root: string,
   advicee: DirectAdvicee,

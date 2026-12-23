@@ -91,7 +91,6 @@ export type DirectObservation = {
   }
 }
 
-/** Why the resident holds no policy for an edit: no permit, late, expired or refused registration, or a moved root. */
 export const RESIDENT_EDIT_POLICY_REFUSAL_REASONS = [
   "permit-missing",
   "permit-late",
@@ -100,7 +99,6 @@ export const RESIDENT_EDIT_POLICY_REFUSAL_REASONS = [
   "root-changed"
 ] as const
 export type ResidentEditPolicyRefusalReason = (typeof RESIDENT_EDIT_POLICY_REFUSAL_REASONS)[number]
-/** Resident refusals plus the client-side reasons no resident answered for this edit. */
 export const EDIT_POLICY_REFUSAL_REASONS = [
   ...RESIDENT_EDIT_POLICY_REFUSAL_REASONS,
   "resident-unavailable",
@@ -108,16 +106,12 @@ export const EDIT_POLICY_REFUSAL_REASONS = [
   "resident-replaced"
 ] as const
 export type EditPolicyRefusalReason = (typeof EDIT_POLICY_REFUSAL_REASONS)[number]
-/** Refusals meaning the pre-edit hook registration failed or never happened. */
 export const PRE_EDIT_REGISTRATION_REFUSAL_REASONS = [
   "permit-missing",
   "permit-late",
   "permit-expired",
   "permit-rejected"
 ] as const satisfies ReadonlyArray<ResidentEditPolicyRefusalReason>
-export const isPreEditRegistrationRefusal = (reason: EditPolicyRefusalReason): boolean =>
-  PRE_EDIT_REGISTRATION_REFUSAL_REASONS.some((candidate) => candidate === reason)
-/** One post-edit read of the policy the pre-edit hook registered. */
 export type EditPolicyRead<Policy> =
   | { readonly status: "policy"; readonly policy: Policy }
   | { readonly status: "skipped-other-root" }

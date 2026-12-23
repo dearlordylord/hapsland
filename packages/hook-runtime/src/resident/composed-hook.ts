@@ -119,7 +119,6 @@ const promptMarker = Effect.fn("ComposedHook.promptMarker")(function* (
 const admissionGrace = (agentRuntime: ComposedHookHost): number => (agentRuntime === "claude-code" ? 5_000 : 2_000)
 const hookDuration = (kind: ComposedHookKind, hostTimeoutMs: number | undefined): number => {
   if (kind === "background") return 20_000
-  // Without its host timeout a before-edit hook only answers quietly.
   if (kind === "before-edit" && hostTimeoutMs !== undefined) return preEditHookDeadlineMs(hostTimeoutMs)
   return kind === "stop" ? 4_200 : 2_500
 }
@@ -146,7 +145,6 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
   readonly event: unknown
   readonly codexVersion?: CodexAgentRuntimeVersion
   readonly claudeVersion?: string
-  /** The installed host timeout for a before-edit hook. */
   readonly hostTimeoutMs?: number
   readonly statePath: string
   readonly activityPath: string

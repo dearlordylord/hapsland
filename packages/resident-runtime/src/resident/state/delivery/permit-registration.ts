@@ -189,7 +189,6 @@ export const deliveryPermitRegistration = (
     rememberRefusal(key, undefined)
   }
 
-  /** A refusal decided before delivery state, such as unreadable configuration. */
   function rejectEditRegistration(partition: string, eventId: string): void {
     rememberRefusal(`${partition}\0${eventId}`, "rejected")
   }

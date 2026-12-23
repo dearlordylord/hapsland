@@ -238,7 +238,6 @@ export async function checkRuntimeClock() {
           toolUseId: `late-${index}`,
           subagentId: null
         },
-        // A 5 s host timeout closes admission 2 s after the delayed process start.
         hostTimeoutMs: 5_000,
         startedAt: clock.startedAt
       })

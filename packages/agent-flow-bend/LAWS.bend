@@ -674,8 +674,6 @@ def step_outputs(step: Canonical.Step) -> List<&2, Canonical.Output>:
     case Canonical.Advanced{_, outputs}: outputs
     case Canonical.Rejected{_, _}: Nil{}
 
-# An unexpired permit is an edit awaiting its post-edit observation, so it
-# holds the resident lifetime even when every idle fact holds.
 law unexpired_permit_blocks_cleanup_check:
   {Canonical.step(idle_with_pending_permit(), Canonical.CleanupCheck{idle_cleanup_facts()}) ==
     Canonical.Advanced{idle_with_pending_permit(),
@@ -686,14 +684,11 @@ law unexpired_permit_blocks_cleanup_commit:
     Canonical.Advanced{idle_with_pending_permit(),
       Canonical.PolicyDecided{Canonical.CleanupBusy{}} <> Nil{}} : Canonical.Step}
 
-# The cleanup sweep keeps a permit whose deadline has not been reached.
 law cleanup_sweep_keeps_unexpired_permit:
   {Canonical.step(idle_with_pending_permit(), Canonical.ExpirePermit{1n, 1n, 1n, False{}}) ==
     Canonical.Advanced{idle_with_pending_permit(),
       Canonical.PolicyDecided{Canonical.PermitKept{}} <> Nil{}} : Canonical.Step}
 
-# Expiry is swept inside cleanup, so an abandoned permit cannot hold the
-# resident after its deadline.
 law cleanup_sweep_removes_expired_permit:
   {Canonical.step(idle_with_pending_permit(), Canonical.ExpirePermit{1n, 1n, 1n, True{}}) ==
     Canonical.Advanced{idle_after_permit_sweep(),
@@ -709,9 +704,6 @@ law swept_permit_allows_cleanup_commit:
     Canonical.EventEstablished{Canonical.CleanupCommitted{}} <> Nil{}
     : List<&2, Canonical.Output>}
 
-# Stop retirement fixtures. Advicee 1 has an open round and an abandoned
-# permit (its permission prompt was denied, so no post-edit event follows).
-# Advicee 2 has its own open round and a permit for an edit still in flight.
 def stop_limits() -> Ledger.Limits:
   Ledger.Limits{3n, 100n, 2n, 60n}
 
@@ -742,14 +734,11 @@ def state_pending_permits(+partition: Nat, state: Canonical.State) -> Nat:
     case Canonical.State{_, _, _, _, _, admissions, _, _, _}:
       Canonical.pending_advicee_permits(partition, admissions)
 
-# A host that has settled every edit before its finish hook proves the
-# advicee's pending permits are abandoned, so Stop retires them.
 law stop_retires_abandoned_permits_for_settled_host:
   {Canonical.step(stop_state(abandoned_permit()), Canonical.RetireFinishPermits{1n, 1n, True{}}) ==
     Canonical.Advanced{stop_state(Nil{}),
       Canonical.EventEstablished{Canonical.PermitsRetired{1n}} <> Nil{}} : Canonical.Step}
 
-# Without that host fact a pending permit may be an edit in flight.
 law stop_keeps_permits_for_unsettled_host:
   {Canonical.step(stop_state(abandoned_permit()), Canonical.RetireFinishPermits{1n, 1n, False{}}) ==
     Canonical.Advanced{stop_state(abandoned_permit()),
@@ -765,14 +754,10 @@ law stop_retirement_rejects_other_lifetime:
     Canonical.Rejected{stop_state(abandoned_permit()),
       Canonical.PermitDenied{Admission.WrongLifetime{}}} : Canonical.Step}
 
-# The finish gate counts the advicee's pending permits as unfinished; after
-# retirement none remain for it to wait on.
 law finish_gate_has_no_retired_permit_to_wait_on:
   {state_pending_permits(1n, advanced_state(Canonical.step(stop_state(abandoned_permit()),
       Canonical.RetireFinishPermits{1n, 1n, True{}}))) == 0n : Nat}
 
-# Retirement is scoped to the finishing advicee: another advicee's permit for
-# an edit still in flight survives.
 law stop_keeps_permits_for_other_advicees:
   {state_pending_permits(2n, advanced_state(Canonical.step(stop_state(abandoned_permit()),
       Canonical.RetireFinishPermits{1n, 1n, True{}}))) == 1n : Nat}
@@ -1297,7 +1282,6 @@ law prospective_gate_uses_supplied_hook_window:
       32n, 4096n}, 100n, 199n) ==
     Admission.PermitAllowed{} : Admission.ProspectiveDecision}
 
-# Host timeout values in these laws are adapter microseconds divided by 1000.
 law pre_edit_window_subtracts_host_margin:
   {Admission.pre_edit_window(15000n, 3000n) == 12000n : Nat}
 
@@ -1319,8 +1303,6 @@ law prospective_gate_rejects_at_host_timeout_less_margin:
       32n, 4096n}, 100n, 12100n) ==
     Admission.PermitLate{} : Admission.ProspectiveDecision}
 
-# A hook that took 4 s to register is late under a 5 s host timeout and
-# admitted under a 15 s one: the window follows the declared host timeout.
 law short_host_timeout_rejects_slow_registration:
   {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 4100n,
       32n, 4096n}, 100n, 4100n) ==
@@ -1331,8 +1313,6 @@ law long_host_timeout_admits_slow_registration:
       32n, 4096n}, 100n, 4100n) ==
     Admission.PermitAllowed{} : Admission.ProspectiveDecision}
 
-# The post-edit observation may follow an interactive permission prompt.
-# A permit is consumable at any point before its deadline.
 law permit_survives_permission_prompt:
   {Admission.consume(awaiting_permission_permit(), 1n, 11n, 60000100n) ==
     Admission.Accepted{Admission.AdmissionState{1n, 1n, 1n, True{}, 0n, 2n, Nil{}},

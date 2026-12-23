@@ -10,14 +10,8 @@ type CommandHookDefinition = {
   readonly exec?: true
   readonly purpose: string
 }
-/**
- * Hosts run the edit tool once a pre-edit hook times out, so Hapsland admits an edit only
- * before this timeout, less a margin. A loaded machine has taken over 5 s to run the hook;
- * the hook exits as soon as registration settles, so a longer limit costs only real latency.
- */
 const PRE_EDIT_HOOK_TIMEOUT_SECONDS = 15
-/** The installed host timeout reaches the resident through this flag. */
-export const preEditHostTimeoutFlag = (timeoutMs: number) => `--pre-edit-host-timeout-ms=${timeoutMs}`
+const preEditHostTimeoutFlag = (timeoutMs: number) => `--pre-edit-host-timeout-ms=${timeoutMs}`
 const codexMatcher = "^(apply_patch|Edit|Write|Bash)$"
 const claudeMatcher = "Edit|Write"
 export const commandHooks = {
@@ -106,7 +100,6 @@ export const commandHooks = {
 } as const satisfies Record<string, Record<string, CommandHookDefinition>>
 
 const PI_HOOK_TIMEOUT_MS = 7_000
-/** The Pi extension abandons each command at `timeoutMs`, after which its edit tool runs. */
 export const piHookCommand = {
   flags: ["--pi-hook", preEditHostTimeoutFlag(PI_HOOK_TIMEOUT_MS)],
   timeoutMs: PI_HOOK_TIMEOUT_MS

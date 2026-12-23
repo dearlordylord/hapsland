@@ -46,7 +46,6 @@ export const residentRuntime = <Pending, DispatchKey, DispatchValue>({
       runtimeCommitEffect((operations) => operations.scheduleRetirement())
     ),
     close: Effect.fn("RuntimeRecords.close")(() => runtimeCommitEffect((operations) => operations.close())),
-    /** Expired permits are swept in the same commit as the check, so expiry cannot hold the lifetime. */
     cleanup: Effect.fn("RuntimeRecords.cleanup")(
       (logicalBytes: (value: unknown) => number, now: number): Effect.Effect<"busy" | "cleaned"> =>
         commitAllEffect((draft, records) => {

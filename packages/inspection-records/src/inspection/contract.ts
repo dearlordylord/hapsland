@@ -68,7 +68,6 @@ export const InspectionSelectionExclusion = Schema.Union([
     args: Schema.Struct({})
   })
 ])
-/** Why a post-edit hook held no pre-edit policy; the native observer owns the same list. */
 export const InspectionEditPolicyRefusalReason = Schema.Literals([
   "permit-missing",
   "permit-late",

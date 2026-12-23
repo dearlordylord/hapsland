@@ -30,7 +30,6 @@ const preEditRefusalGuidance: Readonly<Record<PreEditRegistrationRefusal, string
   "permit-rejected": "the resident refused the pre-edit registration; run `hapsland doctor`"
 }
 
-/** Edits whose pre-edit registration failed or never happened mean review is silently degraded. */
 const preEditHookReadiness = (activity: ActivityStatus) => {
   const refusals = PRE_EDIT_REGISTRATION_REFUSAL_REASONS.flatMap((reason) => {
     const events = activity.editPolicyRefusals[reason] ?? 0
