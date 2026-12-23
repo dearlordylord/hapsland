@@ -108,9 +108,9 @@ The [Pi attribution checks](../src/direct-event/pi-adapter.test.ts) and [install
 | Field | Reviewed boundary |
 | --- | --- |
 | Decision | A host runs the edit tool once its pre-edit hook times out, so a permit proves the tool was held only if it is issued before that timeout. TypeScript measures monotonic hook-start and current times and passes them, with the installed host timeout and a safety margin, as numeric values. Bend derives the window as the host timeout less the margin, admits nothing when the margin covers the timeout, and rejects an edit attempt at or after the window's end. Bend also checks that the start is no later than the current reading and later than the prior round's closure. |
-| TypeScript owner | [@hapsland/resident-runtime/resident/composed-delivery](../packages/resident-runtime/src/resident/state/delivery/operations.ts). The [hook catalog](../packages/runtime-environment/src/runtime/hook-catalog.ts) declares each pre-edit timeout and installs it as `--pre-edit-host-timeout-ms`; the hook sends it with `register-edit`. The margin is `PRE_EDIT_HOST_MARGIN_MS` in [the shared hook clock](../packages/resident-transport/src/resident/hook-clock.ts). |
+| TypeScript owner | [@hapsland/resident-runtime/resident/composed-delivery](../packages/resident-runtime/src/resident/state/delivery/operations.ts) |
 | Bend boundary | [Admission](../packages/agent-flow-bend/Admission.bend) receives start, now, host timeout, and margin values, derives the window in `pre_edit_window`, and makes the time comparison. Its permit transition checks the closure fence. |
-| Why outside Bend | Reading the runtime's monotonic clock, the installed hook configuration, and converting units are native measurements. The window and deadline rules belong in the reducer. |
+| Why outside Bend | Reading the runtime's monotonic clock, the installed hook configuration, and converting units are native measurements. The window and deadline rules belong in the reducer. The [hook catalog](../packages/runtime-environment/src/runtime/hook-catalog.ts) declares each pre-edit timeout and installs it as `--pre-edit-host-timeout-ms`; the hook sends it with `register-edit`. The margin is `PRE_EDIT_HOST_MARGIN_MS` in [the shared hook clock](../packages/resident-transport/src/resident/hook-clock.ts). |
 | Review and limits | On 2026-09-29 the owner approved moving the time decision into Bend and using a fixed 2,500 ms value while preparing for configuration. The window now follows the installed host timeout (15 s for Claude Code and Codex CLI, 7 s for Pi) less a 3 s margin; these values await owner review. A before-edit hook installed without the timeout flag does not register, because it cannot show that the host still waits. Integer-microsecond bounds can conservatively reject a valid attempt near a boundary; they cannot admit an expired or reversed one. |
 
 ## TS-005b — Map native edit identity into Bend
@@ -366,6 +366,7 @@ Schema owner: [packages/canonical-policy/src/canonical/models.ts](../packages/ca
 | replaceCapacity | reservation, unitBytes |
 | reserveCapacity | bytes, partition, purpose |
 | resizeCapacity | bytes, purpose, reservation |
+| retireFinishPermits | editsSettled, lifetime, partition |
 | retirePartition | lifetime, partition, round |
 | retireReview | lifetime, operation, partition, round |
 | reuseAttach | id |
@@ -553,6 +554,7 @@ Schema owner: [packages/canonical-policy/src/canonical/models.ts](../packages/ca
 | permitKept | decision | — |
 | permitReleased | event | — |
 | permitRoundClosed | event | round |
+| permitsRetired | event | count |
 | preparationRefused | decision | — |
 | preparationReleased | event | after, id |
 | prepare | action | operation, reservation |
