@@ -6,6 +6,7 @@ import {
 } from "@hapsland/runtime-environment/runtime/package-runtime"
 import { createInstallationPackageFixture } from "@hapsland/build-tooling/test-support/installation-package"
 import { ConfigProvider, Effect } from "effect"
+import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { canonicalJson } from "@hapsland/administration/onboarding/hook-reconciliation"
 import {
@@ -14,6 +15,7 @@ import {
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -761,7 +763,9 @@ describe("Claude installation lifecycle", () => {
       for (const group of groups)
         for (const hook of group.hooks) expect(hook.command).toContain("--claude-version=2.1.293")
     expect(
-      (await runPreview(diagnoseClaudeIntegration(request))).checks.find((check) => check.stage === "host")?.status
+      (await runPreview(diagnoseClaudeIntegration({ ...request, cwd: home }))).checks.find(
+        (check) => check.stage === "host"
+      )?.status
     ).toBe("ready")
   })
 
@@ -774,7 +778,9 @@ describe("Claude installation lifecycle", () => {
     ).toBe("unsupported")
     expect(((await runPreview(inspectClaudeInstallation(request))) as { installed?: boolean }).installed).toBe(false)
     expect(
-      (await runPreview(diagnoseClaudeIntegration(request))).checks.find((check) => check.stage === "host")?.status
+      (await runPreview(diagnoseClaudeIntegration({ ...request, cwd: home }))).checks.find(
+        (check) => check.stage === "host"
+      )?.status
     ).toBe("unsupported")
   })
 
@@ -831,7 +837,7 @@ describe("Claude installation lifecycle", () => {
     ).toBe("complete")
     expect(JSON.stringify(settings(home))).toContain("new-cli.js")
     expect(((await runPreview(inspectClaudeInstallation(request))) as { installed?: boolean }).installed).toBe(true)
-    const doctor = await runPreview(diagnoseClaudeIntegration(request))
+    const doctor = await runPreview(diagnoseClaudeIntegration({ ...request, cwd: home }))
     expect(doctor.providerCalls).toBe(0)
     expect(doctor.checks.find((check) => check.stage === "native-trust")?.status).toBe("unknown")
     expect(doctor.checks.find((check) => check.stage === "file-selection")?.status).toBe("unknown")
@@ -970,4 +976,133 @@ it("updates a published Claude implementation without rewriting native settings"
     alreadyCurrent: true,
     proposal: { changes: [] }
   })
+})
+
+const hookScopeFixture = async () => {
+  const { root, home, claudeExecutable } = fixture()
+  const project = join(root, "project")
+  const managed = join(root, "managed")
+  mkdirSync(join(project, ".claude"), { recursive: true })
+  mkdirSync(join(managed, "managed-settings.d"), { recursive: true })
+  execFileSync("git", ["init", "--quiet", project])
+  const request = { claudeHome: home, claudeExecutable }
+  await runInstallation(
+    installClaudeIntegration({
+      ...request,
+      proposalDigest: digestOf(await runPreview(previewClaudeInstallation(request)))
+    })
+  )
+  const paths = {
+    user: join(home, "settings.json"),
+    project: join(project, ".claude", "settings.json"),
+    local: join(project, ".claude", "settings.local.json"),
+    managed: join(managed, "managed-settings.json"),
+    dropIn: join(managed, "managed-settings.d", "10-hooks.json")
+  }
+  const write = (path: string, value: unknown) => writeFileSync(path, JSON.stringify(value))
+  const diagnose = async (cwd = project) => {
+    const doctor = await runPreview(diagnoseClaudeIntegration({ ...request, cwd, managedSettingsDirectory: managed }))
+    return { status: doctor.status, scope: doctor.checks.find((check) => check.stage === "hook-scope") }
+  }
+  return { root, home, project, paths, write, diagnose }
+}
+
+it.each(["user", "project", "local", "managed", "dropIn"] as const)(
+  "reports disableAllHooks in %s settings",
+  async (scope) => {
+    const test = await hookScopeFixture()
+    const current = scope === "user" ? settings(test.home) : {}
+    test.write(test.paths[scope], { ...current, disableAllHooks: true })
+    const result = await test.diagnose()
+    expect(result.status).toBe("not-ready")
+    expect(result.scope).toMatchObject({
+      status: "conflict",
+      observed: `${test.paths[scope]}: disableAllHooks is true`
+    })
+  }
+)
+
+it("applies Claude Code settings precedence to disableAllHooks", async () => {
+  const test = await hookScopeFixture()
+  test.write(test.paths.project, { disableAllHooks: true })
+  test.write(test.paths.local, { disableAllHooks: false })
+  expect((await test.diagnose()).scope?.status).toBe("unknown")
+  test.write(test.paths.managed, { disableAllHooks: true })
+  expect((await test.diagnose()).scope?.status).toBe("conflict")
+  test.write(test.paths.dropIn, { disableAllHooks: false })
+  expect((await test.diagnose()).scope?.status).toBe("unknown")
+})
+
+it("reads local settings at the main checkout root from a linked worktree subdirectory", async () => {
+  const test = await hookScopeFixture()
+  const worktree = join(test.root, "linked")
+  execFileSync("git", [
+    "-C",
+    test.project,
+    "-c",
+    "user.name=test",
+    "-c",
+    "user.email=test@example.invalid",
+    "commit",
+    "--quiet",
+    "--allow-empty",
+    "-m",
+    "base"
+  ])
+  execFileSync("git", ["-C", test.project, "worktree", "add", "--quiet", worktree])
+  mkdirSync(join(worktree, "nested"))
+  test.write(test.paths.local, { disableAllHooks: true })
+  expect((await test.diagnose(join(worktree, "nested"))).scope).toMatchObject({
+    status: "conflict",
+    observed: `${realpathSync(test.paths.local)}: disableAllHooks is true`
+  })
+})
+
+it("reports allowManagedHooksOnly only from managed settings", async () => {
+  const test = await hookScopeFixture()
+  test.write(test.paths.project, { allowManagedHooksOnly: true })
+  expect((await test.diagnose()).scope?.status).toBe("unknown")
+  test.write(test.paths.managed, { allowManagedHooksOnly: true })
+  expect((await test.diagnose()).scope).toMatchObject({
+    status: "conflict",
+    observed: `${test.paths.managed}: allowManagedHooksOnly is true, which blocks user-profile hooks`
+  })
+})
+
+it.each(["project", "local"] as const)("reports a Hapsland hook duplicated in %s settings", async (scope) => {
+  const test = await hookScopeFixture()
+  const { hooks } = settings(test.home) as { hooks: Record<string, unknown> }
+  test.write(test.paths[scope], { hooks: { PreToolUse: hooks.PreToolUse } })
+  expect((await test.diagnose()).scope).toMatchObject({
+    status: "conflict",
+    observed: `${test.paths[scope]}: hooks holds a Hapsland-owned hook outside the user profile`
+  })
+})
+
+it("stays unknown and names what was and was not read", async () => {
+  const test = await hookScopeFixture()
+  test.write(test.paths.project, { hooks: { PreToolUse: [] }, disableAllHooks: false })
+  writeFileSync(test.paths.local, "{ broken")
+  const { scope } = await test.diagnose()
+  expect(scope?.status).toBe("unknown")
+  expect(scope?.observed).toContain(`settings files read: ${test.paths.project}, ${test.paths.user};`)
+  expect(scope?.observed).toContain(`could not read: ${realpathSync(test.paths.local)};`)
+  expect(scope).toMatchObject({ action: expect.stringContaining("hapsland status") })
+})
+
+it("does not treat the user profile as project settings when run from its parent directory", async () => {
+  const { root, claudeExecutable } = fixture()
+  const home = join(root, ".claude")
+  const request = { claudeHome: home, claudeExecutable }
+  mkdirSync(home)
+  await runInstallation(
+    installClaudeIntegration({
+      ...request,
+      proposalDigest: digestOf(await runPreview(previewClaudeInstallation(request)))
+    })
+  )
+  const doctor = await runPreview(
+    diagnoseClaudeIntegration({ ...request, cwd: root, managedSettingsDirectory: join(root, "managed") })
+  )
+  expect(doctor.checks.find((check) => check.stage === "hook-scope")?.status).toBe("unknown")
 })

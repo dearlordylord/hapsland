@@ -31,6 +31,7 @@ import {
 
 import { withInstallationLock } from "./installation-lock.ts"
 import { IntegrationSelection, resolveIntegrationSelection } from "./integration-selection.ts"
+import { diagnoseClaudeHookScope } from "./claude-hook-scope.ts"
 import {
   assertClaudeSkillDirectories,
   planClaudeMcp,
@@ -64,6 +65,12 @@ export interface ClaudeInstallationRequest {
   readonly proposalDigest?: string
   readonly reinstall?: boolean
   readonly integrations?: IntegrationSelection
+}
+
+export interface ClaudeDoctorRequest extends ClaudeInstallationRequest {
+  readonly cwd: string
+  /** Replaces the platform managed-settings directory. */
+  readonly managedSettingsDirectory?: string
 }
 
 const object = (value: unknown): value is JsonObject =>
@@ -1126,11 +1133,22 @@ export const inspectClaudeInstallation = Effect.fn("ClaudeInstallation.inspect")
 })
 
 export const diagnoseClaudeIntegration = Effect.fn("ClaudeInstallation.diagnose")(function* (
-  request: ClaudeInstallationRequest
+  request: ClaudeDoctorRequest
 ) {
   const input = yield* resolveInputs(request)
   const compatibility = ready(input)
   const inspection = inspect(request, input)
+  const hookScope =
+    "integrations" in inspection && !inspection.integrations.hooks
+      ? []
+      : [
+          yield* diagnoseClaudeHookScope({
+            cwd: request.cwd,
+            userSettings: input.paths.settings,
+            ownedMarkers: [MARKER, COMPOSED_MARKER],
+            managedSettingsDirectory: request.managedSettingsDirectory
+          })
+        ]
   const checks = [
     { stage: "host", status: compatibility.host.supported ? "ready" : "unsupported", observed: compatibility.host },
     {
@@ -1143,6 +1161,7 @@ export const diagnoseClaudeIntegration = Effect.fn("ClaudeInstallation.diagnose"
       status: inspection.status === "conflict" ? "conflict" : inspection.installed ? "ready" : "missing",
       observed: inspection
     },
+    ...hookScope,
     {
       stage: "native-trust",
       status: "unknown",
