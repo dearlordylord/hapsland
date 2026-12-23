@@ -2976,6 +2976,10 @@ function $___agent_flow_bend_Ledger_main() {
   return $___agent_flow_bend_Ledger_reserve(($___agent_flow_bend_Ledger_initial({$: "Ledger.Limits", "global_items": 4, "global_bytes": 100, "partition_items": 2, "partition_bytes": 60})), 1, 20);
 }
 
+function $___agent_flow_bend_Admission_pre_edit_window(_host_timeout_0, _host_margin_0) {
+  return $Bool_pick(($Nat_is_gt(_host_timeout_0, _host_margin_0)), (_host_timeout_0 < _host_margin_0 ? 0 : _host_timeout_0 - _host_margin_0), 0);
+}
+
 function $___agent_flow_bend_Admission_prospective_gate_ordered(_clock_valid_0, _within_0) {
   if (!_within_0) {
     return {$: "Admission.PermitLate"};
@@ -2995,13 +2999,15 @@ function $___agent_flow_bend_Admission_prospective_gate_window(_facts_0, _within
 
 function $___agent_flow_bend_Admission_prospective_gate(_facts_0, _started_0, _now_0) {
   const _clock_valid_0 = _facts_0["clock_valid"];
-  const _hook_window_0 = _facts_0["hook_window"];
+  const _host_timeout_0 = _facts_0["host_timeout"];
+  const _host_margin_0 = _facts_0["host_margin"];
   const _started_upper_0 = _facts_0["started_upper"];
   const _now_lower_0 = _facts_0["now_lower"];
   const _advicee_permit_limit_0 = _facts_0["advicee_permit_limit"];
   const _resident_permit_limit_0 = _facts_0["resident_permit_limit"];
-  const _x_0 = nat_chk(_started_0 + _hook_window_0);
-  return $___agent_flow_bend_Admission_prospective_gate_window({$: "Admission.ProspectiveFacts", "clock_valid": _clock_valid_0, "hook_window": _hook_window_0, "started_upper": _started_upper_0, "now_lower": _now_lower_0, "advicee_permit_limit": _advicee_permit_limit_0, "resident_permit_limit": _resident_permit_limit_0}, (_now_0 < _x_0), ($Nat_is_le(_started_upper_0, _now_lower_0)));
+  const _x_0 = ($___agent_flow_bend_Admission_pre_edit_window(_host_timeout_0, _host_margin_0));
+  const _x_1 = nat_chk(_started_0 + _x_0);
+  return $___agent_flow_bend_Admission_prospective_gate_window({$: "Admission.ProspectiveFacts", "clock_valid": _clock_valid_0, "host_timeout": _host_timeout_0, "host_margin": _host_margin_0, "started_upper": _started_upper_0, "now_lower": _now_lower_0, "advicee_permit_limit": _advicee_permit_limit_0, "resident_permit_limit": _resident_permit_limit_0}, (_now_0 < _x_1), ($Nat_is_le(_started_upper_0, _now_lower_0)));
 }
 
 function $___agent_flow_bend_Admission_pending_count(_state_0) {
@@ -9601,12 +9607,13 @@ function $___agent_flow_bend_Canonical_issue_permit_gate(_state_0, _partition_0,
 
 function $___agent_flow_bend_Canonical_issue_permit(_state_0, _partition_0, _lifetime_0, _tool_0, _started_0, _deadline_0, _now_0, _minimum_started_0, _facts_0) {
   const _clock_valid_0 = _facts_0["clock_valid"];
-  const _hook_window_0 = _facts_0["hook_window"];
+  const _host_timeout_0 = _facts_0["host_timeout"];
+  const _host_margin_0 = _facts_0["host_margin"];
   const _started_upper_0 = _facts_0["started_upper"];
   const _now_lower_0 = _facts_0["now_lower"];
   const _advicee_limit_0 = _facts_0["advicee_permit_limit"];
   const _resident_limit_0 = _facts_0["resident_permit_limit"];
-  return $Bool_pick(($Nat_is_gt(_started_0, _minimum_started_0)), ($___agent_flow_bend_Canonical_issue_permit_gate(_state_0, _partition_0, _lifetime_0, _tool_0, _started_0, _deadline_0, _now_0, _advicee_limit_0, _resident_limit_0, ($___agent_flow_bend_Admission_prospective_gate({$: "Admission.ProspectiveFacts", "clock_valid": _clock_valid_0, "hook_window": _hook_window_0, "started_upper": _started_upper_0, "now_lower": _now_lower_0, "advicee_permit_limit": _advicee_limit_0, "resident_permit_limit": _resident_limit_0}, _started_0, _now_0)))), {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.StaleInvocation"}}});
+  return $Bool_pick(($Nat_is_gt(_started_0, _minimum_started_0)), ($___agent_flow_bend_Canonical_issue_permit_gate(_state_0, _partition_0, _lifetime_0, _tool_0, _started_0, _deadline_0, _now_0, _advicee_limit_0, _resident_limit_0, ($___agent_flow_bend_Admission_prospective_gate({$: "Admission.ProspectiveFacts", "clock_valid": _clock_valid_0, "host_timeout": _host_timeout_0, "host_margin": _host_margin_0, "started_upper": _started_upper_0, "now_lower": _now_lower_0, "advicee_permit_limit": _advicee_limit_0, "resident_permit_limit": _resident_limit_0}, _started_0, _now_0)))), {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.StaleInvocation"}}});
 }
 
 function $___agent_flow_bend_Canonical_release_permit(_state_0, _partition_0, _lifetime_0, _token_0) {
@@ -25479,7 +25486,9 @@ function $PermitScenario_issue(_capture_0, _now_0) {
   const _deadline_0 = _capture_0["deadline"];
   const _local_0 = _capture_0["advicee_limit"];
   const _resident_0 = _capture_0["resident_limit"];
-  return {$: "Canonical.IssuePermit", "partition": _p_0, "lifetime": _l_0, "tool": _tool_0, "started": _started_0, "deadline": _deadline_0, "now": _now_0, "minimum_started": 0, "facts": {$: "Admission.ProspectiveFacts", "clock_valid": true, "hook_window": (_deadline_0 < _started_0 ? 0 : _deadline_0 - _started_0), "started_upper": _started_0, "now_lower": _now_0, "advicee_permit_limit": _local_0, "resident_permit_limit": _resident_0}};
+  const _x_0 = (_deadline_0 < _started_0 ? 0 : _deadline_0 - _started_0);
+  const _x_1 = (_deadline_0 < _started_0 ? 0 : _deadline_0 - _started_0);
+  return {$: "Canonical.IssuePermit", "partition": _p_0, "lifetime": _l_0, "tool": _tool_0, "started": _started_0, "deadline": _deadline_0, "now": _now_0, "minimum_started": 0, "facts": {$: "Admission.ProspectiveFacts", "clock_valid": true, "host_timeout": nat_chk(_x_0 + _x_1), "host_margin": (_deadline_0 < _started_0 ? 0 : _deadline_0 - _started_0), "started_upper": _started_0, "now_lower": _now_0, "advicee_permit_limit": _local_0, "resident_permit_limit": _resident_0}};
 }
 
 function $PermitScenario_expire(_p_0, _l_0, _token_0, _delay_0) {
@@ -38617,7 +38626,7 @@ function $List_contains_0_c30(_t_0,_x_0) {
     return $List_contains_0(_t_0, _x_0);
   }
 }
-export const SOURCE_IDENTITY = "shared-monkey-business-runner-sha256:d484e1b249b26b17eaa29a3b25276607a5e759a1c0b594700b3f16ed84000692";
+export const SOURCE_IDENTITY = "shared-monkey-business-runner-sha256:701e119550a7d8e68de76d7ce62f21ec7a397906c173e27e5e4758af01c7ef9b";
 const facts = value => {
   if (typeof value === "bigint") { if (value < 0n || value >= 281474976710656n) throw new RangeError("invalid immediate Nat"); return Number(value); }
   if (typeof value === "number") { if (!Number.isSafeInteger(value) || value < 0 || value >= 281474976710656) throw new RangeError("invalid immediate Nat"); return value; }

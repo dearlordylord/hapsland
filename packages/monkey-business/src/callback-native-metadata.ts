@@ -5719,11 +5719,11 @@ export const callbackNativeDescriptors = {
 export const callbackNativeOwnerSources = [
   {
     path: "packages/agent-flow-bend/Admission.bend",
-    sha256: "3ebfc1d119c030ea2e64eaa4c76d999e1b021bc3079df5bc2db4cadc9294f1b6"
+    sha256: "156cb947647989ff9aca2fc7c592b32d574c01e2bcbbdd2a6daa3dac905e9e64"
   },
   {
     path: "packages/agent-flow-bend/Canonical.bend",
-    sha256: "dcd29ef70b18196a0481a5b78295884ff0b48288f929ebb7e027600ddeef9f76"
+    sha256: "b57e6c80330414037d24c0a31110dabc4e6b7efe60483b5029c845c1062085bc"
   },
   {
     path: "packages/agent-flow-bend/CollectionState.bend",
