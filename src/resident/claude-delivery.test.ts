@@ -783,3 +783,94 @@ describe("registry-free Claude edit response", () => {
     }
   })
 })
+
+// Claude Code fires no hook when the user denies a permission prompt, so the denied edit's
+// pre-edit permit never meets a post-edit observation.
+describe("abandoned pre-edit permits at Claude Stop", () => {
+  const quietDispatch = (dispatch: ResidentReviewExecutionContext): ResidentReviewExecutionContext => ({
+    ...dispatch,
+    controlled: {
+      answers: Object.fromEntries(configuredRules.map((rule) => [rule.id, { _tag: "Probability", probability: 0 }]))
+    }
+  })
+  const stopBoundary = (
+    server: ResidentServer,
+    observation: DirectObservation,
+    operation: "begin-stop" | "finish-stop",
+    token: string
+  ) =>
+    Effect.runPromise(
+      server.handle({
+        requestRoute: "shared",
+        operation,
+        lifetime: server.lifetime,
+        root: observation.root,
+        advicee: observation.advicee,
+        token,
+        ...(operation === "finish-stop" ? { close: true } : {})
+      })
+    )
+  const finishPoll = (
+    server: ResidentServer,
+    observation: DirectObservation,
+    dispatch: ResidentReviewExecutionContext,
+    token: string
+  ) =>
+    Effect.runPromise(
+      server.handle({
+        requestRoute: "shared",
+        operation: "collect",
+        lifetime: server.lifetime,
+        root: observation.root,
+        advicee: observation.advicee,
+        dispatch,
+        mode: "turn-end",
+        composed: true,
+        finish: { token, deadlineReached: false }
+      })
+    )
+  const withVersion = (observation: DirectObservation, agentRuntimeVersion: string): DirectObservation =>
+    observation.advicee.agentRuntime === "claude-code"
+      ? { ...observation, advicee: { ...observation.advicee, agentRuntimeVersion } }
+      : observation
+
+  it.each([
+    ["finishes without waiting on", "2.1.218", "empty"],
+    // Before 2.1.69 a subagent's hooks carried no agent_id, so its edits share this partition.
+    ["keeps waiting on", "2.1.68", "pending"]
+  ] as const)("main-thread Stop %s a denied edit's permit (Claude %s)", async (_, version, status) => {
+    const data = await fixture()
+    const dispatch = quietDispatch(data.dispatch)
+    const edited = withVersion(await data.observation("edited"), version)
+    const denied = withVersion(await data.observation("denied"), version)
+    const server = await acquireResidentFixture(residentPaths(join(data.root, "runtime")))
+    try {
+      await admitReady(server, edited, dispatch)
+      await permit(server, denied)
+      expect((await stopBoundary(server, edited, "begin-stop", "stop")).status).toBe("advanced")
+      expect((await finishPoll(server, edited, dispatch, "stop")).status).toBe(status)
+    } finally {
+      await Effect.runPromise(server.close)
+    }
+  })
+
+  it("main-thread Stop keeps a subagent's permit for its edit still in flight", async () => {
+    const data = await fixture()
+    const dispatch = quietDispatch(data.dispatch)
+    const edited = await data.observation("edited")
+    const denied = await data.observation("denied")
+    const child = await data.observation("child-edit", "session", "child")
+    const server = await acquireResidentFixture(residentPaths(join(data.root, "runtime")))
+    try {
+      await admitReady(server, edited, dispatch)
+      await permit(server, denied)
+      await permit(server, child)
+      expect((await stopBoundary(server, edited, "begin-stop", "stop")).status).toBe("advanced")
+      expect((await finishPoll(server, edited, dispatch, "stop")).status).toBe("empty")
+      await stopBoundary(server, edited, "finish-stop", "stop")
+      expect((await Effect.runPromise(server.admit(child, dispatch, true, true))).status).toBe("accepted")
+    } finally {
+      await Effect.runPromise(server.close)
+    }
+  })
+})
