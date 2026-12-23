@@ -107,11 +107,11 @@ The [Pi attribution checks](../src/direct-event/pi-adapter.test.ts) and [install
 
 | Field | Reviewed boundary |
 | --- | --- |
-| Decision | TypeScript measures monotonic hook-start and current times and passes them as numeric values. Bend compares the elapsed time with a supplied window and rejects an edit attempt at or after its deadline. Bend also checks that the start is no later than the current reading and later than the prior round's closure. |
-| TypeScript owner | [@hapsland/resident-runtime/resident/composed-delivery](../packages/resident-runtime/src/resident/state/delivery/operations.ts) |
-| Bend boundary | [Admission](../packages/agent-flow-bend/Admission.bend) receives start, now, and window values and makes the time comparison. Its permit transition checks the closure fence. The numeric window is an input, so a future configuration can supply another value without moving the comparison back to TypeScript. |
-| Why outside Bend | Reading the runtime's monotonic clock and converting units are native measurements. The deadline rule belongs in the reducer. |
-| Review and limits | On 2026-09-29 the owner approved moving the time decision into Bend and using today's fixed value while preparing for configuration. Integer-microsecond bounds can conservatively reject a valid attempt near a boundary; they cannot admit an expired or reversed one. This does not approve the particular duration as a permanent product rule or resolve duplicate identities, counts, and capacity limits in the rest of TS-005. |
+| Decision | A host runs the edit tool once its pre-edit hook times out, so a permit proves the tool was held only if it is issued before that timeout. TypeScript measures monotonic hook-start and current times and passes them, with the installed host timeout and a safety margin, as numeric values. Bend derives the window as the host timeout less the margin, admits nothing when the margin covers the timeout, and rejects an edit attempt at or after the window's end. Bend also checks that the start is no later than the current reading and later than the prior round's closure. |
+| TypeScript owner | [@hapsland/resident-runtime/resident/composed-delivery](../packages/resident-runtime/src/resident/state/delivery/operations.ts). The [hook catalog](../packages/runtime-environment/src/runtime/hook-catalog.ts) declares each pre-edit timeout and installs it as `--pre-edit-host-timeout-ms`; the hook sends it with `register-edit`. The margin is `PRE_EDIT_HOST_MARGIN_MS` in [the shared hook clock](../packages/resident-transport/src/resident/hook-clock.ts). |
+| Bend boundary | [Admission](../packages/agent-flow-bend/Admission.bend) receives start, now, host timeout, and margin values, derives the window in `pre_edit_window`, and makes the time comparison. Its permit transition checks the closure fence. |
+| Why outside Bend | Reading the runtime's monotonic clock, the installed hook configuration, and converting units are native measurements. The window and deadline rules belong in the reducer. |
+| Review and limits | On 2026-09-29 the owner approved moving the time decision into Bend and using a fixed 2,500 ms value while preparing for configuration. The window now follows the installed host timeout (15 s for Claude Code and Codex CLI, 7 s for Pi) less a 3 s margin; these values await owner review. A before-edit hook installed without the timeout flag does not register, because it cannot show that the host still waits. Integer-microsecond bounds can conservatively reject a valid attempt near a boundary; they cannot admit an expired or reversed one. |
 
 ## TS-005b — Map native edit identity into Bend
 
@@ -131,7 +131,7 @@ The [Pi attribution checks](../src/direct-event/pi-adapter.test.ts) and [install
 | TypeScript owner | [@hapsland/resident-runtime/resident/composed-delivery](../packages/resident-runtime/src/resident/state/delivery/operations.ts) |
 | Bend boundary | [Canonical Bend admission](../packages/agent-flow-bend/Canonical.bend) counts pending permits in its own admission state, checks the advicee and resident limits, and reports which limit denied an attempt. TypeScript supplies no current count and makes no capacity verdict. |
 | Why outside Bend | Reading the user's configuration is a filesystem effect. The occupancy count and permission to issue a permit are reducer decisions. The limit values are inputs so a user can tune capacity without changing the reducer. |
-| Review and limits | This entry covers simultaneous **pending edit permits**, not IPC connections, accepted edits, active rounds, or review capacity. |
+| Review and limits | This entry covers simultaneous **pending edit permits**, not IPC connections, accepted edits, active rounds, or review capacity. A permit expires 10 minutes after its hook start (`EDIT_PERMIT_EXPIRY_MS`), so an edit approved at an interactive permission prompt keeps its review. Hosts send no event when a user denies that prompt; round closure or expiry releases such a permit. The 10-minute value awaits owner review. |
 
 ## TS-005d — Count open virtual rounds in Bend
 
@@ -199,7 +199,7 @@ and parsing workspaces through the capacity boundary below.
 
 | Field | Reviewed boundary |
 | --- | --- |
-| Decision | After a connection opens or closes, TypeScript starts its declared inactivity timer. When it fires with no connection, it asks Bend whether this resident lifetime can retire. A busy result schedules another check after the declared interval. An open virtual round or pending pre-edit permit prevents retirement even when there is no current review work or advice. The timer does not close a virtual round. |
+| Decision | After a connection opens or closes, TypeScript starts its declared inactivity timer. When it fires with no connection, it asks Bend whether this resident lifetime can retire. A busy result schedules another check after the declared interval. An open virtual round or pending pre-edit permit prevents retirement even when there is no current review work or advice. The cleanup commit first sweeps permits past their deadline, so an abandoned permit holds the lifetime only until it expires. The timer does not close a virtual round. |
 | TypeScript owner | [@hapsland/resident-runtime/resident/server](../packages/resident-runtime/src/resident/server.ts); [@hapsland/resident-runtime/resident/composed-delivery](../packages/resident-runtime/src/resident/state/delivery/operations.ts) |
 | Bend boundary | [Canonical cleanup](../packages/agent-flow-bend/Canonical.bend) checks its open-round and pending-permit state along with the supplied idle facts. Both its readiness check and final commit refuse retirement while either remains. |
 | Why outside Bend | Scheduling a process timer and observing IPC connections are native operations. Whether the recorded work and round state are safe to discard is a reducer decision. |
