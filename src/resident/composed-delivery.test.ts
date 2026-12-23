@@ -903,6 +903,31 @@ describe("shared Hapsland rounds", () => {
     expect(Effect.runSync(state.canonical.canonicalProjection()).admissions[0]?.permits).toHaveLength(0)
   })
 
+  it.each([
+    [true, false],
+    [false, true]
+  ] as const)("a Stop whose host settled edits=%s leaves a pending edit=%s", (editsSettled, pending) => {
+    const state = makeDeliveryFixture()
+    const now = monotonicNow()
+    Effect.runSync(state.admitEdit("agent", "first", now))
+    expect(Effect.runSync(state.registerEdit("agent", "denied", now, HOST_TIMEOUT_MS, now + 1))).toBe(true)
+    Effect.runSync(state.retireFinishPermits("agent", editsSettled))
+    expect(Effect.runSync(state.hasPendingEdits("agent"))).toBe(pending)
+    expect(Effect.runSync(state.closureCounts("agent")).editPermits).toBe(Number(pending))
+  })
+
+  it("retiring one advicee's permits at Stop keeps another advicee's permit", () => {
+    const state = makeDeliveryFixture()
+    const now = monotonicNow()
+    Effect.runSync(state.admitEdit("agent", "first", now))
+    Effect.runSync(state.admitEdit("child", "first", now))
+    expect(Effect.runSync(state.registerEdit("agent", "denied", now, HOST_TIMEOUT_MS, now + 1))).toBe(true)
+    expect(Effect.runSync(state.registerEdit("child", "running", now, HOST_TIMEOUT_MS, now + 1))).toBe(true)
+    Effect.runSync(state.retireFinishPermits("agent", true))
+    expect(Effect.runSync(state.hasPendingEdits("agent"))).toBe(false)
+    expect(Effect.runSync(state.hasPendingEdits("child"))).toBe(true)
+  })
+
   it("waits across edits in one advicee round and resets its decision fence on continuation", () => {
     const state = makeDeliveryFixture()
     Effect.runSync(state.admitEdit("agent", "edit", 0))

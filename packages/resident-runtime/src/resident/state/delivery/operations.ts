@@ -120,6 +120,7 @@ export const deliveryOperations = (
     expirePermits: editAdmission.expirePermits,
     hasPendingEdits: editAdmission.hasPendingEdits,
     isActive: stopGate.isActive,
+    retireFinishPermits: stopGate.retireFinishPermits,
     beginStop: stopGate.beginStop,
     ownsStop: stopGate.ownsStop,
     finishGate: stopGate.finishGate,

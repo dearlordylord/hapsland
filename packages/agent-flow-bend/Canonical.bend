@@ -87,6 +87,10 @@ type CanonicalEvent is Data:
   ConsumePermit{partition: Nat, lifetime: Nat, token: Nat, tool: Nat, now: Nat}
   ReleasePermit{partition: Nat, lifetime: Nat, token: Nat}
   ExpirePermit{partition: Nat, lifetime: Nat, token: Nat, deadline_reached: Bool}
+  # edits_settled is the adapter's host fact that the agent runtime has run
+  # every edit tool this advicee started, with its synchronous post-edit hook,
+  # before invoking the finish hook that sends this event.
+  RetireFinishPermits{partition: Nat, lifetime: Nat, edits_settled: Bool}
   ClosePermitRound{partition: Nat, lifetime: Nat, round: Nat, at: Nat}
   ForgetAdmission{partition: Nat, lifetime: Nat}
   OpenRound{partition: Nat, lifetime: Nat}
@@ -298,6 +302,7 @@ type DomainEvent is Data:
   PermitConsumed{round: Nat}
   PermitReleased{}
   PermitExpired{}
+  PermitsRetired{count: Nat}
   PermitRoundClosed{round: Nat}
   RoundStarted{id: Nat}
   ObservationAdmitted{id: Nat}
@@ -833,6 +838,33 @@ def expire_permit_checked(+state: State, +partition: Nat, +lifetime: Nat,
 def expire_permit(+state: State, +partition: Nat, +lifetime: Nat,
     +token: Nat, deadline_reached: Bool) -> Step:
   expire_permit_checked(state, partition, lifetime, token, deadline_reached,
+    current_admission(state, partition, lifetime))
+
+def retire_finish_permits_settled(+state: State, +partition: Nat,
+    admission: Admission.AdmissionState) -> Step:
+  match admission:
+    case Admission.AdmissionState{_, _, _, _, _, _, +permits}:
+      Bool.pick(Step, List.is_empty(&2, Admission.Permit, permits),
+        Advanced{state, EventEstablished{PermitsRetired{0n}} <> Nil{}},
+        Advanced{with_admission(state, partition, Admission.retire_pending(admission)),
+          EventEstablished{PermitsRetired{List.length(&2, Admission.Permit, permits)}} <> Nil{}})
+
+# Retiring is the finish hook's decision for its own advicee only. A host
+# without the settled fact keeps every permit, and the finish gate keeps
+# counting it as pending.
+def retire_finish_permits_checked(+state: State, +partition: Nat, +lifetime: Nat,
+    edits_settled: Bool, +admission: Admission.AdmissionState) -> Step:
+  match admission:
+    case Admission.AdmissionState{_, +owner_lifetime, _, _, _, _, _}:
+      Bool.pick(Step, Nat.is_eq(owner_lifetime, lifetime),
+        Bool.pick(Step, edits_settled,
+          retire_finish_permits_settled(state, partition, admission),
+          Advanced{state, PolicyDecided{PermitKept{}} <> Nil{}}),
+        Rejected{state, PermitDenied{Admission.WrongLifetime{}}})
+
+def retire_finish_permits(+state: State, +partition: Nat, +lifetime: Nat,
+    edits_settled: Bool) -> Step:
+  retire_finish_permits_checked(state, partition, lifetime, edits_settled,
     current_admission(state, partition, lifetime))
 
 def close_permit_checked(+state: State, +partition: Nat, +lifetime: Nat,
@@ -4044,6 +4076,8 @@ def step_unchecked(+state: State, event: CanonicalEvent) -> Step:
       release_permit(state, partition, lifetime, token)
     case ExpirePermit{partition, lifetime, token, deadline_reached}:
       expire_permit(state, partition, lifetime, token, deadline_reached)
+    case RetireFinishPermits{partition, lifetime, edits_settled}:
+      retire_finish_permits(state, partition, lifetime, edits_settled)
     case ClosePermitRound{partition, lifetime, round, at}:
       close_permit_round(state, partition, lifetime, round, at)
     case OpenRound{partition, lifetime}:

@@ -127,6 +127,10 @@ export const residentDelivery =
       isActive: Effect.fn("ComposedDelivery.isActive")((...args: Parameters<ComposedDelivery["isActive"]>) =>
         deliveryCommitEffect((operations) => operations.isActive(...args))
       ),
+      retireFinishPermits: Effect.fn("ComposedDelivery.retireFinishPermits")(
+        (...args: Parameters<ComposedDelivery["retireFinishPermits"]>) =>
+          deliveryCommitEffect((operations) => operations.retireFinishPermits(...args))
+      ),
       beginStop: Effect.fn("ComposedDelivery.beginStop")((...args: Parameters<ComposedDelivery["beginStop"]>) =>
         deliveryCommitEffect((operations) => operations.beginStop(...args))
       ),

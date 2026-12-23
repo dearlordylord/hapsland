@@ -260,6 +260,9 @@ const encodeExpirePermit = (event: Extract<CanonicalEvent, { kind: "expirePermit
     deadline_reached: event.deadlineReached
   }
 }
+const encodeRetireFinishPermits = (event: Extract<CanonicalEvent, { kind: "retireFinishPermits" }>): unknown => {
+  return { $: "Canonical.RetireFinishPermits", ...identity(event), edits_settled: event.editsSettled }
+}
 const encodeClosePermitRound = (event: Extract<CanonicalEvent, { kind: "closePermitRound" }>): unknown => {
   return { $: "Canonical.ClosePermitRound", ...identity(event), round: event.round, at: event.at }
 }
@@ -1158,6 +1161,7 @@ const eventEncoders: { [Kind in keyof EventByKind]: (event: EventByKind[Kind]) =
   consumePermit: encodeConsumePermit,
   releasePermit: encodeReleasePermit,
   expirePermit: encodeExpirePermit,
+  retireFinishPermits: encodeRetireFinishPermits,
   closePermitRound: encodeClosePermitRound,
   forgetAdmission: encodeForgetAdmission,
   openRound: encodeOpenRound,
@@ -1470,6 +1474,9 @@ const decodePermitReleased = (value: unknown): DecodedOutputFields => {
 const decodePermitExpired = (value: unknown): DecodedOutputFields => {
   decodeCanonicalConstructor(value, "Canonical.PermitExpired")
   return { kind: "permitExpired" }
+}
+const decodePermitsRetired = (value: unknown): DecodedOutputFields => {
+  return { kind: "permitsRetired", count: nat(decodeCanonicalConstructor(value, "Canonical.PermitsRetired").count) }
 }
 const decodePermitKept = (value: unknown): DecodedOutputFields => {
   decodeCanonicalConstructor(value, "Canonical.PermitKept")
@@ -2071,6 +2078,7 @@ const outputDecoders: Readonly<Record<string, (value: unknown) => DecodedOutputF
   "Canonical.PermitConsumed": decodePermitConsumed,
   "Canonical.PermitReleased": decodePermitReleased,
   "Canonical.PermitExpired": decodePermitExpired,
+  "Canonical.PermitsRetired": decodePermitsRetired,
   "Canonical.PermitKept": decodePermitKept,
   "Canonical.PermitRoundClosed": decodePermitRoundClosed,
   "Canonical.RoundStarted": decodeRoundStarted,

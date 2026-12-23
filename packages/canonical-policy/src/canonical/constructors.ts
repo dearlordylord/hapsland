@@ -451,6 +451,9 @@ export const CanonicalConstructors = {
   "Canonical.PermitIssued": Schema.suspend(() =>
     Schema.Struct({ $: Schema.Literal("Canonical.PermitIssued"), token: Nat, round: Nat })
   ),
+  "Canonical.PermitsRetired": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("Canonical.PermitsRetired"), count: Nat })
+  ),
   "Canonical.PermitKept": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Canonical.PermitKept") })),
   "Canonical.PermitReleased": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Canonical.PermitReleased") })),
   "Canonical.PermitRoundClosed": Schema.suspend(() =>

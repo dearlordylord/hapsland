@@ -981,90 +981,91 @@ def canonical_domainevent(
     case Canonical.PermitConsumed{v0} <> Nil{}: 9n <> v0 <> suffix
     case Canonical.PermitReleased{} <> Nil{}: 10n <> suffix
     case Canonical.PermitExpired{} <> Nil{}: 11n <> suffix
-    case Canonical.PermitRoundClosed{v0} <> Nil{}: 12n <> v0 <> suffix
-    case Canonical.RoundStarted{v0} <> Nil{}: 13n <> v0 <> suffix
-    case Canonical.ObservationAdmitted{v0} <> Nil{}: 14n <> v0 <> suffix
-    case Canonical.ObservationStarted{} <> Nil{}: 15n <> suffix
-    case Canonical.ObservationCompleted{} <> Nil{}: 16n <> suffix
-    case Canonical.ObservationInterrupted{} <> Nil{}: 17n <> suffix
-    case Canonical.UnitAdmitted{v0, v1, v2, v3, v4} <> Nil{}: 18n <> v0 <> v1 <> v2 <> v3 <> canonical_capacityview(
+    case Canonical.PermitsRetired{v0} <> Nil{}: 12n <> v0 <> suffix
+    case Canonical.PermitRoundClosed{v0} <> Nil{}: 13n <> v0 <> suffix
+    case Canonical.RoundStarted{v0} <> Nil{}: 14n <> v0 <> suffix
+    case Canonical.ObservationAdmitted{v0} <> Nil{}: 15n <> v0 <> suffix
+    case Canonical.ObservationStarted{} <> Nil{}: 16n <> suffix
+    case Canonical.ObservationCompleted{} <> Nil{}: 17n <> suffix
+    case Canonical.ObservationInterrupted{} <> Nil{}: 18n <> suffix
+    case Canonical.UnitAdmitted{v0, v1, v2, v3, v4} <> Nil{}: 19n <> v0 <> v1 <> v2 <> v3 <> canonical_capacityview(
       [v4],
       suffix
     )
-    case Canonical.PreparationReleased{v0, v1} <> Nil{}: 19n <> v0 <> canonical_capacityview(
+    case Canonical.PreparationReleased{v0, v1} <> Nil{}: 20n <> v0 <> canonical_capacityview(
       [v1],
       suffix
     )
-    case Canonical.ReviewStarted{} <> Nil{}: 20n <> suffix
-    case Canonical.ReviewServiceRequestIssued{v0, v1, v2, v3, v4} <> Nil{}: 21n <> v0 <> v1 <> v2 <> v3 <> v4 <> suffix
-    case Canonical.ReviewServiceRequestStartRecorded{} <> Nil{}: 22n <> suffix
-    case Canonical.ReviewServiceRequestInterruptionRecorded{} <> Nil{}: 23n <> suffix
-    case Canonical.ReviewServiceRequestOutcomeRecorded{v0} <> Nil{}: 24n <> canonical_reviewservicerequestoutcome(
+    case Canonical.ReviewStarted{} <> Nil{}: 21n <> suffix
+    case Canonical.ReviewServiceRequestIssued{v0, v1, v2, v3, v4} <> Nil{}: 22n <> v0 <> v1 <> v2 <> v3 <> v4 <> suffix
+    case Canonical.ReviewServiceRequestStartRecorded{} <> Nil{}: 23n <> suffix
+    case Canonical.ReviewServiceRequestInterruptionRecorded{} <> Nil{}: 24n <> suffix
+    case Canonical.ReviewServiceRequestOutcomeRecorded{v0} <> Nil{}: 25n <> canonical_reviewservicerequestoutcome(
       [v0],
       suffix
     )
-    case Canonical.ReservationReleased{v0} <> Nil{}: 25n <> v0 <> suffix
-    case Canonical.ReviewRecorded{v0} <> Nil{}: 26n <> canonical_outcome([v0], suffix)
-    case Canonical.FindingRetained{} <> Nil{}: 27n <> suffix
-    case Canonical.FindingCountRecorded{} <> Nil{}: 28n <> suffix
-    case Canonical.ClearSettled{} <> Nil{}: 29n <> suffix
-    case Canonical.StaleClearSettled{} <> Nil{}: 30n <> suffix
-    case Canonical.StaleFindingRetired{} <> Nil{}: 31n <> suffix
-    case Canonical.DispatchStarted{v0, v1} <> Nil{}: 32n <> v0 <> v1 <> suffix
-    case Canonical.DispatchDiscarded{v0, v1} <> Nil{}: 33n <> v0 <> boolean(v1, suffix)
-    case Canonical.WaitForWork{} <> Nil{}: 34n <> suffix
-    case Canonical.FinishReady{} <> Nil{}: 35n <> suffix
-    case Canonical.FinishLimit{} <> Nil{}: 36n <> suffix
-    case Canonical.StopEnded{} <> Nil{}: 37n <> suffix
-    case Canonical.CollectionEligible{} <> Nil{}: 38n <> suffix
-    case Canonical.CollectionLeaseReserved{} <> Nil{}: 39n <> suffix
-    case Canonical.CollectionLeaseReleased{} <> Nil{}: 40n <> suffix
-    case Canonical.CollectionAdviceRetired{} <> Nil{}: 41n <> suffix
-    case Canonical.CollectionBackgroundClaimed{} <> Nil{}: 42n <> suffix
-    case Canonical.CollectionBackgroundReleased{} <> Nil{}: 43n <> suffix
-    case Canonical.FinishReserved{} <> Nil{}: 44n <> suffix
-    case Canonical.FinishReleased{} <> Nil{}: 45n <> suffix
-    case Canonical.FinishAuthorized{} <> Nil{}: 46n <> suffix
-    case Canonical.FinishRecorded{v0} <> Nil{}: 47n <> canonical_writeoutcome([v0], suffix)
-    case Canonical.FinishEnded{} <> Nil{}: 48n <> suffix
-    case Canonical.ContinuationConsumed{} <> Nil{}: 49n <> suffix
-    case Canonical.SubmissionBegun{} <> Nil{}: 50n <> suffix
-    case Canonical.SubmissionAuthorized{} <> Nil{}: 51n <> suffix
-    case Canonical.SubmissionRecorded{} <> Nil{}: 52n <> suffix
-    case Canonical.SubmissionReleased{} <> Nil{}: 53n <> suffix
-    case Canonical.SubmissionForgotten{} <> Nil{}: 54n <> suffix
-    case Canonical.RevisionReused{v0} <> Nil{}: 55n <> v0 <> suffix
-    case Canonical.RevisionReplaced{v0} <> Nil{}: 56n <> v0 <> suffix
-    case Canonical.RevisionReleased{} <> Nil{}: 57n <> suffix
-    case Canonical.CleanupCommitted{} <> Nil{}: 58n <> suffix
-    case Canonical.ReuseAdviceJoined{} <> Nil{}: 59n <> suffix
-    case Canonical.ReusePendingJoined{} <> Nil{}: 60n <> suffix
-    case Canonical.ReuseClaimedJoined{} <> Nil{}: 61n <> suffix
-    case Canonical.ReuseCacheHit{} <> Nil{}: 62n <> suffix
-    case Canonical.ReuseOwned{} <> Nil{}: 63n <> suffix
-    case Canonical.ReuseClaimed{} <> Nil{}: 64n <> suffix
-    case Canonical.ReuseAttached{} <> Nil{}: 65n <> suffix
-    case Canonical.ReuseReleased{} <> Nil{}: 66n <> suffix
-    case Canonical.CachePrepared{v0} <> Nil{}: 67n <> list_nat([v0], suffix)
-    case Canonical.CacheCommitted{} <> Nil{}: 68n <> suffix
-    case Canonical.CacheDiscarded{v0} <> Nil{}: 69n <> list_nat([v0], suffix)
-    case Canonical.NoticeSuppressed{v0} <> Nil{}: 70n <> v0 <> suffix
-    case Canonical.NoticePendingCreated{v0} <> Nil{}: 71n <> v0 <> suffix
-    case Canonical.NoticePendingMerged{v0} <> Nil{}: 72n <> v0 <> suffix
-    case Canonical.NoticeLeaseKept{} <> Nil{}: 73n <> suffix
-    case Canonical.NoticeCommitted{} <> Nil{}: 74n <> suffix
-    case Canonical.NoticePruned{v0, v1, v2} <> Nil{}: 75n <> boolean(
+    case Canonical.ReservationReleased{v0} <> Nil{}: 26n <> v0 <> suffix
+    case Canonical.ReviewRecorded{v0} <> Nil{}: 27n <> canonical_outcome([v0], suffix)
+    case Canonical.FindingRetained{} <> Nil{}: 28n <> suffix
+    case Canonical.FindingCountRecorded{} <> Nil{}: 29n <> suffix
+    case Canonical.ClearSettled{} <> Nil{}: 30n <> suffix
+    case Canonical.StaleClearSettled{} <> Nil{}: 31n <> suffix
+    case Canonical.StaleFindingRetired{} <> Nil{}: 32n <> suffix
+    case Canonical.DispatchStarted{v0, v1} <> Nil{}: 33n <> v0 <> v1 <> suffix
+    case Canonical.DispatchDiscarded{v0, v1} <> Nil{}: 34n <> v0 <> boolean(v1, suffix)
+    case Canonical.WaitForWork{} <> Nil{}: 35n <> suffix
+    case Canonical.FinishReady{} <> Nil{}: 36n <> suffix
+    case Canonical.FinishLimit{} <> Nil{}: 37n <> suffix
+    case Canonical.StopEnded{} <> Nil{}: 38n <> suffix
+    case Canonical.CollectionEligible{} <> Nil{}: 39n <> suffix
+    case Canonical.CollectionLeaseReserved{} <> Nil{}: 40n <> suffix
+    case Canonical.CollectionLeaseReleased{} <> Nil{}: 41n <> suffix
+    case Canonical.CollectionAdviceRetired{} <> Nil{}: 42n <> suffix
+    case Canonical.CollectionBackgroundClaimed{} <> Nil{}: 43n <> suffix
+    case Canonical.CollectionBackgroundReleased{} <> Nil{}: 44n <> suffix
+    case Canonical.FinishReserved{} <> Nil{}: 45n <> suffix
+    case Canonical.FinishReleased{} <> Nil{}: 46n <> suffix
+    case Canonical.FinishAuthorized{} <> Nil{}: 47n <> suffix
+    case Canonical.FinishRecorded{v0} <> Nil{}: 48n <> canonical_writeoutcome([v0], suffix)
+    case Canonical.FinishEnded{} <> Nil{}: 49n <> suffix
+    case Canonical.ContinuationConsumed{} <> Nil{}: 50n <> suffix
+    case Canonical.SubmissionBegun{} <> Nil{}: 51n <> suffix
+    case Canonical.SubmissionAuthorized{} <> Nil{}: 52n <> suffix
+    case Canonical.SubmissionRecorded{} <> Nil{}: 53n <> suffix
+    case Canonical.SubmissionReleased{} <> Nil{}: 54n <> suffix
+    case Canonical.SubmissionForgotten{} <> Nil{}: 55n <> suffix
+    case Canonical.RevisionReused{v0} <> Nil{}: 56n <> v0 <> suffix
+    case Canonical.RevisionReplaced{v0} <> Nil{}: 57n <> v0 <> suffix
+    case Canonical.RevisionReleased{} <> Nil{}: 58n <> suffix
+    case Canonical.CleanupCommitted{} <> Nil{}: 59n <> suffix
+    case Canonical.ReuseAdviceJoined{} <> Nil{}: 60n <> suffix
+    case Canonical.ReusePendingJoined{} <> Nil{}: 61n <> suffix
+    case Canonical.ReuseClaimedJoined{} <> Nil{}: 62n <> suffix
+    case Canonical.ReuseCacheHit{} <> Nil{}: 63n <> suffix
+    case Canonical.ReuseOwned{} <> Nil{}: 64n <> suffix
+    case Canonical.ReuseClaimed{} <> Nil{}: 65n <> suffix
+    case Canonical.ReuseAttached{} <> Nil{}: 66n <> suffix
+    case Canonical.ReuseReleased{} <> Nil{}: 67n <> suffix
+    case Canonical.CachePrepared{v0} <> Nil{}: 68n <> list_nat([v0], suffix)
+    case Canonical.CacheCommitted{} <> Nil{}: 69n <> suffix
+    case Canonical.CacheDiscarded{v0} <> Nil{}: 70n <> list_nat([v0], suffix)
+    case Canonical.NoticeSuppressed{v0} <> Nil{}: 71n <> v0 <> suffix
+    case Canonical.NoticePendingCreated{v0} <> Nil{}: 72n <> v0 <> suffix
+    case Canonical.NoticePendingMerged{v0} <> Nil{}: 73n <> v0 <> suffix
+    case Canonical.NoticeLeaseKept{} <> Nil{}: 74n <> suffix
+    case Canonical.NoticeCommitted{} <> Nil{}: 75n <> suffix
+    case Canonical.NoticePruned{v0, v1, v2} <> Nil{}: 76n <> boolean(
       v0,
       boolean(v1, boolean(v2, suffix))
     )
-    case Canonical.NoticeDropped{} <> Nil{}: 76n <> suffix
-    case Canonical.NoticeLeased{} <> Nil{}: 77n <> suffix
-    case Canonical.NoticePendingCleared{} <> Nil{}: 78n <> suffix
-    case Canonical.WriteAuthorized{v0} <> Nil{}: 79n <> v0 <> suffix
-    case Canonical.WriteRecorded{v0} <> Nil{}: 80n <> canonical_writeoutcome([v0], suffix)
-    case Canonical.ReofferAtStop{} <> Nil{}: 81n <> suffix
-    case Canonical.PartitionRetired{v0} <> Nil{}: 82n <> v0 <> suffix
-    case Canonical.AdmissionForgotten{} <> Nil{}: 83n <> suffix
+    case Canonical.NoticeDropped{} <> Nil{}: 77n <> suffix
+    case Canonical.NoticeLeased{} <> Nil{}: 78n <> suffix
+    case Canonical.NoticePendingCleared{} <> Nil{}: 79n <> suffix
+    case Canonical.WriteAuthorized{v0} <> Nil{}: 80n <> v0 <> suffix
+    case Canonical.WriteRecorded{v0} <> Nil{}: 81n <> canonical_writeoutcome([v0], suffix)
+    case Canonical.ReofferAtStop{} <> Nil{}: 82n <> suffix
+    case Canonical.PartitionRetired{v0} <> Nil{}: 83n <> v0 <> suffix
+    case Canonical.AdmissionForgotten{} <> Nil{}: 84n <> suffix
     case _: 999999n <> suffix
 
 def ledger_fitdecision(
@@ -1541,80 +1542,81 @@ def canonical_canonicalevent(
       v3,
       suffix
     )
-    case Canonical.ClosePermitRound{v0, v1, v2, v3} <> Nil{}: 12n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.ForgetAdmission{v0, v1} <> Nil{}: 13n <> v0 <> v1 <> suffix
-    case Canonical.OpenRound{v0, v1} <> Nil{}: 14n <> v0 <> v1 <> suffix
-    case Canonical.AdmitObservation{v0, v1, v2} <> Nil{}: 15n <> v0 <> v1 <> v2 <> suffix
-    case Canonical.StartObservation{v0, v1, v2, v3} <> Nil{}: 16n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.CompleteObservation{v0, v1, v2, v3} <> Nil{}: 17n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.InterruptObservation{v0, v1, v2, v3} <> Nil{}: 18n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.BeginPreparation{v0, v1, v2, v3} <> Nil{}: 19n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.BeginObservedPreparation{v0, v1, v2, v3, v4} <> Nil{}: 20n <> v0 <> v1 <> v2 <> v3 <> v4 <> suffix
-    case Canonical.InterruptPreparation{v0, v1, v2, v3} <> Nil{}: 21n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.PreparationCompleted{v0, v1, v2, v3, v4} <> Nil{}: 22n <> v0 <> v1 <> v2 <> v3 <> list_nat(
+    case Canonical.RetireFinishPermits{v0, v1, v2} <> Nil{}: 12n <> v0 <> v1 <> boolean(v2, suffix)
+    case Canonical.ClosePermitRound{v0, v1, v2, v3} <> Nil{}: 13n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.ForgetAdmission{v0, v1} <> Nil{}: 14n <> v0 <> v1 <> suffix
+    case Canonical.OpenRound{v0, v1} <> Nil{}: 15n <> v0 <> v1 <> suffix
+    case Canonical.AdmitObservation{v0, v1, v2} <> Nil{}: 16n <> v0 <> v1 <> v2 <> suffix
+    case Canonical.StartObservation{v0, v1, v2, v3} <> Nil{}: 17n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.CompleteObservation{v0, v1, v2, v3} <> Nil{}: 18n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.InterruptObservation{v0, v1, v2, v3} <> Nil{}: 19n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.BeginPreparation{v0, v1, v2, v3} <> Nil{}: 20n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.BeginObservedPreparation{v0, v1, v2, v3, v4} <> Nil{}: 21n <> v0 <> v1 <> v2 <> v3 <> v4 <> suffix
+    case Canonical.InterruptPreparation{v0, v1, v2, v3} <> Nil{}: 22n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.PreparationCompleted{v0, v1, v2, v3, v4} <> Nil{}: 23n <> v0 <> v1 <> v2 <> v3 <> list_nat(
       [v4],
       suffix
     )
-    case Canonical.StartReview{v0, v1, v2, v3} <> Nil{}: 23n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.ReviewServiceRequestReady{v0, v1, v2, v3, v4, v5, v6, v7, v8, v9} <> Nil{}: 24n <> v0 <> v1 <> v2 <> v3 <> boolean(
+    case Canonical.StartReview{v0, v1, v2, v3} <> Nil{}: 24n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.ReviewServiceRequestReady{v0, v1, v2, v3, v4, v5, v6, v7, v8, v9} <> Nil{}: 25n <> v0 <> v1 <> v2 <> v3 <> boolean(
       v4,
       boolean(v5, boolean(v6, boolean(v7, boolean(v8, boolean(v9, suffix)))))
     )
-    case Canonical.ReviewServiceRequestStarted{v0, v1, v2, v3, v4} <> Nil{}: 25n <> v0 <> v1 <> v2 <> v3 <> v4 <> suffix
-    case Canonical.ReviewServiceRequestInterrupted{v0, v1, v2, v3, v4} <> Nil{}: 26n <> v0 <> v1 <> v2 <> v3 <> v4 <> suffix
-    case Canonical.ReviewServiceRequestSettled{v0, v1, v2, v3, v4, v5, v6} <> Nil{}: 27n <> v0 <> v1 <> v2 <> v3 <> v4 <> canonical_reviewservicerequestoutcome(
+    case Canonical.ReviewServiceRequestStarted{v0, v1, v2, v3, v4} <> Nil{}: 26n <> v0 <> v1 <> v2 <> v3 <> v4 <> suffix
+    case Canonical.ReviewServiceRequestInterrupted{v0, v1, v2, v3, v4} <> Nil{}: 27n <> v0 <> v1 <> v2 <> v3 <> v4 <> suffix
+    case Canonical.ReviewServiceRequestSettled{v0, v1, v2, v3, v4, v5, v6} <> Nil{}: 28n <> v0 <> v1 <> v2 <> v3 <> v4 <> canonical_reviewservicerequestoutcome(
       [v5],
       boolean(v6, suffix)
     )
-    case Canonical.ReviewCompleted{v0, v1, v2, v3, v4} <> Nil{}: 28n <> v0 <> v1 <> v2 <> v3 <> canonical_outcome(
+    case Canonical.ReviewCompleted{v0, v1, v2, v3, v4} <> Nil{}: 29n <> v0 <> v1 <> v2 <> v3 <> canonical_outcome(
       [v4],
       suffix
     )
-    case Canonical.RetireReview{v0, v1, v2, v3} <> Nil{}: 29n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.CancelReview{v0, v1, v2, v3} <> Nil{}: 30n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.ReviewObserved{v0, v1, v2, v3, v4, v5} <> Nil{}: 31n <> v0 <> v1 <> v2 <> v3 <> canonical_outcome(
+    case Canonical.RetireReview{v0, v1, v2, v3} <> Nil{}: 30n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.CancelReview{v0, v1, v2, v3} <> Nil{}: 31n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.ReviewObserved{v0, v1, v2, v3, v4, v5} <> Nil{}: 32n <> v0 <> v1 <> v2 <> v3 <> canonical_outcome(
       [v4],
       boolean(v5, suffix)
     )
-    case Canonical.FindingCountUpdated{v0, v1, v2, v3, v4} <> Nil{}: 32n <> v0 <> v1 <> v2 <> v3 <> v4 <> suffix
-    case Canonical.QueueDispatch{v0, v1, v2, v3} <> Nil{}: 33n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.DispatchSettled{v0, v1, v2, v3} <> Nil{}: 34n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.DiscardDispatch{v0} <> Nil{}: 35n <> list_nat([v0], suffix)
-    case Canonical.DispatchScopeCheck{v0, v1, v2} <> Nil{}: 36n <> v0 <> v1 <> boolean(v2, suffix)
-    case Canonical.CloseDispatch{} <> Nil{}: 37n <> suffix
-    case Canonical.PreparedOfferCheck{v0, v1} <> Nil{}: 38n <> boolean(v0, boolean(v1, suffix))
-    case Canonical.EmptyPreparedCheck{v0, v1, v2} <> Nil{}: 39n <> v0 <> boolean(
+    case Canonical.FindingCountUpdated{v0, v1, v2, v3, v4} <> Nil{}: 33n <> v0 <> v1 <> v2 <> v3 <> v4 <> suffix
+    case Canonical.QueueDispatch{v0, v1, v2, v3} <> Nil{}: 34n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.DispatchSettled{v0, v1, v2, v3} <> Nil{}: 35n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.DiscardDispatch{v0} <> Nil{}: 36n <> list_nat([v0], suffix)
+    case Canonical.DispatchScopeCheck{v0, v1, v2} <> Nil{}: 37n <> v0 <> v1 <> boolean(v2, suffix)
+    case Canonical.CloseDispatch{} <> Nil{}: 38n <> suffix
+    case Canonical.PreparedOfferCheck{v0, v1} <> Nil{}: 39n <> boolean(v0, boolean(v1, suffix))
+    case Canonical.EmptyPreparedCheck{v0, v1, v2} <> Nil{}: 40n <> v0 <> boolean(
       v1,
       boolean(v2, suffix)
     )
-    case Canonical.ReviewFailureCheck{v0, v1, v2} <> Nil{}: 40n <> boolean(
+    case Canonical.ReviewFailureCheck{v0, v1, v2} <> Nil{}: 41n <> boolean(
       v0,
       boolean(v1, boolean(v2, suffix))
     )
-    case Canonical.StopPolled{v0, v1, v2, v3} <> Nil{}: 41n <> v0 <> v1 <> v2 <> boolean(v3, suffix)
-    case Canonical.StopGroupPolled{v0, v1, v2, v3, v4, v5, v6} <> Nil{}: 42n <> v0 <> v1 <> v2 <> list_canonical_stopscope(
+    case Canonical.StopPolled{v0, v1, v2, v3} <> Nil{}: 42n <> v0 <> v1 <> v2 <> boolean(v3, suffix)
+    case Canonical.StopGroupPolled{v0, v1, v2, v3, v4, v5, v6} <> Nil{}: 43n <> v0 <> v1 <> v2 <> list_canonical_stopscope(
       [v3],
       boolean(v4, boolean(v5, v6 <> suffix))
     )
-    case Canonical.StopGroupEnded{v0, v1, v2, v3} <> Nil{}: 43n <> v0 <> v1 <> v2 <> list_canonical_stopscope(
+    case Canonical.StopGroupEnded{v0, v1, v2, v3} <> Nil{}: 44n <> v0 <> v1 <> v2 <> list_canonical_stopscope(
       [v3],
       suffix
     )
-    case Canonical.CollectionReady{v0, v1, v2, v3, v4, v5} <> Nil{}: 44n <> v0 <> v1 <> v2 <> v3 <> v4 <> boolean(
+    case Canonical.CollectionReady{v0, v1, v2, v3, v4, v5} <> Nil{}: 45n <> v0 <> v1 <> v2 <> v3 <> v4 <> boolean(
       v5,
       suffix
     )
-    case Canonical.CollectionCredentialCheck{v0, v1} <> Nil{}: 45n <> boolean(
+    case Canonical.CollectionCredentialCheck{v0, v1} <> Nil{}: 46n <> boolean(
       v0,
       boolean(v1, suffix)
     )
-    case Canonical.CollectionCandidateCheck{v0, v1, v2, v3} <> Nil{}: 46n <> boolean(
+    case Canonical.CollectionCandidateCheck{v0, v1, v2, v3} <> Nil{}: 47n <> boolean(
       v0,
       boolean(v1, boolean(v2, boolean(v3, suffix)))
     )
-    case Canonical.CollectionOrderCheck{v0, v1} <> Nil{}: 47n <> v0 <> v1 <> suffix
-    case Canonical.CollectionExpiryCheck{v0, v1} <> Nil{}: 48n <> v0 <> v1 <> suffix
-    case Canonical.CollectionFitCheck{v0, v1} <> Nil{}: 49n <> v0 <> v1 <> suffix
+    case Canonical.CollectionOrderCheck{v0, v1} <> Nil{}: 48n <> v0 <> v1 <> suffix
+    case Canonical.CollectionExpiryCheck{v0, v1} <> Nil{}: 49n <> v0 <> v1 <> suffix
+    case Canonical.CollectionFitCheck{v0, v1} <> Nil{}: 50n <> v0 <> v1 <> suffix
     case Canonical.CollectionFindingCheck{
       v0,
       v1,
@@ -1630,160 +1632,160 @@ def canonical_canonicalevent(
       v11,
       v12,
       v13
-    } <> Nil{}: 50n <> v0 <> v1 <> v2 <> v3 <> v4 <> v5 <> v6 <> v7 <> v8 <> v9 <> v10 <> boolean(
+    } <> Nil{}: 51n <> v0 <> v1 <> v2 <> v3 <> v4 <> v5 <> v6 <> v7 <> v8 <> v9 <> v10 <> boolean(
       v11,
       v12 <> v13 <> suffix
     )
-    case Canonical.CollectionNoticeCheck{v0, v1, v2} <> Nil{}: 51n <> v0 <> v1 <> boolean(
+    case Canonical.CollectionNoticeCheck{v0, v1, v2} <> Nil{}: 52n <> v0 <> v1 <> boolean(
       v2,
       suffix
     )
-    case Canonical.CollectionReserveLease{v0, v1} <> Nil{}: 52n <> v0 <> v1 <> suffix
-    case Canonical.CollectionReleaseLease{v0, v1} <> Nil{}: 53n <> v0 <> v1 <> suffix
-    case Canonical.CollectionLeaseCheck{v0, v1, v2, v3, v4, v5} <> Nil{}: 54n <> v0 <> v1 <> boolean(
+    case Canonical.CollectionReserveLease{v0, v1} <> Nil{}: 53n <> v0 <> v1 <> suffix
+    case Canonical.CollectionReleaseLease{v0, v1} <> Nil{}: 54n <> v0 <> v1 <> suffix
+    case Canonical.CollectionLeaseCheck{v0, v1, v2, v3, v4, v5} <> Nil{}: 55n <> v0 <> v1 <> boolean(
       v2,
       boolean(v3, boolean(v4, boolean(v5, suffix)))
     )
-    case Canonical.CollectionRetireAdvice{v0} <> Nil{}: 55n <> v0 <> suffix
-    case Canonical.CollectionClaimBackground{v0, v1, v2, v3} <> Nil{}: 56n <> v0 <> v1 <> boolean(
+    case Canonical.CollectionRetireAdvice{v0} <> Nil{}: 56n <> v0 <> suffix
+    case Canonical.CollectionClaimBackground{v0, v1, v2, v3} <> Nil{}: 57n <> v0 <> v1 <> boolean(
       v2,
       v3 <> suffix
     )
-    case Canonical.CollectionReleaseBackground{v0, v1} <> Nil{}: 57n <> v0 <> v1 <> suffix
-    case Canonical.CollectionExpireBackground{v0, v1, v2, v3} <> Nil{}: 58n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.FinishReserve{v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10} <> Nil{}: 59n <> v0 <> v1 <> v2 <> v3 <> v4 <> list_nat(
+    case Canonical.CollectionReleaseBackground{v0, v1} <> Nil{}: 58n <> v0 <> v1 <> suffix
+    case Canonical.CollectionExpireBackground{v0, v1, v2, v3} <> Nil{}: 59n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.FinishReserve{v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10} <> Nil{}: 60n <> v0 <> v1 <> v2 <> v3 <> v4 <> list_nat(
       [v5],
       boolean(v6, boolean(v7, boolean(v8, boolean(v9, boolean(v10, suffix)))))
     )
-    case Canonical.FinishRelease{v0, v1, v2, v3} <> Nil{}: 60n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.FinishAuthorize{v0, v1, v2, v3, v4} <> Nil{}: 61n <> v0 <> v1 <> v2 <> v3 <> list_nat(
+    case Canonical.FinishRelease{v0, v1, v2, v3} <> Nil{}: 61n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.FinishAuthorize{v0, v1, v2, v3, v4} <> Nil{}: 62n <> v0 <> v1 <> v2 <> v3 <> list_nat(
       [v4],
       suffix
     )
-    case Canonical.FinishTerminal{v0, v1, v2, v3, v4, v5} <> Nil{}: 62n <> v0 <> v1 <> v2 <> v3 <> list_nat(
+    case Canonical.FinishTerminal{v0, v1, v2, v3, v4, v5} <> Nil{}: 63n <> v0 <> v1 <> v2 <> v3 <> list_nat(
       [v4],
       canonical_writeoutcome([v5], suffix)
     )
-    case Canonical.FinishEnd{v0, v1, v2, v3} <> Nil{}: 63n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.ContinuationConsume{v0, v1} <> Nil{}: 64n <> v0 <> v1 <> suffix
-    case Canonical.SubmissionBegin{v0, v1, v2, v3, v4, v5, v6, v7} <> Nil{}: 65n <> v0 <> v1 <> v2 <> v3 <> handoff_surface(
+    case Canonical.FinishEnd{v0, v1, v2, v3} <> Nil{}: 64n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.ContinuationConsume{v0, v1} <> Nil{}: 65n <> v0 <> v1 <> suffix
+    case Canonical.SubmissionBegin{v0, v1, v2, v3, v4, v5, v6, v7} <> Nil{}: 66n <> v0 <> v1 <> v2 <> v3 <> handoff_surface(
       [v4],
       boolean(v5, list_nat([v6], list_nat([v7], suffix)))
     )
-    case Canonical.SubmissionAuthorize{v0, v1} <> Nil{}: 66n <> v0 <> v1 <> suffix
-    case Canonical.SubmissionTerminal{v0, v1, v2} <> Nil{}: 67n <> v0 <> v1 <> boolean(v2, suffix)
-    case Canonical.SubmissionRelease{v0, v1} <> Nil{}: 68n <> v0 <> v1 <> suffix
-    case Canonical.SubmissionForget{v0} <> Nil{}: 69n <> v0 <> suffix
-    case Canonical.SubmissionSuppressCheck{v0, v1, v2, v3} <> Nil{}: 70n <> v0 <> v1 <> v2 <> handoff_surface(
+    case Canonical.SubmissionAuthorize{v0, v1} <> Nil{}: 67n <> v0 <> v1 <> suffix
+    case Canonical.SubmissionTerminal{v0, v1, v2} <> Nil{}: 68n <> v0 <> v1 <> boolean(v2, suffix)
+    case Canonical.SubmissionRelease{v0, v1} <> Nil{}: 69n <> v0 <> v1 <> suffix
+    case Canonical.SubmissionForget{v0} <> Nil{}: 70n <> v0 <> suffix
+    case Canonical.SubmissionSuppressCheck{v0, v1, v2, v3} <> Nil{}: 71n <> v0 <> v1 <> v2 <> handoff_surface(
       [v3],
       suffix
     )
-    case Canonical.SubmissionReofferCheck{v0, v1} <> Nil{}: 71n <> v0 <> v1 <> suffix
-    case Canonical.SubmissionExpiryCheck{v0, v1, v2, v3} <> Nil{}: 72n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.RevisionRegister{v0, v1, v2} <> Nil{}: 73n <> v0 <> v1 <> boolean(v2, suffix)
-    case Canonical.RevisionRelease{v0, v1} <> Nil{}: 74n <> v0 <> v1 <> suffix
-    case Canonical.RevisionCurrentCheck{v0, v1, v2} <> Nil{}: 75n <> v0 <> v1 <> v2 <> suffix
-    case Canonical.RevisionSupersededCheck{v0, v1, v2} <> Nil{}: 76n <> v0 <> v1 <> v2 <> suffix
-    case Canonical.RevisionGenerationCheck{v0} <> Nil{}: 77n <> v0 <> suffix
-    case Canonical.RevisionCountCheck{} <> Nil{}: 78n <> suffix
-    case Canonical.CollectorGateCheck{v0, v1} <> Nil{}: 79n <> boolean(v0, boolean(v1, suffix))
-    case Canonical.CollectorFinalAuthorityCheck{v0, v1} <> Nil{}: 80n <> boolean(
+    case Canonical.SubmissionReofferCheck{v0, v1} <> Nil{}: 72n <> v0 <> v1 <> suffix
+    case Canonical.SubmissionExpiryCheck{v0, v1, v2, v3} <> Nil{}: 73n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.RevisionRegister{v0, v1, v2} <> Nil{}: 74n <> v0 <> v1 <> boolean(v2, suffix)
+    case Canonical.RevisionRelease{v0, v1} <> Nil{}: 75n <> v0 <> v1 <> suffix
+    case Canonical.RevisionCurrentCheck{v0, v1, v2} <> Nil{}: 76n <> v0 <> v1 <> v2 <> suffix
+    case Canonical.RevisionSupersededCheck{v0, v1, v2} <> Nil{}: 77n <> v0 <> v1 <> v2 <> suffix
+    case Canonical.RevisionGenerationCheck{v0} <> Nil{}: 78n <> v0 <> suffix
+    case Canonical.RevisionCountCheck{} <> Nil{}: 79n <> suffix
+    case Canonical.CollectorGateCheck{v0, v1} <> Nil{}: 80n <> boolean(v0, boolean(v1, suffix))
+    case Canonical.CollectorFinalAuthorityCheck{v0, v1} <> Nil{}: 81n <> boolean(
       v0,
       boolean(v1, suffix)
     )
-    case Canonical.ReuseMemberCheck{v0, v1, v2, v3} <> Nil{}: 81n <> reuse_joinedstate(
+    case Canonical.ReuseMemberCheck{v0, v1, v2, v3} <> Nil{}: 82n <> reuse_joinedstate(
       [v0],
       boolean(v1, boolean(v2, boolean(v3, suffix)))
     )
-    case Canonical.CleanupCheck{v0} <> Nil{}: 82n <> retention_cleanupfacts([v0], suffix)
-    case Canonical.CleanupCommit{} <> Nil{}: 83n <> suffix
-    case Canonical.DeliveryReleaseCheck{v0} <> Nil{}: 84n <> boolean(v0, suffix)
-    case Canonical.DeliveryAcknowledgeCheck{v0, v1} <> Nil{}: 85n <> v0 <> boolean(v1, suffix)
-    case Canonical.DeliveryFinalizeCheck{v0, v1, v2} <> Nil{}: 86n <> v0 <> boolean(
+    case Canonical.CleanupCheck{v0} <> Nil{}: 83n <> retention_cleanupfacts([v0], suffix)
+    case Canonical.CleanupCommit{} <> Nil{}: 84n <> suffix
+    case Canonical.DeliveryReleaseCheck{v0} <> Nil{}: 85n <> boolean(v0, suffix)
+    case Canonical.DeliveryAcknowledgeCheck{v0, v1} <> Nil{}: 86n <> v0 <> boolean(v1, suffix)
+    case Canonical.DeliveryFinalizeCheck{v0, v1, v2} <> Nil{}: 87n <> v0 <> boolean(
       v1,
       boolean(v2, suffix)
     )
-    case Canonical.DeliveryFindingDispositionCheck{v0, v1} <> Nil{}: 87n <> boolean(
+    case Canonical.DeliveryFindingDispositionCheck{v0, v1} <> Nil{}: 88n <> boolean(
       v0,
       v1 <> suffix
     )
-    case Canonical.DeliverySubmissionCandidateCheck{v0} <> Nil{}: 88n <> delivery_submissionfacts(
+    case Canonical.DeliverySubmissionCandidateCheck{v0} <> Nil{}: 89n <> delivery_submissionfacts(
       [v0],
       suffix
     )
-    case Canonical.DeliverySubmissionBatchCheck{v0, v1} <> Nil{}: 89n <> v0 <> boolean(v1, suffix)
-    case Canonical.DeliveryCredentialObserveCheck{v0, v1, v2} <> Nil{}: 90n <> boolean(
+    case Canonical.DeliverySubmissionBatchCheck{v0, v1} <> Nil{}: 90n <> v0 <> boolean(v1, suffix)
+    case Canonical.DeliveryCredentialObserveCheck{v0, v1, v2} <> Nil{}: 91n <> boolean(
       v0,
       boolean(v1, boolean(v2, suffix))
     )
-    case Canonical.DeliveryFinalCredentialCheck{v0, v1} <> Nil{}: 91n <> boolean(
+    case Canonical.DeliveryFinalCredentialCheck{v0, v1} <> Nil{}: 92n <> boolean(
       v0,
       boolean(v1, suffix)
     )
-    case Canonical.SourceCacheCheck{v0, v1} <> Nil{}: 92n <> v0 <> boolean(v1, suffix)
-    case Canonical.ValidationRouteCheck{v0, v1} <> Nil{}: 93n <> boolean(
+    case Canonical.SourceCacheCheck{v0, v1} <> Nil{}: 93n <> v0 <> boolean(v1, suffix)
+    case Canonical.ValidationRouteCheck{v0, v1} <> Nil{}: 94n <> boolean(
       v0,
       handoff_validationstatus([v1], suffix)
     )
-    case Canonical.PostValidationCheck{v0, v1, v2} <> Nil{}: 94n <> boolean(
+    case Canonical.PostValidationCheck{v0, v1, v2} <> Nil{}: 95n <> boolean(
       v0,
       boolean(v1, boolean(v2, suffix))
     )
-    case Canonical.FinalCandidateCheck{v0, v1, v2, v3, v4, v5} <> Nil{}: 95n <> boolean(
+    case Canonical.FinalCandidateCheck{v0, v1, v2, v3, v4, v5} <> Nil{}: 96n <> boolean(
       v0,
       boolean(v1, boolean(v2, boolean(v3, boolean(v4, boolean(v5, suffix)))))
     )
-    case Canonical.RoundBeginStopCheck{v0, v1, v2} <> Nil{}: 96n <> boolean(
+    case Canonical.RoundBeginStopCheck{v0, v1, v2} <> Nil{}: 97n <> boolean(
       v0,
       boolean(v1, v2 <> suffix)
     )
-    case Canonical.RoundActivityCheck{v0, v1, v2, v3, v4, v5} <> Nil{}: 97n <> boolean(
+    case Canonical.RoundActivityCheck{v0, v1, v2, v3, v4, v5} <> Nil{}: 98n <> boolean(
       v0,
       boolean(v1, v2 <> boolean(v3, v4 <> v5 <> suffix))
     )
-    case Canonical.RoundBarrierCheck{v0, v1, v2} <> Nil{}: 98n <> boolean(v0, v1 <> v2 <> suffix)
-    case Canonical.RoundOwnsStopCheck{v0, v1, v2} <> Nil{}: 99n <> boolean(
+    case Canonical.RoundBarrierCheck{v0, v1, v2} <> Nil{}: 99n <> boolean(v0, v1 <> v2 <> suffix)
+    case Canonical.RoundOwnsStopCheck{v0, v1, v2} <> Nil{}: 100n <> boolean(
       v0,
       boolean(v1, boolean(v2, suffix))
     )
-    case Canonical.RoundStopTerminalCheck{v0, v1, v2} <> Nil{}: 100n <> boolean(
+    case Canonical.RoundStopTerminalCheck{v0, v1, v2} <> Nil{}: 101n <> boolean(
       v0,
       boolean(v1, boolean(v2, suffix))
     )
-    case Canonical.RoundExpireCloseCheck{v0, v1} <> Nil{}: 101n <> boolean(v0, boolean(v1, suffix))
-    case Canonical.RoundContinuationBudgetCheck{v0, v1} <> Nil{}: 102n <> boolean(v0, v1 <> suffix)
-    case Canonical.DeliverySubmissionAllowedCheck{v0, v1, v2, v3, v4, v5} <> Nil{}: 103n <> boolean(
+    case Canonical.RoundExpireCloseCheck{v0, v1} <> Nil{}: 102n <> boolean(v0, boolean(v1, suffix))
+    case Canonical.RoundContinuationBudgetCheck{v0, v1} <> Nil{}: 103n <> boolean(v0, v1 <> suffix)
+    case Canonical.DeliverySubmissionAllowedCheck{v0, v1, v2, v3, v4, v5} <> Nil{}: 104n <> boolean(
       v0,
       boolean(v1, boolean(v2, delivery_surface([v3], boolean(v4, boolean(v5, suffix)))))
     )
-    case Canonical.DeliveryExistingTokenCheck{v0, v1, v2} <> Nil{}: 104n <> delivery_surface(
+    case Canonical.DeliveryExistingTokenCheck{v0, v1, v2} <> Nil{}: 105n <> delivery_surface(
       [v0],
       boolean(v1, boolean(v2, suffix))
     )
-    case Canonical.DeliveryUnreservedStopCheck{v0, v1} <> Nil{}: 105n <> boolean(
+    case Canonical.DeliveryUnreservedStopCheck{v0, v1} <> Nil{}: 106n <> boolean(
       v0,
       boolean(v1, suffix)
     )
-    case Canonical.IncludeLayerCheck{v0, v1, v2} <> Nil{}: 106n <> boolean(v0, v1 <> v2 <> suffix)
-    case Canonical.FileSelectionCheck{v0, v1, v2, v3} <> Nil{}: 107n <> boolean(
+    case Canonical.IncludeLayerCheck{v0, v1, v2} <> Nil{}: 107n <> boolean(v0, v1 <> v2 <> suffix)
+    case Canonical.FileSelectionCheck{v0, v1, v2, v3} <> Nil{}: 108n <> boolean(
       v0,
       boolean(v1, boolean(v2, boolean(v3, suffix)))
     )
-    case Canonical.FileProtectionInvalid{} <> Nil{}: 108n <> suffix
-    case Canonical.FileProtectionCheck{v0, v1, v2} <> Nil{}: 109n <> boolean(
+    case Canonical.FileProtectionInvalid{} <> Nil{}: 109n <> suffix
+    case Canonical.FileProtectionCheck{v0, v1, v2} <> Nil{}: 110n <> boolean(
       v0,
       boolean(v1, boolean(v2, suffix))
     )
-    case Canonical.CandidateFileCheck{v0, v1, v2} <> Nil{}: 110n <> boolean(
+    case Canonical.CandidateFileCheck{v0, v1, v2} <> Nil{}: 111n <> boolean(
       v0,
       boolean(v1, boolean(v2, suffix))
     )
-    case Canonical.ReviewAdmissionCheck{v0, v1, v2, v3} <> Nil{}: 111n <> boolean(
+    case Canonical.ReviewAdmissionCheck{v0, v1, v2, v3} <> Nil{}: 112n <> boolean(
       v0,
       boolean(v1, boolean(v2, boolean(v3, suffix)))
     )
-    case Canonical.RuleEnableCheck{v0, v1} <> Nil{}: 112n <> boolean(v0, boolean(v1, suffix))
-    case Canonical.RuleApplicabilityCheck{v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12} <> Nil{}: 113n <> boolean(
+    case Canonical.RuleEnableCheck{v0, v1} <> Nil{}: 113n <> boolean(v0, boolean(v1, suffix))
+    case Canonical.RuleApplicabilityCheck{v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12} <> Nil{}: 114n <> boolean(
       v0,
       boolean(
         v1,
@@ -1805,50 +1807,50 @@ def canonical_canonicalevent(
         )
       )
     )
-    case Canonical.RuleFindingCheck{v0, v1} <> Nil{}: 114n <> rulepolicy_probabilitywords(
+    case Canonical.RuleFindingCheck{v0, v1} <> Nil{}: 115n <> rulepolicy_probabilitywords(
       [v0],
       rulepolicy_probabilitywords([v1], suffix)
     )
-    case Canonical.RuleRankOrderCheck{v0, v1, v2, v3} <> Nil{}: 115n <> rulepolicy_probabilitywords(
+    case Canonical.RuleRankOrderCheck{v0, v1, v2, v3} <> Nil{}: 116n <> rulepolicy_probabilitywords(
       [v0],
       rulepolicy_probabilitywords([v1], v2 <> v3 <> suffix)
     )
-    case Canonical.AdviceOrderCheck{v0, v1, v2, v3} <> Nil{}: 116n <> rulepolicy_probabilitywords(
+    case Canonical.AdviceOrderCheck{v0, v1, v2, v3} <> Nil{}: 117n <> rulepolicy_probabilitywords(
       [v0],
       rulepolicy_probabilitywords([v1], rulepolicy_order([v2], rulepolicy_order([v3], suffix)))
     )
-    case Canonical.RuleBudgetCheck{v0, v1} <> Nil{}: 117n <> v0 <> v1 <> suffix
-    case Canonical.ReuseRoute{v0, v1} <> Nil{}: 118n <> v0 <> boolean(v1, suffix)
-    case Canonical.ReuseClaim{v0} <> Nil{}: 119n <> v0 <> suffix
-    case Canonical.ReuseAttach{v0} <> Nil{}: 120n <> v0 <> suffix
-    case Canonical.ReuseRelease{v0} <> Nil{}: 121n <> v0 <> suffix
-    case Canonical.ReuseTouch{v0} <> Nil{}: 122n <> v0 <> suffix
-    case Canonical.CachePrepare{v0, v1, v2, v3} <> Nil{}: 123n <> v0 <> v1 <> v2 <> v3 <> suffix
-    case Canonical.CacheCommit{v0, v1, v2, v3, v4, v5} <> Nil{}: 124n <> v0 <> v1 <> v2 <> v3 <> v4 <> v5 <> suffix
-    case Canonical.CacheDiscardPartition{v0} <> Nil{}: 125n <> v0 <> suffix
-    case Canonical.CacheClear{} <> Nil{}: 126n <> suffix
-    case Canonical.NoticeAdvance{v0, v1, v2, v3, v4, v5} <> Nil{}: 127n <> v0 <> maybe_nat(
+    case Canonical.RuleBudgetCheck{v0, v1} <> Nil{}: 118n <> v0 <> v1 <> suffix
+    case Canonical.ReuseRoute{v0, v1} <> Nil{}: 119n <> v0 <> boolean(v1, suffix)
+    case Canonical.ReuseClaim{v0} <> Nil{}: 120n <> v0 <> suffix
+    case Canonical.ReuseAttach{v0} <> Nil{}: 121n <> v0 <> suffix
+    case Canonical.ReuseRelease{v0} <> Nil{}: 122n <> v0 <> suffix
+    case Canonical.ReuseTouch{v0} <> Nil{}: 123n <> v0 <> suffix
+    case Canonical.CachePrepare{v0, v1, v2, v3} <> Nil{}: 124n <> v0 <> v1 <> v2 <> v3 <> suffix
+    case Canonical.CacheCommit{v0, v1, v2, v3, v4, v5} <> Nil{}: 125n <> v0 <> v1 <> v2 <> v3 <> v4 <> v5 <> suffix
+    case Canonical.CacheDiscardPartition{v0} <> Nil{}: 126n <> v0 <> suffix
+    case Canonical.CacheClear{} <> Nil{}: 127n <> suffix
+    case Canonical.NoticeAdvance{v0, v1, v2, v3, v4, v5} <> Nil{}: 128n <> v0 <> maybe_nat(
       [v1],
       v2 <> v3 <> v4 <> v5 <> suffix
     )
-    case Canonical.NoticeCommit{v0, v1, v2, v3, v4, v5, v6} <> Nil{}: 128n <> v0 <> v1 <> v2 <> v3 <> v4 <> v5 <> v6 <> suffix
-    case Canonical.NoticePrune{v0, v1, v2, v3, v4} <> Nil{}: 129n <> v0 <> boolean(
+    case Canonical.NoticeCommit{v0, v1, v2, v3, v4, v5, v6} <> Nil{}: 129n <> v0 <> v1 <> v2 <> v3 <> v4 <> v5 <> v6 <> suffix
+    case Canonical.NoticePrune{v0, v1, v2, v3, v4} <> Nil{}: 130n <> v0 <> boolean(
       v1,
       boolean(v2, boolean(v3, boolean(v4, suffix)))
     )
-    case Canonical.NoticeDrop{v0} <> Nil{}: 130n <> v0 <> suffix
-    case Canonical.NoticeLease{v0, v1} <> Nil{}: 131n <> v0 <> boolean(v1, suffix)
-    case Canonical.NoticeClearPending{v0} <> Nil{}: 132n <> v0 <> suffix
-    case Canonical.NoticeSelect{v0, v1, v2, v3, v4} <> Nil{}: 133n <> v0 <> v1 <> boolean(
+    case Canonical.NoticeDrop{v0} <> Nil{}: 131n <> v0 <> suffix
+    case Canonical.NoticeLease{v0, v1} <> Nil{}: 132n <> v0 <> boolean(v1, suffix)
+    case Canonical.NoticeClearPending{v0} <> Nil{}: 133n <> v0 <> suffix
+    case Canonical.NoticeSelect{v0, v1, v2, v3, v4} <> Nil{}: 134n <> v0 <> v1 <> boolean(
       v2,
       boolean(v3, list_nat([v4], suffix))
     )
-    case Canonical.OutputStarted{v0, v1, v2} <> Nil{}: 134n <> v0 <> v1 <> v2 <> suffix
-    case Canonical.OutputTerminal{v0, v1, v2, v3, v4} <> Nil{}: 135n <> v0 <> v1 <> v2 <> v3 <> canonical_writeoutcome(
+    case Canonical.OutputStarted{v0, v1, v2} <> Nil{}: 135n <> v0 <> v1 <> v2 <> suffix
+    case Canonical.OutputTerminal{v0, v1, v2, v3, v4} <> Nil{}: 136n <> v0 <> v1 <> v2 <> v3 <> canonical_writeoutcome(
       [v4],
       suffix
     )
-    case Canonical.RetirePartition{v0, v1, v2} <> Nil{}: 136n <> v0 <> v1 <> v2 <> suffix
+    case Canonical.RetirePartition{v0, v1, v2} <> Nil{}: 137n <> v0 <> v1 <> v2 <> suffix
     case _: 999999n <> suffix
 
 def importgraph_edge(values: List<&2, ImportGraph.Edge>, suffix: List<&2, Nat>) -> List<&2, Nat>:

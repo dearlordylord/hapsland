@@ -53,7 +53,7 @@ import {
   type ResponseContext
 } from "../advice-delivery/authority.ts"
 import { residentResponse } from "../advice-delivery/findings.ts"
-import { adviceeScopeKey, editPermitIdentity } from "../recipient/identity.ts"
+import { adviceeScopeKey, editPermitIdentity, settlesEditsBeforeFinish } from "../recipient/identity.ts"
 import {
   residentFinishSelection,
   residentFinishBindingValid,
@@ -289,6 +289,7 @@ const residentHandleBeginStop = Effect.fn("ResidentRuntime.handle.begin-stop")(f
   request: Extract<ResidentRequest, { operation: "begin-stop" | "finish-stop" }>
 ) {
   const group = adviceeScopeKey(request.advicee)
+  yield* deps.residentComposedDelivery.retireFinishPermits(group, settlesEditsBeforeFinish(request.advicee))
   if (!(yield* deps.residentComposedDelivery.beginStop(group, request.token)))
     return residentResponse({ status: "busy" })
   const expiry = yield* Effect.forkIn(

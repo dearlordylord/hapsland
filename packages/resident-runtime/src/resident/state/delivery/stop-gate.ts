@@ -6,7 +6,13 @@ export const deliveryStopGate = (
   state: DeliveryDraft,
   canonicalOwner: Pick<
     CapacityLedger,
-    "canonicalProjection" | "partitionId" | "transition" | "currentRoundId" | "roundId" | "acknowledgeStopRelease"
+    | "canonicalProjection"
+    | "partitionId"
+    | "knownPartitionId"
+    | "transition"
+    | "currentRoundId"
+    | "roundId"
+    | "acknowledgeStopRelease"
   >,
   {
     readAdmissionRoundId,
@@ -42,6 +48,26 @@ export const deliveryStopGate = (
     if (result.rejection !== undefined || result.outputs.length !== 1)
       throw new Error("canonical round activity refused")
     return result.outputs[0]?.kind === "roundActive"
+  }
+
+  /** Bend retires the finishing advicee's pending permits when its host has settled every edit. */
+  function retireFinishPermits(partition: string, editsSettled: boolean): void {
+    const owner = canonicalOwner.knownPartitionId(partition)
+    if (owner === undefined) return
+    const result = canonicalOwner.transition({
+      kind: "retireFinishPermits",
+      partition: owner,
+      lifetime: 1,
+      editsSettled
+    })
+    const command = result.outputs[0]
+    if (result.rejection !== undefined || result.outputs.length !== 1)
+      throw new Error("canonical permit retirement refused")
+    if (command?.kind === "permitKept") return
+    if (command?.kind !== "permitsRetired") throw new Error("invalid canonical permit retirement")
+    const retired = [...state.permits].filter(([, permit]) => permit.partition === partition)
+    if (retired.length !== command.count) throw new Error("canonical permit retirement disagrees with resident")
+    for (const [key] of retired) finishPermit(key, "released")
   }
 
   function beginStop(partition: string, token: string): boolean {
@@ -169,5 +195,5 @@ export const deliveryStopGate = (
       limited: terminal === "finishLimit"
     }
   }
-  return { isActive, beginStop, ownsStop, finishGate }
+  return { isActive, retireFinishPermits, beginStop, ownsStop, finishGate }
 }
