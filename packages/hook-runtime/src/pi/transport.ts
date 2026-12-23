@@ -32,6 +32,7 @@ const now = Clock.monotonicTimeNanos.pipe(Effect.map((n) => Number(n) / 1_000_00
 const object = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
 type Options = {
+  hostTimeoutMs?: number
   statePath: string
   activityPath: string
   userConfigPath?: string
@@ -47,10 +48,12 @@ type Context = {
 const empty = { status: "empty" } as const
 const incomplete = { status: "incomplete" } as const
 const before = Effect.fn("Pi.register")(function* ({ root, advicee, paths, options }: Context) {
+  if (options.hostTimeoutMs === undefined) return incomplete
   const admitted = yield* registerComposedEditEffect(
     root,
     advicee,
     hookProcessStartedAt,
+    options.hostTimeoutMs,
     paths,
     options.activityPath,
     options.userConfigPath

@@ -36,8 +36,10 @@ import {
   type ResidentReviewExecutionContext,
   type ResidentRequest,
   type ResidentResponse,
+  type EditPolicyRefusalReason,
   type CollectionMode
 } from "@hapsland/resident-transport/resident/protocol"
+import type { EditRegistrationRefusal } from "../state/delivery/operations.ts"
 import type { Scope } from "effect"
 import { Ref } from "effect"
 import * as Fiber from "effect/Fiber"
@@ -382,7 +384,7 @@ const residentPreEditSnapshot = Effect.fn("ResidentRuntime.preEditSnapshot")(fun
 
 const residentRegistrationSettings = Effect.fn("ResidentRuntime.registrationSettings")(function* (
   deps: Dependencies,
-  request: Extract<ResidentRequest, { operation: "register-edit" | "retire-edit" }>,
+  request: Extract<ResidentRequest, { operation: "register-edit" }>,
   group: string
 ) {
   return (
@@ -398,7 +400,7 @@ const residentRegistrationSettings = Effect.fn("ResidentRuntime.registrationSett
 
 const residentRegisterEdit = Effect.fn("ResidentRuntime.registerEdit")(function* (
   deps: Dependencies,
-  request: Extract<ResidentRequest, { operation: "register-edit" | "retire-edit" }>,
+  request: Extract<ResidentRequest, { operation: "register-edit" }>,
   group: string
 ) {
   const pin = yield* deps.residentPinnedActivity(group)
@@ -406,14 +408,22 @@ const residentRegisterEdit = Effect.fn("ResidentRuntime.registerEdit")(function*
     yield* deps.residentComposedDelivery.retireEdit(group, editPermitIdentity(request.root, request.advicee))
     return residentResponse({ status: "skipped-other-root" })
   }
+  const identity = editPermitIdentity(request.root, request.advicee)
   const capture = yield* residentRegistrationSettings(deps, request, group)
-  if (capture === undefined) return residentResponse({ status: "rejected-stale", reason: "InvalidConfiguration" })
+  if (capture === undefined) {
+    yield* deps.residentComposedDelivery.rejectEditRegistration(group, identity)
+    return residentResponse({ status: "rejected-stale", reason: "InvalidConfiguration" })
+  }
   const snapshot = yield* residentPreEditSnapshot(deps, request.root, capture)
-  if (snapshot === undefined) return residentResponse({ status: "rejected-stale" })
+  if (snapshot === undefined) {
+    yield* deps.residentComposedDelivery.rejectEditRegistration(group, identity)
+    return residentResponse({ status: "rejected-stale" })
+  }
   const decision = yield* deps.residentComposedDelivery.registerEditDecision(
     group,
-    editPermitIdentity(request.root, request.advicee),
+    identity,
     request.startedAt,
+    request.hostTimeoutMs,
     monotonicNow(),
     effectiveEditPermitLimits(capture.configuration.policy),
     effectiveVirtualRoundQuietMs(capture.configuration.policy),
@@ -429,7 +439,7 @@ const residentHandleRegisterEdit = Effect.fn("ResidentRuntime.handle.register-ed
   request: Extract<ResidentRequest, { operation: "register-edit" | "retire-edit" }>
 ) {
   const group = adviceeScopeKey(request.advicee)
-  if (request.operation !== "retire-edit") return yield* residentRegisterEdit(deps, request, group)
+  if (request.operation === "register-edit") return yield* residentRegisterEdit(deps, request, group)
   yield* deps.residentComposedDelivery.retireEdit(group, editPermitIdentity(request.root, request.advicee))
   return residentResponse({ status: "advanced" })
 })
@@ -599,6 +609,13 @@ const residentRequestLifetime = Effect.fn("ResidentRuntime.requestLifetime")(fun
   return undefined
 })
 
+const editPolicyRefusalReasons = {
+  missing: "permit-missing",
+  late: "permit-late",
+  expired: "permit-expired",
+  rejected: "permit-rejected"
+} as const satisfies Record<"missing" | EditRegistrationRefusal, EditPolicyRefusalReason>
+
 const residentHandleEditPolicy = Effect.fn("ResidentRuntime.handle.edit-policy")(function* (
   deps: Dependencies,
   request: Extract<ResidentRequest, { operation: "recipient-root" | "edit-policy" }>
@@ -610,14 +627,16 @@ const residentHandleEditPolicy = Effect.fn("ResidentRuntime.handle.edit-policy")
     yield* deps.residentComposedDelivery.retireEdit(group, editPermitIdentity(request.root, request.advicee))
     return residentResponse({ status: "skipped-other-root" })
   }
-  const settings = yield* deps.residentComposedDelivery.registeredEditSettings(
-    group,
-    editPermitIdentity(request.root, request.advicee)
-  )
-  if (settings === undefined) return residentResponse({ status: "rejected-stale" })
+  const identity = editPermitIdentity(request.root, request.advicee)
+  yield* deps.residentComposedDelivery.expirePermits(monotonicNow())
+  const settings = yield* deps.residentComposedDelivery.registeredEditSettings(group, identity)
+  if (settings === undefined) {
+    const refusal = yield* deps.residentComposedDelivery.editRegistrationRefusal(group, identity)
+    return residentResponse({ status: "edit-policy-refused", reason: editPolicyRefusalReasons[refusal ?? "missing"] })
+  }
   if ((yield* residentPreEditSnapshot(deps, request.root, settings)) === undefined) {
-    yield* deps.residentComposedDelivery.retireEdit(group, editPermitIdentity(request.root, request.advicee))
-    return residentResponse({ status: "rejected-stale" })
+    yield* deps.residentComposedDelivery.retireEdit(group, identity)
+    return residentResponse({ status: "edit-policy-refused", reason: "root-changed" })
   }
   return residentResponse({
     status: "edit-policy",

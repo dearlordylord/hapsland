@@ -90,6 +90,14 @@ export const residentDelivery =
         (...args: Parameters<ComposedDelivery["registeredEditSettings"]>) =>
           deliveryRead((view) => view.registeredEditSettings(...args))
       ),
+      editRegistrationRefusal: Effect.fn("ComposedDelivery.editRegistrationRefusal")(
+        (...args: Parameters<ComposedDelivery["editRegistrationRefusal"]>) =>
+          deliveryRead((view) => view.editRegistrationRefusal(...args))
+      ),
+      rejectEditRegistration: Effect.fn("ComposedDelivery.rejectEditRegistration")(
+        (...args: Parameters<ComposedDelivery["rejectEditRegistration"]>) =>
+          deliveryCommitEffect((operations) => operations.rejectEditRegistration(...args))
+      ),
       registerEdit: Effect.fn("ComposedDelivery.registerEdit")(
         (...args: Parameters<ComposedDelivery["registerEdit"]>) =>
           deliveryCommitEffect((operations) => operations.registerEdit(...args))

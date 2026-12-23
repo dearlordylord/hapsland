@@ -747,6 +747,7 @@ it.each([true, false])(
         lifetime: "owned",
         root: "/fixture",
         advicee: fixtureAdvicee(),
+        hostTimeoutMs: 15_000,
         startedAt: 1
       }).pipe(
         Effect.provideService(ResidentUpdateNotice, {

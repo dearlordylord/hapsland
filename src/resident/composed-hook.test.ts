@@ -356,16 +356,16 @@ it.effect("marks prompt identity without starting collection, including unavaila
   }).pipe(Effect.scoped)
 )
 
-it.effect("registers before-edit evidence without collecting advice", () =>
+it.effect("registers before-edit evidence with the installed host timeout without collecting advice", () =>
   Effect.gen(function* () {
     const calls: string[] = []
-    yield* runComposedHookEffect({ ...input("stop"), kind: "before-edit" }).pipe(
+    yield* runComposedHookEffect({ ...input("stop"), kind: "before-edit", hostTimeoutMs: 15_000 }).pipe(
       Effect.provideService(
         ComposedHookRuntime,
         runtime({
-          registerComposedEditEffect: () =>
+          registerComposedEditEffect: (_root, _advicee, _startedAt, hostTimeoutMs) =>
             Effect.sync(() => {
-              calls.push("register")
+              calls.push(`register:${hostTimeoutMs}`)
               return true
             })
         })
@@ -382,7 +382,27 @@ it.effect("registers before-edit evidence without collecting advice", () =>
         })
       )
     )
-    expect(calls).toEqual(["register", "quiet"])
+    expect(calls).toEqual(["register:15000", "quiet"])
+  })
+)
+
+it.effect("does not register a before-edit hook installed without its host timeout", () =>
+  Effect.gen(function* () {
+    const calls: string[] = []
+    yield* runComposedHookEffect({ ...input("stop"), kind: "before-edit" }).pipe(
+      Effect.provideService(
+        ComposedHookRuntime,
+        runtime({
+          registerComposedEditEffect: () =>
+            Effect.sync(() => {
+              calls.push("register")
+              return true
+            })
+        })
+      ),
+      Effect.provideService(HookOutput, HookOutput.of({ writeEncoded: unused, write: () => Effect.succeed("failed") }))
+    )
+    expect(calls).toEqual([])
   })
 )
 

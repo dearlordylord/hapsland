@@ -10,7 +10,7 @@ import { installedCommands } from "./measure-hook-startup-commands.mjs"
 
 export const runtimeClockCommand = (variant) => ({
   executable: installedCommands(resolve(variant.prefix), variant.hookRole).launcher,
-  args: ["--pi-hook"]
+  args: ["--pi-hook", "--pre-edit-host-timeout-ms=7000"]
 })
 
 export async function checkRuntimeClock() {
@@ -199,6 +199,7 @@ export async function checkRuntimeClock() {
           toolUseId: variant.name,
           subagentId: null
         },
+        hostTimeoutMs: 15_000,
         startedAt: machineNow()
       })
       clientDiagnostics.push({
@@ -237,6 +238,8 @@ export async function checkRuntimeClock() {
           toolUseId: `late-${index}`,
           subagentId: null
         },
+        // A 5 s host timeout closes admission 2 s after the delayed process start.
+        hostTimeoutMs: 5_000,
         startedAt: clock.startedAt
       })
       assert.equal(response.status, "rejected-stale")

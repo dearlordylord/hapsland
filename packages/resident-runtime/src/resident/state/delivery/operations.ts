@@ -44,6 +44,7 @@ export const deliveryOperations = (
     expirePermits: (...args) => editAdmission.expirePermits(...args),
     repeatPending: (...args) => editIdentity.repeatPending(...args),
     checkCompleted: (...args) => editIdentity.checkCompleted(...args),
+    rememberRefusal: (...args) => editIdentity.rememberRefusal(...args),
     toolId: (...args) => editIdentity.toolId(...args)
   })
   const editAdmission = deliveryEditAdmission(state, canonicalOwner, {
@@ -113,6 +114,7 @@ export const deliveryOperations = (
     registerEdit: permitRegistration.registerEdit,
     registerEditDecision: permitRegistration.registerEditDecision,
     retireEdit: permitRegistration.retireEdit,
+    rejectEditRegistration: permitRegistration.rejectEditRegistration,
     admitEdit: editAdmission.admitEdit,
     admitEditObservation: editAdmission.admitEditObservation,
     expirePermits: editAdmission.expirePermits,
@@ -153,6 +155,7 @@ export {
   assertDeliveryState,
   MAX_BACKGROUND_WAITERS,
   EDIT_PERMIT_EXPIRY_MS,
+  MAX_REGISTRATION_REFUSALS,
   BACKGROUND_WAITER_EXPIRY_MS,
   VIRTUAL_ROUND_QUIET_MS
 } from "./model.ts"
@@ -162,6 +165,7 @@ export type {
   DeliverySurface,
   EditAdmission,
   EditPermit,
+  EditRegistrationRefusal,
   RepeatEditDiagnostic
 } from "./model.ts"
 export { deliveryView } from "./view.ts"

@@ -7,16 +7,21 @@ import { machineClockLayer } from "@hapsland/runtime-environment/runtime/machine
 import {
   hookMonotonicMillis,
   monotonicNow,
-  PRE_EDIT_ADMISSION_DEADLINE_MS
+  preEditHookDeadlineMs
 } from "@hapsland/resident-transport/resident/hook-clock"
 
 it.effect("keeps hook deadlines on the injected caller Clock", () =>
   Effect.gen(function* () {
     const before = yield* hookMonotonicMillis
-    yield* TestClock.adjust(PRE_EDIT_ADMISSION_DEADLINE_MS + 1)
+    yield* TestClock.adjust(2_501)
     expect((yield* hookMonotonicMillis) - before).toBe(2_501)
   })
 )
+
+it("answers the host between the admission window and the host timeout", () => {
+  expect(preEditHookDeadlineMs(15_000)).toBe(13_500)
+  expect(preEditHookDeadlineMs(1_000)).toBe(0)
+})
 
 it.effect("uses the OS monotonic coordinate only when the production clock layer is provided", () =>
   Effect.gen(function* () {

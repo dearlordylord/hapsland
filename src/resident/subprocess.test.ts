@@ -124,6 +124,7 @@ const registerEdit = async (
       lifetime,
       root: observation.root,
       advicee: observation.advicee,
+      hostTimeoutMs: 15_000,
       startedAt: monotonicNow()
     })
   )
@@ -1010,6 +1011,7 @@ describe("resident separate-process lifecycle", () => {
           lifetime: second.lifetime,
           root: other.root,
           advicee: other.advicee,
+          hostTimeoutMs: 15_000,
           startedAt: monotonicNow()
         })
       )

@@ -160,6 +160,7 @@ export const installedResidentUpdateJourney = async (
       lifetime: second.lifetime,
       root: repository,
       advicee,
+      hostTimeoutMs: 15_000,
       startedAt: Number(process.hrtime.bigint()) / 1_000_000,
       userConfigPath: environment.REVIEW_USER_CONFIG_PATH
     })

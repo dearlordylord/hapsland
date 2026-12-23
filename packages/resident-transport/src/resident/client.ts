@@ -4,6 +4,7 @@ import type { CodexDirectEventOutput } from "@hapsland/delivery-output/direct-ev
 import { selectedResidentCommand, readResidentTarget } from "@hapsland/runtime-environment/runtime/resident-selection"
 import { effectiveSessionAnalytics } from "@hapsland/runtime-inputs/configuration/resolve"
 import type { RoundCloseReason } from "@hapsland/activity-observation/activity/status"
+import { preEditHookDeadlineMs } from "./hook-clock.ts"
 import { spawn, type ChildProcess } from "node:child_process"
 import * as Effect from "effect/Effect"
 import * as Cause from "effect/Cause"
@@ -880,26 +881,43 @@ export const retireComposedEditEffect = Effect.fn("ResidentClient.retireComposed
   return response.status === "advanced"
 })
 
+/**
+ * Startup and the request share the hook's answer deadline, measured from the hook process
+ * start. A request that arrives after the admission window still reaches the resident, which
+ * records why the edit holds no permit.
+ */
 export const registerComposedEditEffect = Effect.fn("ResidentClient.registerComposedEdit")(function* (
   root: string,
   advicee: DirectAdvicee,
   startedAt: number,
+  hostTimeoutMs: number,
   paths: ResidentPaths | undefined = undefined,
   activityPath?: string,
   userConfigPath?: string
 ): Effect.fn.Return<boolean, ResidentIpcError | ResidentEndpointError, ResidentStartup> {
   paths ??= yield* resolveResidentPaths()
-  const owner = yield* ensureResidentEffect(paths, 1_500)
-  const response = yield* residentRequestEffect(paths, {
-    requestRoute: "shared",
-    operation: "register-edit",
-    lifetime: owner.lifetime,
-    root,
-    advicee,
-    startedAt,
-    ...(activityPath === undefined ? {} : { activityPath }),
-    ...(userConfigPath === undefined ? {} : { userConfigPath })
-  })
+  const answerBy = startedAt + preEditHookDeadlineMs(hostTimeoutMs)
+  const remaining = monotonicMillis.pipe(Effect.map((now) => answerBy - now))
+  const readinessMs = yield* remaining
+  if (readinessMs <= 0) return false
+  const owner = yield* ensureResidentEffect(paths, readinessMs)
+  const requestMs = yield* remaining
+  if (requestMs <= 0) return false
+  const response = yield* residentRequestEffect(
+    paths,
+    {
+      requestRoute: "shared",
+      operation: "register-edit",
+      lifetime: owner.lifetime,
+      root,
+      advicee,
+      startedAt,
+      hostTimeoutMs,
+      ...(activityPath === undefined ? {} : { activityPath }),
+      ...(userConfigPath === undefined ? {} : { userConfigPath })
+    },
+    requestMs
+  )
   return response.status === "advanced"
 })
 

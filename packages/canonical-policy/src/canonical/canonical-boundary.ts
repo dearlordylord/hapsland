@@ -124,7 +124,8 @@ const encodeFacts = (facts: ProspectiveFacts): unknown => {
   return {
     $: "Admission.ProspectiveFacts",
     clock_valid: facts.clockValid,
-    hook_window: facts.hookWindow,
+    host_timeout: facts.hostTimeout,
+    host_margin: facts.hostMargin,
     started_upper: facts.startedUpper,
     now_lower: facts.nowLower,
     advicee_permit_limit: facts.adviceePermitLimit,

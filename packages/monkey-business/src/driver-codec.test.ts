@@ -71,7 +71,8 @@ it("keeps permit facts distinct from quiet facts and validates the complete perm
   const facts = {
     $: "Admission.ProspectiveFacts",
     clock_valid: true,
-    hook_window: 10,
+    host_timeout: 20,
+    host_margin: 10,
     started_upper: 0,
     now_lower: 0,
     advicee_permit_limit: 2,
@@ -99,7 +100,8 @@ it("keeps permit facts distinct from quiet facts and validates the complete perm
     minimumStarted: 0,
     facts: {
       clockValid: true,
-      hookWindow: 10,
+      hostTimeout: 20,
+      hostMargin: 10,
       startedUpper: 0,
       nowLower: 0,
       adviceePermitLimit: 2,
@@ -111,7 +113,8 @@ it("keeps permit facts distinct from quiet facts and validates the complete perm
   expect(() => decodeDriverEvent(quietTick(facts))).toThrow()
   for (const field of [
     "clock_valid",
-    "hook_window",
+    "host_timeout",
+    "host_margin",
     "started_upper",
     "now_lower",
     "advicee_permit_limit",
@@ -122,7 +125,7 @@ it("keeps permit facts distinct from quiet facts and validates the complete perm
     expect(() => decodeDriverEvent(permit(missing))).toThrow()
   }
   expect(() => decodeDriverEvent(permit({ ...facts, clock_valid: 1 }))).toThrow()
-  expect(() => decodeDriverEvent(permit({ ...facts, hook_window: -1 }))).toThrow()
+  expect(() => decodeDriverEvent(permit({ ...facts, host_timeout: -1 }))).toThrow()
   expect(() => decodeDriverEvent({ ...quietTick(quietFacts), $: "Canonical.CompleteObservation" })).toThrow()
 })
 

@@ -10,6 +10,14 @@ type CommandHookDefinition = {
   readonly exec?: true
   readonly purpose: string
 }
+/**
+ * Hosts run the edit tool once a pre-edit hook times out, so Hapsland admits an edit only
+ * before this timeout, less a margin. A loaded machine has taken over 5 s to run the hook;
+ * the hook exits as soon as registration settles, so a longer limit costs only real latency.
+ */
+const PRE_EDIT_HOOK_TIMEOUT_SECONDS = 15
+/** The installed host timeout reaches the resident through this flag. */
+export const preEditHostTimeoutFlag = (timeoutMs: number) => `--pre-edit-host-timeout-ms=${timeoutMs}`
 const codexMatcher = "^(apply_patch|Edit|Write|Bash)$"
 const claudeMatcher = "Edit|Write"
 export const commandHooks = {
@@ -18,7 +26,7 @@ export const commandHooks = {
       event: "PreToolUse",
       flags: ["--composed-before-edit-hook", "--composed-host=codex-cli"],
       ownership: "composed",
-      timeout: 5,
+      timeout: PRE_EDIT_HOOK_TIMEOUT_SECONDS,
       matcher: codexMatcher,
       exec: true,
       purpose: "Register an edit attempt before the tool runs"
@@ -60,7 +68,7 @@ export const commandHooks = {
       event: "PreToolUse",
       flags: ["--composed-before-edit-hook", "--composed-host=claude-code"],
       ownership: "composed",
-      timeout: 5,
+      timeout: PRE_EDIT_HOOK_TIMEOUT_SECONDS,
       matcher: claudeMatcher,
       exec: true,
       purpose: "Register an edit attempt before the tool runs"
@@ -97,7 +105,12 @@ export const commandHooks = {
   }
 } as const satisfies Record<string, Record<string, CommandHookDefinition>>
 
-export const piHookCommand = { flags: ["--pi-hook"], timeoutMs: 7_000 } as const
+const PI_HOOK_TIMEOUT_MS = 7_000
+/** The Pi extension abandons each command at `timeoutMs`, after which its edit tool runs. */
+export const piHookCommand = {
+  flags: ["--pi-hook", preEditHostTimeoutFlag(PI_HOOK_TIMEOUT_MS)],
+  timeoutMs: PI_HOOK_TIMEOUT_MS
+} as const
 export const piHooks = {
   agentStart: { event: "agent_start", purpose: "Remember the agent identity for cleanup", callsResident: false },
   toolCall: { event: "tool_call", tool: "edit", purpose: "Register an edit attempt", callsResident: true },
@@ -146,6 +159,7 @@ export function commandHookGroup(
       const flags = [...definition.flags]
       if (options.controlledReviewer)
         flags.splice(definition.ownership === "edit" ? 1 : flags.length, 0, "--controlled-reviewer")
+      if (definition.event === "PreToolUse") flags.push(preEditHostTimeoutFlag(definition.timeout * 1000))
       flags.push(definition.ownership === "edit" ? options.editMarker : options.composedMarker)
       if (options.versionFlag) flags.push(options.versionFlag)
       return {

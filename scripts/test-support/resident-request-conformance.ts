@@ -29,10 +29,11 @@ export const requestConformanceCases: ReadonlyArray<ResidentRequest> = (() => {
     { ...owner, operation: "prompt-marker", marker: "a".repeat(64), promptDigest: "b".repeat(64), onlyIfMissing: true },
     ...(["begin-stop", "finish-stop"] as const).map((operation) => ({ ...owner, operation, token: "attempt" })),
     { ...owner, operation: "finish-stop", token: "attempt", close: false, reason: "quiescent" },
-    { ...owner, operation: "register-edit", startedAt: 1 },
+    { ...owner, operation: "register-edit", hostTimeoutMs: 15_000, startedAt: 1 },
     {
       ...owner,
       operation: "register-edit",
+      hostTimeoutMs: 15_000,
       startedAt: 1.5,
       activityPath: "/tmp/activity",
       userConfigPath: "/tmp/config"

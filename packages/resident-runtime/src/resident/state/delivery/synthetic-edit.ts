@@ -1,4 +1,3 @@
-import { PRE_EDIT_ADMISSION_DEADLINE_MS } from "@hapsland/resident-transport/resident/hook-clock"
 import type { CapacityLedger } from "../capacity/operations.ts"
 import { DEFAULT_VIRTUAL_ROUND_QUIET_MS } from "@hapsland/runtime-inputs/configuration/types"
 import {
@@ -75,7 +74,9 @@ export const deliverySyntheticEdit = (
       minimumStarted: canonicalOwner.minimumFreshStart(),
       facts: {
         clockValid: true,
-        hookWindow: bendTime(PRE_EDIT_ADMISSION_DEADLINE_MS),
+        // Internal edits issue and consume in one commit; no host holds them.
+        hostTimeout: 1,
+        hostMargin: 0,
         startedUpper: syntheticNow,
         nowLower: syntheticNow,
         adviceePermitLimit: limits.perAdvicee,

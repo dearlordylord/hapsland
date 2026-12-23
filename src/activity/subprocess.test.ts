@@ -155,6 +155,7 @@ describe("production resident activity subprocess", () => {
         ...sourceRuntime.commands.hook.args,
         "--composed-before-edit-hook",
         "--composed-host=codex-cli",
+        "--pre-edit-host-timeout-ms=15000",
         "--controlled-reviewer"
       ],
       {

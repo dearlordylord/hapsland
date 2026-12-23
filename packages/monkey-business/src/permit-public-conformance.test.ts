@@ -34,7 +34,8 @@ const inputs = (outcome: (typeof cases)[number]["outcome"], delay: number): RunI
       minimumStarted: 0,
       facts: {
         clockValid: true,
-        hookWindow: 10,
+        hostTimeout: 20,
+        hostMargin: 10,
         startedUpper: 1,
         nowLower: 1,
         adviceePermitLimit: 32,
@@ -88,7 +89,8 @@ it("closed-round authority stays closed after its delayed POST", () => {
         minimumStarted: 0,
         facts: {
           clockValid: true,
-          hookWindow: 10,
+          hostTimeout: 20,
+          hostMargin: 10,
           startedUpper: 3,
           nowLower: 3,
           adviceePermitLimit: 32,
@@ -126,7 +128,8 @@ it("keeps per-advicee and resident permit ceilings separate and releases each to
       minimumStarted: 0,
       facts: {
         clockValid: true,
-        hookWindow: 10,
+        hostTimeout: 20,
+        hostMargin: 10,
         startedUpper: at,
         nowLower: at,
         adviceePermitLimit: 1,

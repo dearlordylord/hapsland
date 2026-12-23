@@ -84,6 +84,7 @@ const permit = async (
           root: observation.root,
           advicee: observation.advicee,
           userConfigPath,
+          hostTimeoutMs: 15_000,
           startedAt: monotonicNow() - 1
         })
       )
@@ -308,6 +309,7 @@ describe("registry-free Claude edit response", () => {
             root: second.root,
             advicee: second.advicee,
             userConfigPath: join(other.root, "user.jsonc"),
+            hostTimeoutMs: 15_000,
             startedAt: monotonicNow()
           })
         )

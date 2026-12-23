@@ -230,7 +230,8 @@ describe("resident logical capacity ledger", () => {
         minimumStarted: Effect.runSync(ledger.minimumFreshStart()),
         facts: {
           clockValid: true,
-          hookWindow: 2500,
+          hostTimeout: 5000,
+          hostMargin: 2500,
           startedUpper: Effect.runSync(ledger.minimumFreshStart()),
           nowLower: Effect.runSync(ledger.minimumFreshStart()),
           adviceePermitLimit: 32,
@@ -287,7 +288,8 @@ describe("resident logical capacity ledger", () => {
           minimumStarted: 0,
           facts: {
             clockValid: true,
-            hookWindow: 2500,
+            hostTimeout: 5000,
+            hostMargin: 2500,
             startedUpper: 100,
             nowLower: 101,
             adviceePermitLimit: 32,
@@ -624,7 +626,8 @@ describe("resident logical capacity ledger", () => {
         minimumStarted: 0,
         facts: {
           clockValid: true,
-          hookWindow: 2500,
+          hostTimeout: 5000,
+          hostMargin: 2500,
           startedUpper: 100,
           nowLower: 101,
           adviceePermitLimit: 32,

@@ -111,6 +111,7 @@ try {
       lifetime,
       root: observation.root,
       advicee: observation.advicee,
+      hostTimeoutMs: 15_000,
       startedAt: monotonicNow()
     })
   )

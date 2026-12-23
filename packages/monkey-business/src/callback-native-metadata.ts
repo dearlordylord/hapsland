@@ -1090,7 +1090,8 @@ export const callbackNativeDescriptors = {
         tag: "Admission.ProspectiveFacts",
         fields: [
           ["clock_valid", "bool"],
-          ["hook_window", "nat"],
+          ["host_timeout", "nat"],
+          ["host_margin", "nat"],
           ["started_upper", "nat"],
           ["now_lower", "nat"],
           ["advicee_permit_limit", "nat"],

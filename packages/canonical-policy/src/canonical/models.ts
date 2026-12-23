@@ -65,7 +65,8 @@ export type ReuseMemberState = typeof ReuseMemberStateSchema.Type
 
 export const ProspectiveFactsSchema = Schema.Struct({
   clockValid: Schema.Boolean,
-  hookWindow: PositiveNat,
+  hostTimeout: PositiveNat,
+  hostMargin: Nat,
   startedUpper: Nat,
   nowLower: Nat,
   adviceePermitLimit: PositiveNat,

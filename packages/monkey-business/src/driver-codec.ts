@@ -203,7 +203,8 @@ export const decodeDriverEvent = (value: unknown): CanonicalEvent => {
         : [
             "$",
             "clock_valid",
-            "hook_window",
+            "host_timeout",
+            "host_margin",
             "started_upper",
             "now_lower",
             "advicee_permit_limit",
@@ -222,7 +223,8 @@ export const decodeDriverEvent = (value: unknown): CanonicalEvent => {
       } else {
         result[key] = {
           clockValid: readBool(facts.clock_valid),
-          hookWindow: readNat(facts.hook_window),
+          hostTimeout: readNat(facts.host_timeout),
+          hostMargin: readNat(facts.host_margin),
           startedUpper: readNat(facts.started_upper),
           nowLower: readNat(facts.now_lower),
           adviceePermitLimit: readNat(facts.advicee_permit_limit),

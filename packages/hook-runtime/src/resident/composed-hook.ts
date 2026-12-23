@@ -1,5 +1,9 @@
 import type { RoundCloseReason } from "@hapsland/activity-observation/activity/status"
-import { hookProcessStartedAt, hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
+import {
+  hookProcessStartedAt,
+  hookMonotonicMillis,
+  preEditHookDeadlineMs
+} from "@hapsland/resident-transport/resident/hook-clock"
 import { createHash, randomUUID } from "node:crypto"
 import { stat } from "node:fs/promises"
 import * as Effect from "effect/Effect"
@@ -113,8 +117,10 @@ const promptMarker = Effect.fn("ComposedHook.promptMarker")(function* (
   return yield* claudePromptMarker(event)
 })
 const admissionGrace = (agentRuntime: ComposedHookHost): number => (agentRuntime === "claude-code" ? 5_000 : 2_000)
-const hookDuration = (kind: ComposedHookKind): number => {
+const hookDuration = (kind: ComposedHookKind, hostTimeoutMs: number | undefined): number => {
   if (kind === "background") return 20_000
+  // Without its host timeout a before-edit hook only answers quietly.
+  if (kind === "before-edit" && hostTimeoutMs !== undefined) return preEditHookDeadlineMs(hostTimeoutMs)
   return kind === "stop" ? 4_200 : 2_500
 }
 const hookEventName = (kind: ComposedHookKind, event: Readonly<Record<string, unknown>>) => {
@@ -140,6 +146,8 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
   readonly event: unknown
   readonly codexVersion?: CodexAgentRuntimeVersion
   readonly claudeVersion?: string
+  /** The installed host timeout for a before-edit hook. */
+  readonly hostTimeoutMs?: number
   readonly statePath: string
   readonly activityPath: string
   readonly userConfigPath?: string
@@ -159,7 +167,7 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
     releaseComposedSubmissionEffect,
     releaseComposedBackgroundEffect
   } = runtime.client
-  const deadlineAt = runtime.startedAt + hookDuration(input.kind)
+  const deadlineAt = runtime.startedAt + hookDuration(input.kind, input.hostTimeoutMs)
   const output = yield* HookOutput
   const writeJson = output.write
   let beforeQuiet = () => Effect.void
@@ -187,11 +195,14 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
 
   const handleNotification = Effect.fn("ComposedHook.handleNotification")(function* () {
     if (input.kind === "before-edit") {
+      const hostTimeoutMs = input.hostTimeoutMs
+      if (hostTimeoutMs === undefined) return true
       for (const targetRoot of context.editRoots ?? [root]) {
         yield* registerComposedEditEffect(
           targetRoot,
           advicee,
           runtime.startedAt,
+          hostTimeoutMs,
           paths,
           input.activityPath,
           input.userConfigPath ?? undefined

@@ -7,7 +7,16 @@ import type { ReviewSettingsSnapshot } from "@hapsland/review-definition/runtime
 
 /** Shared round and source-free handoff state for every agent runtime. */
 export const MAX_BACKGROUND_WAITERS = 64
-export const EDIT_PERMIT_EXPIRY_MS = 30_000
+/**
+ * A permit runs from the pre-edit hook start until its post-edit observation, which
+ * follows any interactive permission prompt. Hosts send no event when a user denies
+ * the prompt, so this deadline and round closure bound an abandoned permit.
+ */
+export const EDIT_PERMIT_EXPIRY_MS = 600_000
+/** Recent registration refusals retained for diagnostics, oldest evicted first. */
+export const MAX_REGISTRATION_REFUSALS = 256
+/** Why an edit identity holds no permit: late registration, swept expiry, or another refusal. */
+export type EditRegistrationRefusal = "late" | "expired" | "rejected"
 export const BACKGROUND_WAITER_EXPIRY_MS = 20_000
 export const VIRTUAL_ROUND_QUIET_MS = DEFAULT_VIRTUAL_ROUND_QUIET_MS
 /** Settings retained for an active virtual round, not the round's identity or complete state. */
@@ -65,6 +74,7 @@ export type FinishPermit = {
 export type DeliveryState = {
   readonly rounds: ReadonlyMap<string, VirtualRoundSettings>
   readonly permits: ReadonlyMap<string, EditPermit>
+  readonly registrationRefusals: ReadonlyMap<string, EditRegistrationRefusal>
   readonly toolIds: ReadonlyMap<string, number>
   readonly toolKeys: ReadonlyMap<number, string>
   readonly nextToolId: number
@@ -82,6 +92,7 @@ export type DeliveryDraft = {
 export const initialDelivery = (): DeliveryState => ({
   rounds: new Map(),
   permits: new Map(),
+  registrationRefusals: new Map(),
   toolIds: new Map(),
   toolKeys: new Map(),
   nextToolId: 1,
@@ -96,6 +107,7 @@ export const draftDelivery = (current: DeliveryState): DeliveryDraft => ({
   rounds: new Map(current.rounds),
   toolIds: new Map(current.toolIds),
   toolKeys: new Map(current.toolKeys),
+  registrationRefusals: new Map(current.registrationRefusals),
   permits: new Map([...current.permits].map(([key, value]) => [key, { ...value }])),
   stops: new Map([...current.stops].map(([key, value]) => [key, { ...value }])),
   submissions: new Map(

@@ -70,6 +70,7 @@ describe("target-root virtual rounds", () => {
               lifetime: server.lifetime,
               root,
               advicee: before.advicee,
+              hostTimeoutMs: 15_000,
               startedAt: monotonicNow(),
               userConfigPath: user
             })
@@ -230,6 +231,7 @@ describe("target-root virtual rounds", () => {
             lifetime: server.lifetime,
             root: b,
             advicee: before.advicee,
+            hostTimeoutMs: 15_000,
             startedAt: monotonicNow(),
             userConfigPath: user
           })
@@ -350,6 +352,7 @@ describe("target-root virtual rounds", () => {
             lifetime: server.lifetime,
             root: b,
             advicee,
+            hostTimeoutMs: 15_000,
             startedAt: monotonicNow(),
             userConfigPath: user
           })
@@ -541,6 +544,7 @@ describe("target-root virtual rounds", () => {
               root,
               advicee: before.advicee,
               userConfigPath: user,
+              hostTimeoutMs: 15_000,
               startedAt: monotonicNow()
             })
           )
@@ -618,6 +622,7 @@ describe("target-root virtual rounds", () => {
           root: c,
           advicee: { ...cEdit.advicee, toolUseId: tool },
           userConfigPath: user,
+          hostTimeoutMs: 15_000,
           startedAt
         })
       )

@@ -137,7 +137,8 @@ try {
         minimumStarted: 0,
         facts: {
           clockValid: true,
-          hookWindow: 30,
+          hostTimeout: 60,
+          hostMargin: 30,
           startedUpper: at,
           nowLower: at,
           adviceePermitLimit: maximum,

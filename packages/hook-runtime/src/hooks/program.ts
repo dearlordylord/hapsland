@@ -73,6 +73,10 @@ const hookRuntimeOptions = ({ statePath, activityPath, userConfigPath, controlle
   ...(controlled === undefined ? {} : { controlled })
 })
 
+/** Installed pre-edit hooks carry the host timeout; without it the hook cannot prove the host still waits. */
+const preEditHostTimeout = (options: HookArguments) =>
+  options["pre-edit-host-timeout-ms"] === undefined ? {} : { hostTimeoutMs: options["pre-edit-host-timeout-ms"] }
+
 const runComposed = Effect.fn("Hook.runComposed")(function* (
   options: HookArguments,
   kind: ComposedHookKind,
@@ -91,6 +95,7 @@ const runComposed = Effect.fn("Hook.runComposed")(function* (
     event,
     codexVersion,
     ...(options["claude-version"] === undefined ? {} : { claudeVersion: options["claude-version"] }),
+    ...preEditHostTimeout(options),
     ...hookRuntimeOptions(context)
   })
 })
@@ -167,7 +172,7 @@ const runNative = Effect.fn("Hook.runNative")(function* (
   })
   const { statePath, activityPath, userConfigPath, controlled } = context
   if (options["pi-hook"])
-    return yield* runPiHook(event, hookRuntimeOptions(context)).pipe(
+    return yield* runPiHook(event, { ...hookRuntimeOptions(context), ...preEditHostTimeout(options) }).pipe(
       Effect.catch(() => Effect.succeed({ status: "unavailable" }))
     )
   if (options["claude-hook"]) return yield* runClaudeNative(options, context, dispatch, event)

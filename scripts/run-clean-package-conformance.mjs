@@ -566,12 +566,16 @@ try {
     const residentCommand = residentProcessCommand(profileDirectory)
     ownedResidents.set(isolatedRuntime, [residentCommand])
     try {
-      await mustRun(hook, ["--composed-before-edit-hook", "--composed-host=codex-cli", "--controlled-reviewer"], {
-        cwd: repository,
-        env,
-        input: JSON.stringify(event),
-        requireQuiet: true
-      })
+      await mustRun(
+        hook,
+        [
+          "--composed-before-edit-hook",
+          "--composed-host=codex-cli",
+          "--pre-edit-host-timeout-ms=15000",
+          "--controlled-reviewer"
+        ],
+        { cwd: repository, env, input: JSON.stringify(event), requireQuiet: true }
+      )
       await writeFile(join(repository, entry), source)
       await mustRun(hook, ["--codex-hook", "--controlled-reviewer", "--controlled-writer", "--composed-edit-hook"], {
         cwd: repository,

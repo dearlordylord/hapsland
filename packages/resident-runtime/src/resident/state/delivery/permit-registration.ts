@@ -1,4 +1,4 @@
-import { monotonicNow, PRE_EDIT_ADMISSION_DEADLINE_MS } from "@hapsland/resident-transport/resident/hook-clock"
+import { monotonicNow, PRE_EDIT_HOST_MARGIN_MS } from "@hapsland/resident-transport/resident/hook-clock"
 import type { CapacityLedger } from "../capacity/operations.ts"
 import {
   DEFAULT_EDIT_PERMIT_LIMITS,
@@ -36,6 +36,7 @@ export const deliveryPermitRegistration = (
     expirePermits,
     repeatPending,
     checkCompleted,
+    rememberRefusal,
     toolId
   }: Pick<
     DeliveryPorts,
@@ -48,6 +49,7 @@ export const deliveryPermitRegistration = (
     | "expirePermits"
     | "repeatPending"
     | "checkCompleted"
+    | "rememberRefusal"
     | "toolId"
   >
 ) => {
@@ -64,18 +66,25 @@ export const deliveryPermitRegistration = (
     return advance(partition, marker, now)
   }
 
-  function registerEdit(partition: string, eventId: string, startedAt: number, now = monotonicNow()): boolean {
-    return registerEditDecision(partition, eventId, startedAt, now).accepted
+  function registerEdit(
+    partition: string,
+    eventId: string,
+    startedAt: number,
+    hostTimeoutMs: number,
+    now = monotonicNow()
+  ): boolean {
+    return registerEditDecision(partition, eventId, startedAt, hostTimeoutMs, now).accepted
   }
 
   function positiveFiniteStart(started: number): boolean {
     return Number.isFinite(started) && started > 0
   }
 
-  function prospectivePermitFacts(started: number, now: number, limits: EditPermitLimits) {
+  function prospectivePermitFacts(started: number, now: number, hostTimeoutMs: number, limits: EditPermitLimits) {
     return {
       clockValid: Number.isFinite(now) && positiveFiniteStart(started),
-      hookWindow: bendTime(PRE_EDIT_ADMISSION_DEADLINE_MS),
+      hostTimeout: bendTime(hostTimeoutMs),
+      hostMargin: bendTime(PRE_EDIT_HOST_MARGIN_MS),
       startedUpper: bendUpperTime(started),
       nowLower: bendTime(now),
       adviceePermitLimit: limits.perAdvicee,
@@ -177,16 +186,23 @@ export const deliveryPermitRegistration = (
     const key = `${partition}\0${eventId}`
     const permit = state.permits.get(key)
     if (permit !== undefined) releaseCompletedPermit(partition, key, permit)
+    rememberRefusal(key, undefined)
   }
 
-  function registerEditDecision(
+  /** A refusal decided before delivery state, such as unreadable configuration. */
+  function rejectEditRegistration(partition: string, eventId: string): void {
+    rememberRefusal(`${partition}\0${eventId}`, "rejected")
+  }
+
+  function decideEditRegistration(
     partition: string,
     eventId: string,
     startedAt: number,
-    now = monotonicNow(),
-    limits: EditPermitLimits = DEFAULT_EDIT_PERMIT_LIMITS,
-    quietMs = DEFAULT_VIRTUAL_ROUND_QUIET_MS,
-    settings?: ReviewSettingsSnapshot
+    hostTimeoutMs: number,
+    now: number,
+    limits: EditPermitLimits,
+    quietMs: number,
+    settings: ReviewSettingsSnapshot | undefined
   ): EditDecision {
     expirePermits(now)
     const key = `${partition}\0${eventId}`
@@ -198,7 +214,7 @@ export const deliveryPermitRegistration = (
     const known = canonicalOwner.knownPartitionId(partition)
     const admission = existingAdmission(known)
     // Bend receives upper start/lower now for ordering, and lower start/upper now for its deadline.
-    const facts = prospectivePermitFacts(startedAt, now, limits)
+    const facts = prospectivePermitFacts(startedAt, now, hostTimeoutMs, limits)
     const tool = toolId(key)
     const issued = issueProspectivePermit(partition, key, tool, startedAt, now, facts, known)
     if (!issued.issued) return { accepted: false, reason: issued.reason }
@@ -218,12 +234,39 @@ export const deliveryPermitRegistration = (
       state.permits.set(key, { ...permit, settings })
     return decision
   }
+
+  function registerEditDecision(
+    partition: string,
+    eventId: string,
+    startedAt: number,
+    hostTimeoutMs: number,
+    now = monotonicNow(),
+    limits: EditPermitLimits = DEFAULT_EDIT_PERMIT_LIMITS,
+    quietMs = DEFAULT_VIRTUAL_ROUND_QUIET_MS,
+    settings?: ReviewSettingsSnapshot
+  ): EditDecision {
+    const decision = decideEditRegistration(
+      partition,
+      eventId,
+      startedAt,
+      hostTimeoutMs,
+      now,
+      limits,
+      quietMs,
+      settings
+    )
+    const key = `${partition}\0${eventId}`
+    if (decision.accepted) rememberRefusal(key, undefined)
+    else rememberRefusal(key, decision.reason === "StaleInvocation" ? "late" : "rejected")
+    return decision
+  }
   return {
     releaseAdmissionPermit,
     ensureFromHostTurn,
     registerEdit,
     nextAdmissionRound,
     retireEdit,
+    rejectEditRegistration,
     registerEditDecision
   }
 }

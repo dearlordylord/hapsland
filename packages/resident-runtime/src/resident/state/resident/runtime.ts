@@ -7,6 +7,7 @@ import { type ResidentTransaction } from "./transaction.ts"
 import { capacityOperations } from "../capacity/operations.ts"
 
 import { validateCleanupResult } from "./cleanup.ts"
+import { assertDeliveryState, deliveryOperations, draftDelivery } from "../delivery/operations.ts"
 
 export const residentRuntime = <Pending, DispatchKey, DispatchValue>({
   read,
@@ -45,8 +46,9 @@ export const residentRuntime = <Pending, DispatchKey, DispatchValue>({
       runtimeCommitEffect((operations) => operations.scheduleRetirement())
     ),
     close: Effect.fn("RuntimeRecords.close")(() => runtimeCommitEffect((operations) => operations.close())),
+    /** Expired permits are swept in the same commit as the check, so expiry cannot hold the lifetime. */
     cleanup: Effect.fn("RuntimeRecords.cleanup")(
-      (logicalBytes: (value: unknown) => number): Effect.Effect<"busy" | "cleaned"> =>
+      (logicalBytes: (value: unknown) => number, now: number): Effect.Effect<"busy" | "cleaned"> =>
         commitAllEffect((draft, records) => {
           if (records.runtime.lifecycle !== "active") return ["busy", records]
           const owner = capacityOperations(
@@ -54,6 +56,9 @@ export const residentRuntime = <Pending, DispatchKey, DispatchValue>({
             (run) => run(draft),
             residentInstanceId
           )
+          const delivery = draftDelivery(records.delivery)
+          deliveryOperations(delivery, owner, () => {}).expirePermits(now)
+          assertDeliveryState(delivery, owner)
           const reuse = evaluationReuseView(records.reuse, owner).snapshot()
           const capacity = owner.snapshot()
           const revision = draftRevision(records.revision)
@@ -72,19 +77,19 @@ export const residentRuntime = <Pending, DispatchKey, DispatchValue>({
             }
           })
           validateCleanupResult(check, "check")
-          if (check.outputs[0]?.kind === "cleanupBusy") return ["busy", records]
+          if (check.outputs[0]?.kind === "cleanupBusy") return ["busy", { ...records, delivery }]
           if (check.outputs[0]?.kind !== "cleanupReady") throw new Error("invalid canonical cleanup check")
           const clearedReuse = draftEvaluationReuse(records.reuse)
           evaluationReuseOperations(clearedReuse, owner, logicalBytes).clear()
           const commit = owner.transition({ kind: "cleanupCommit" })
           validateCleanupResult(commit, "commit")
           if (commit.outputs[0]?.kind === "cleanupBusy") {
-            return ["busy", { ...records, revision, reuse: clearedReuse }]
+            return ["busy", { ...records, delivery, revision, reuse: clearedReuse }]
           }
           if (commit.outputs[0]?.kind !== "cleanupCommitted") throw new Error("invalid canonical cleanup commit")
           const runtime = draftRuntimeRecords(records.runtime)
           runtimeRecordOperations(runtime, residentInstanceId).retire()
-          return ["cleaned", { ...records, runtime, revision, reuse: clearedReuse }]
+          return ["cleaned", { ...records, delivery, runtime, revision, reuse: clearedReuse }]
         })
     )
   }

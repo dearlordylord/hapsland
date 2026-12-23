@@ -46,13 +46,17 @@ const observeResident = async (paths: ReturnType<typeof residentPaths>) => {
 }
 
 const preClaudeEdit = (event: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv) =>
-  spawnSync(hookCommand.executable, cliArgs(["--composed-before-edit-hook", "--composed-host=claude-code"]), {
-    cwd: process.cwd(),
-    input: JSON.stringify({ ...event, hook_event_name: "PreToolUse" }),
-    encoding: "utf8",
-    timeout: DEFAULT_CHILD_TIMEOUT_MS,
-    env
-  })
+  spawnSync(
+    hookCommand.executable,
+    cliArgs(["--composed-before-edit-hook", "--composed-host=claude-code", "--pre-edit-host-timeout-ms=15000"]),
+    {
+      cwd: process.cwd(),
+      input: JSON.stringify({ ...event, hook_event_name: "PreToolUse" }),
+      encoding: "utf8",
+      timeout: DEFAULT_CHILD_TIMEOUT_MS,
+      env
+    }
+  )
 
 // Start the physical installed resident with the complete gate environment.
 // Source observers only read IPC; they never launch a second source resident.
