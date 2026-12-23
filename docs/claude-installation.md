@@ -52,6 +52,21 @@ If setup or review is not working, diagnose it without changing files:
 hapsland doctor claude
 ```
 
+Run it from the project where review is not working. Its `hook-scope` check reads
+`.claude/settings.json` in that directory, `.claude/settings.local.json` there and
+at the main checkout root, the selected profile's `settings.json`, and the
+platform's `managed-settings.json` with its `managed-settings.d/` files. It
+reports `conflict`, with the file and key, in these cases:
+
+- `disableAllHooks` is `true` after Claude Code's settings precedence applies.
+- Managed settings set `allowManagedHooksOnly` to `true`.
+- Project or local settings hold a copy of a Hapsland hook. Remove that copy.
+
+Otherwise the check is `unknown` and lists the files it read and those it could
+not read. It does not read plugin, `--settings`, server-managed or MDM settings.
+To confirm that the hook before an edit runs, make an edit and run
+`hapsland status`.
+
 Choose a recovery or removal command based on the problem:
 
 | Command | Action |
