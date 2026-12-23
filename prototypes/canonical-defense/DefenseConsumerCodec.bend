@@ -1390,9 +1390,9 @@ def admission_prospectivefacts(
   suffix: List<&2, Nat>
 ) -> List<&2, Nat>:
   match values:
-    case Admission.ProspectiveFacts{v0, v1, v2, v3, v4, v5} <> Nil{}: 0n <> boolean(
+    case Admission.ProspectiveFacts{v0, v1, v2, v3, v4, v5, v6} <> Nil{}: 0n <> boolean(
       v0,
-      v1 <> v2 <> v3 <> v4 <> v5 <> suffix
+      v1 <> v2 <> v3 <> v4 <> v5 <> v6 <> suffix
     )
     case _: 999999n <> suffix
 

@@ -29,6 +29,7 @@ def issue(capture: Capture, +now: Nat) -> Canonical.CanonicalEvent:
         0n,
         Admission.ProspectiveFacts{
           True{},
+          ((deadline - started : Nat) + (deadline - started : Nat) : Nat),
           (deadline - started : Nat),
           started,
           now,
