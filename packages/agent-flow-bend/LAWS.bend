@@ -250,7 +250,7 @@ law canonical_permit_issue_is_partitioned_and_round_bound:
         300n,
         110n,
         0n,
-        Admission.ProspectiveFacts{True{}, 2500n, 100n, 110n, 32n, 4096n}
+        Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 110n, 32n, 4096n}
       }
     )
     == Canonical.Advanced{
@@ -339,7 +339,7 @@ law canonical_forget_pending_admission_rejects:
 law canonical_eviction_floor_rejects_old_edit_without_state_change:
   {Canonical.step(Canonical.initial(Ledger.Limits{3n, 100n, 2n, 60n}),
     Canonical.IssuePermit{1n, 1n, 11n, 100n, 300n, 110n, 100n,
-      Admission.ProspectiveFacts{True{}, 2500n, 100n, 110n,
+      Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 110n,
         32n, 4096n}}) ==
     Canonical.Rejected{Canonical.initial(Ledger.Limits{3n, 100n, 2n, 60n}),
       Canonical.PermitDenied{Admission.StaleInvocation{}}} : Canonical.Step}
@@ -650,6 +650,64 @@ law pending_edit_permit_blocks_idle_cleanup:
 
 law empty_round_and_permit_state_allows_idle_cleanup:
   {Retention.cleanup_live_state(True{}, True{}) == True{} : Bool}
+
+def awaiting_permission_permit() -> Admission.AdmissionState:
+  Admission.AdmissionState{1n, 1n, 0n, False{}, 0n, 2n,
+    Admission.Permit{1n, 11n, 1n, 100n, 600000100n} <> Nil{}}
+
+def idle_cleanup_facts() -> Retention.CleanupFacts:
+  Retention.CleanupFacts{True{}, True{}, True{}, True{}, True{}, True{}, True{},
+    True{}, True{}}
+
+def idle_with_pending_permit() -> Canonical.State:
+  Canonical.State{Ledger.initial(Ledger.Limits{3n, 100n, 2n, 60n}), Nil{}, Nil{}, 1n, 1n,
+    awaiting_permission_permit() <> Nil{}, Dispatch.initial(), CollectionState.initial(),
+    EditHistory.initial()}
+
+def idle_after_permit_sweep() -> Canonical.State:
+  Canonical.State{Ledger.initial(Ledger.Limits{3n, 100n, 2n, 60n}), Nil{}, Nil{}, 1n, 1n,
+    Admission.AdmissionState{1n, 1n, 0n, False{}, 0n, 2n, Nil{}} <> Nil{},
+    Dispatch.initial(), CollectionState.initial(), EditHistory.initial()}
+
+def step_outputs(step: Canonical.Step) -> List<&2, Canonical.Output>:
+  match step:
+    case Canonical.Advanced{_, outputs}: outputs
+    case Canonical.Rejected{_, _}: Nil{}
+
+# An unexpired permit is an edit awaiting its post-edit observation, so it
+# holds the resident lifetime even when every idle fact holds.
+law unexpired_permit_blocks_cleanup_check:
+  {Canonical.step(idle_with_pending_permit(), Canonical.CleanupCheck{idle_cleanup_facts()}) ==
+    Canonical.Advanced{idle_with_pending_permit(),
+      Canonical.PolicyDecided{Canonical.CleanupBusy{}} <> Nil{}} : Canonical.Step}
+
+law unexpired_permit_blocks_cleanup_commit:
+  {Canonical.step(idle_with_pending_permit(), Canonical.CleanupCommit{}) ==
+    Canonical.Advanced{idle_with_pending_permit(),
+      Canonical.PolicyDecided{Canonical.CleanupBusy{}} <> Nil{}} : Canonical.Step}
+
+# The cleanup sweep keeps a permit whose deadline has not been reached.
+law cleanup_sweep_keeps_unexpired_permit:
+  {Canonical.step(idle_with_pending_permit(), Canonical.ExpirePermit{1n, 1n, 1n, False{}}) ==
+    Canonical.Advanced{idle_with_pending_permit(),
+      Canonical.PolicyDecided{Canonical.PermitKept{}} <> Nil{}} : Canonical.Step}
+
+# Expiry is swept inside cleanup, so an abandoned permit cannot hold the
+# resident after its deadline.
+law cleanup_sweep_removes_expired_permit:
+  {Canonical.step(idle_with_pending_permit(), Canonical.ExpirePermit{1n, 1n, 1n, True{}}) ==
+    Canonical.Advanced{idle_after_permit_sweep(),
+      Canonical.EventEstablished{Canonical.PermitExpired{}} <> Nil{}} : Canonical.Step}
+
+law swept_permit_allows_cleanup_check:
+  {Canonical.step(idle_after_permit_sweep(), Canonical.CleanupCheck{idle_cleanup_facts()}) ==
+    Canonical.Advanced{idle_after_permit_sweep(),
+      Canonical.PolicyDecided{Canonical.CleanupReady{}} <> Nil{}} : Canonical.Step}
+
+law swept_permit_allows_cleanup_commit:
+  {step_outputs(Canonical.step(idle_after_permit_sweep(), Canonical.CleanupCommit{})) ==
+    Canonical.EventEstablished{Canonical.CleanupCommitted{}} <> Nil{}
+    : List<&2, Canonical.Output>}
 
 law pending_notice_blocks_cleanup:
   {Retention.cleanup_gate(Retention.CleanupFacts{True{}, True{}, True{}, False{},
@@ -1151,7 +1209,7 @@ law oversized_notice_stops_codex_prefix:
     Handoff.StopNotices{} : Handoff.NoticeOffer}
 
 def permit_facts() -> Admission.ProspectiveFacts:
-  Admission.ProspectiveFacts{True{}, 2500n, 100n, 110n,
+  Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 110n,
     32n, 4096n}
 
 law prospective_gate_rejects_late_hook_clock:
@@ -1167,12 +1225,58 @@ law prospective_gate_rejects_at_hook_window_boundary:
     Admission.PermitLate{} : Admission.ProspectiveDecision}
 
 law prospective_gate_uses_supplied_hook_window:
-  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 100n, 100n, 199n,
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 200n, 100n, 100n, 199n,
       32n, 4096n}, 100n, 199n) ==
     Admission.PermitAllowed{} : Admission.ProspectiveDecision}
 
+# Host timeout values in these laws are adapter microseconds divided by 1000.
+law pre_edit_window_subtracts_host_margin:
+  {Admission.pre_edit_window(15000n, 3000n) == 12000n : Nat}
+
+law pre_edit_window_closes_when_margin_covers_host_timeout:
+  {Admission.pre_edit_window(3000n, 3000n) == 0n : Nat}
+
+law prospective_gate_rejects_when_margin_covers_host_timeout:
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 3000n, 3000n, 100n, 100n,
+      32n, 4096n}, 100n, 100n) ==
+    Admission.PermitLate{} : Admission.ProspectiveDecision}
+
+law prospective_gate_accepts_before_host_timeout_less_margin:
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 15000n, 3000n, 100n, 12099n,
+      32n, 4096n}, 100n, 12099n) ==
+    Admission.PermitAllowed{} : Admission.ProspectiveDecision}
+
+law prospective_gate_rejects_at_host_timeout_less_margin:
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 15000n, 3000n, 100n, 12100n,
+      32n, 4096n}, 100n, 12100n) ==
+    Admission.PermitLate{} : Admission.ProspectiveDecision}
+
+# A hook that took 4 s to register is late under a 5 s host timeout and
+# admitted under a 15 s one: the window follows the declared host timeout.
+law short_host_timeout_rejects_slow_registration:
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 4100n,
+      32n, 4096n}, 100n, 4100n) ==
+    Admission.PermitLate{} : Admission.ProspectiveDecision}
+
+law long_host_timeout_admits_slow_registration:
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 15000n, 3000n, 100n, 4100n,
+      32n, 4096n}, 100n, 4100n) ==
+    Admission.PermitAllowed{} : Admission.ProspectiveDecision}
+
+# The post-edit observation may follow an interactive permission prompt.
+# A permit is consumable at any point before its deadline.
+law permit_survives_permission_prompt:
+  {Admission.consume(awaiting_permission_permit(), 1n, 11n, 60000100n) ==
+    Admission.Accepted{Admission.AdmissionState{1n, 1n, 1n, True{}, 0n, 2n, Nil{}},
+      Some{1n}, Some{1n}} : Admission.AdmissionResult}
+
+law permit_after_deadline_is_expired:
+  {Admission.consume(awaiting_permission_permit(), 1n, 11n, 600000101n) ==
+    Admission.Rejected{awaiting_permission_permit(), Admission.Expired{}}
+    : Admission.AdmissionResult}
+
 law prospective_gate_rejects_reversed_clock:
-  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 2500n, 200n, 100n,
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 5000n, 2500n, 200n, 100n,
       32n, 4096n}, 200n, 100n) ==
     Admission.PermitInvalidClock{} : Admission.ProspectiveDecision}
 

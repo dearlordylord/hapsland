@@ -794,13 +794,13 @@ def issue_permit(+state: State, +partition: Nat, +lifetime: Nat,
     +minimum_started: Nat,
     facts: Admission.ProspectiveFacts) -> Step:
   match facts:
-    case Admission.ProspectiveFacts{clock_valid, hook_window, started_upper,
+    case Admission.ProspectiveFacts{clock_valid, host_timeout, host_margin, started_upper,
         now_lower, +advicee_limit, +resident_limit}:
       Bool.pick(Step, Nat.is_gt(started, minimum_started),
         issue_permit_gate(state, partition, lifetime, tool, started, deadline, now,
           advicee_limit, resident_limit,
-          Admission.prospective_gate(Admission.ProspectiveFacts{clock_valid, hook_window,
-            started_upper, now_lower, advicee_limit, resident_limit}, started, now)),
+          Admission.prospective_gate(Admission.ProspectiveFacts{clock_valid, host_timeout,
+            host_margin, started_upper, now_lower, advicee_limit, resident_limit}, started, now)),
         Rejected{state, PermitDenied{Admission.StaleInvocation{}}})
 
 

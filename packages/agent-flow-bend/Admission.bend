@@ -40,8 +40,11 @@ type ExpiryResult is Data:
   KeepPermit{state: AdmissionState}
   RemovePermit{state: AdmissionState}
 
+# host_timeout is the agent runtime's declared pre-edit hook timeout. When it
+# elapses the host abandons the hook and lets the edit tool run. host_margin
+# covers the host's timer starting before the measured hook process start.
 type ProspectiveFacts is Data:
-  ProspectiveFacts{clock_valid: Bool, hook_window: Nat,
+  ProspectiveFacts{clock_valid: Bool, host_timeout: Nat, host_margin: Nat,
     started_upper: Nat, now_lower: Nat,
     advicee_permit_limit: Nat, resident_permit_limit: Nat}
 
@@ -50,6 +53,13 @@ type ProspectiveDecision is Data:
   PermitDenied{}
   PermitLate{}
   PermitInvalidClock{}
+
+# A permit proves the edit tool was still held behind the pre-edit hook, so
+# admission closes host_margin before the host timeout. A margin covering the
+# whole timeout admits no edit.
+def pre_edit_window(+host_timeout: Nat, +host_margin: Nat) -> Nat:
+  Bool.pick(Nat, Nat.is_gt(host_timeout, host_margin),
+    (host_timeout - host_margin : Nat), 0n)
 
 # Native identity and monotonic clock readings are measured by the adapter.
 # Bend owns the elapsed-time decision.
@@ -68,7 +78,7 @@ def prospective_gate_window(
   ordered: Bool
 ) -> ProspectiveDecision:
   match facts:
-    case ProspectiveFacts{clock_valid, hook_window, started_upper, now_lower,
+    case ProspectiveFacts{clock_valid, host_timeout, host_margin, started_upper, now_lower,
         advicee_permit_limit, resident_permit_limit}:
       match ordered:
         case False{}:
@@ -78,10 +88,11 @@ def prospective_gate_window(
 
 def prospective_gate(facts: ProspectiveFacts, +started: Nat, +now: Nat) -> ProspectiveDecision:
   match facts:
-    case ProspectiveFacts{clock_valid, +hook_window, +started_upper, +now_lower,
+    case ProspectiveFacts{clock_valid, +host_timeout, +host_margin, +started_upper, +now_lower,
         advicee_permit_limit, resident_permit_limit}:
-      prospective_gate_window(ProspectiveFacts{clock_valid, hook_window, started_upper, now_lower,
-        advicee_permit_limit, resident_permit_limit}, Nat.is_lt(now, (started + hook_window : Nat)),
+      prospective_gate_window(ProspectiveFacts{clock_valid, host_timeout, host_margin,
+        started_upper, now_lower, advicee_permit_limit, resident_permit_limit},
+        Nat.is_lt(now, (started + pre_edit_window(host_timeout, host_margin) : Nat)),
         Nat.is_le(started_upper, now_lower))
 
 def pending_count(state: AdmissionState) -> Nat:

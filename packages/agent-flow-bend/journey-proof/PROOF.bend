@@ -1243,7 +1243,7 @@ def journey_permit(
       10n,
       1n,
       0n,
-      Admission.ProspectiveFacts{True{}, 5n, 1n, 1n, 1n, 1n}
+      Admission.ProspectiveFacts{True{}, 10n, 5n, 1n, 1n, 1n, 1n}
     },
     Canonical.step(
       Fixtures.initial(partition, size, fingerprint, limits),
@@ -1255,7 +1255,7 @@ def journey_permit(
         10n,
         1n,
         0n,
-        Admission.ProspectiveFacts{True{}, 5n, 1n, 1n, 1n, 1n}
+        Admission.ProspectiveFacts{True{}, 10n, 5n, 1n, 1n, 1n, 1n}
       }
     )
   )
@@ -1272,7 +1272,7 @@ def journey_permit(
         10n,
         1n,
         0n,
-        Admission.ProspectiveFacts{True{}, 5n, 1n, 1n, 1n, 1n}
+        Admission.ProspectiveFacts{True{}, 10n, 5n, 1n, 1n, 1n, 1n}
       },
       Canonical.check_step(
         Canonical.State{
