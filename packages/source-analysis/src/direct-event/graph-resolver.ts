@@ -48,6 +48,8 @@ type LocalBudget = {
   work: number
   /** Import work already charged in Bend, excluding local work in this budget. */
   graphWork: number
+  /** Local work spent on failed captures, which Bend does not charge. */
+  failedWork: number
   maxDepth: number
 }
 type FactFile = GraphFacts
@@ -326,6 +328,7 @@ const prepareGraphFrame = Effect.fn("DirectEvent.prepareGraphFrame")(function* (
     maxTargetsInFile: 0,
     work: 0,
     graphWork: 0,
+    failedWork: 0,
     maxDepth: 0
   }
   const built = buildLocal(rootFile, rootPath, name, visited, budget, 0)
@@ -533,6 +536,15 @@ const sourceFileDeclaration = (
   const declaration = declarationFor(file, target.name, target.edge.expectedKind)
   return supportedExport(declaration, target.edge.expectedKind) ? declaration : undefined
 }
+const importedGraphWork = ({ budget, state }: GraphFrame): number =>
+  projectImportGraph(state).work - (budget.work - budget.failedWork)
+/** The attempt still costs work, but its shape is not part of the unit and must not limit later files. */
+const rejectCapturedChild = (frame: GraphFrame, before: LocalBudget): void => {
+  frame.budget.failedWork += frame.budget.work - before.work
+  frame.budget.maxDepth = before.maxDepth
+  frame.budget.maxTargetsInFile = before.maxTargetsInFile
+  advanceGraph(frame, { kind: "captureFailed" })
+}
 const capturedChildAllowed = (frame: GraphFrame, child: Built | undefined): child is Built =>
   child !== undefined &&
   permitLocalGraphFacts(
@@ -585,8 +597,8 @@ const inspectCapturedSource = (
   path: string,
   source: StableCapture
 ): void => {
-  const localWorkBefore = frame.budget.work
-  frame.budget.graphWork = projectImportGraph(frame.state).work - frame.budget.work
+  const before = { ...frame.budget }
+  frame.budget.graphWork = importedGraphWork(frame)
   const file = frame.session.inspect(path, source.text, frame.branch)
   const declaration = sourceFileDeclaration(file, target)
   if (file === undefined || declaration === undefined) {
@@ -603,16 +615,16 @@ const inspectCapturedSource = (
       kind: "captured",
       sourceBytes: source.byteLength,
       treeBytes: 0,
-      localWork: frame.budget.work - localWorkBefore,
+      localWork: frame.budget.work - before.work,
       edges: []
     })
     return
   }
   if (!capturedChildAllowed(frame, child)) {
-    advanceGraph(frame, { kind: "captureFailed" })
+    rejectCapturedChild(frame, before)
     return
   }
-  attachCapturedChild(frame, targetId, target, path, source, file, declaration, child, localWorkBefore, visited)
+  attachCapturedChild(frame, targetId, target, path, source, file, declaration, child, before.work, visited)
 }
 const attachBundledSource = (
   frame: GraphFrame,
@@ -626,8 +638,8 @@ const attachBundledSource = (
     return
   }
   const previous = bytes(frame.unit)
-  const localWorkBefore = frame.budget.work
-  frame.budget.graphWork = projectImportGraph(frame.state).work - frame.budget.work
+  const before = { ...frame.budget }
+  frame.budget.graphWork = importedGraphWork(frame)
   const visited = new Set(frame.visited)
   const file: FactFile = { ...target.file, declarations: new Map([[declaration.artifact.name, declaration]]) }
   const child = buildLocal(
@@ -639,7 +651,7 @@ const attachBundledSource = (
     target.edge.depth + 1
   )
   if (!capturedChildAllowed(frame, child)) {
-    advanceGraph(frame, { kind: "captureFailed" })
+    rejectCapturedChild(frame, before)
     return
   }
   target.edge.owner.references[target.edge.index] = {
@@ -651,7 +663,7 @@ const attachBundledSource = (
     kind: "captured",
     sourceBytes,
     treeBytes: Math.max(0, bytes(frame.unit) - previous),
-    localWork: frame.budget.work - localWorkBefore,
+    localWork: frame.budget.work - before.work,
     edges: addGraphEdges(frame, child.pending)
   })
   if (frame.command.kind === "skipImport") {
