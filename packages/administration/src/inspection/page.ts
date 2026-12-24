@@ -400,9 +400,9 @@ function diagnosticLabel(diagnostic) {
     'permit-expired': 'Pre-edit registration expired before the edit finished',
     'permit-rejected': 'Pre-edit registration was refused by the resident',
     'root-changed': 'Repository root changed after the pre-edit hook',
-    'resident-unavailable': 'Resident was not running when the edit finished',
-    'resident-unreachable': 'Resident did not answer in time',
-    'resident-replaced': 'Resident was replaced or updated between the hooks'
+    'resident-unavailable': 'No resident was listening when the edit finished',
+    'resident-unreachable': 'Resident was running but did not answer in time',
+    'resident-replaced': 'Resident was being replaced, or its hook contract differs from the installed hooks'
   })[args.reason] || args.reason;
   else if (diagnostic.code === 'capture-budget-limit') details = args.resource + ': used ' + args.used + ', requested ' + args.requested + ', limit ' + args.limit;
   else if (diagnostic.code === 'preparation-resource-refused') details = args.phase + ': requested ' + args.requestedBytes + ' bytes' + (args.constraint ? '; constraint ' + args.constraint : '');

@@ -198,6 +198,6 @@ describe("inspection edit-policy diagnostics", () => {
       "selection · Pre-edit selection policy unavailable · Pre-edit hook registered too late (host was slow) [edit-policy-unavailable]"
     )
     expect(label("permit-missing")).toContain("No pre-edit (PreToolUse) registration for this edit")
-    expect(label("resident-unreachable")).toContain("Resident did not answer in time")
+    expect(label("resident-unreachable")).toContain("did not answer in time")
   })
 })
