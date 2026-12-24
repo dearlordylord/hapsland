@@ -3,6 +3,10 @@ import { DEFAULT_VIRTUAL_ROUND_QUIET_MS } from "@hapsland/runtime-inputs/configu
 import { type DeliveryDraft, type VirtualRoundSettings, type EditPermitLimits, type PermitCommand } from "./model.ts"
 import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { type DeliveryPorts } from "./ports.ts"
+
+// Raw Bend ticks, not milliseconds: a synthetic edit starts, registers and is admitted in one tick.
+const SAME_TICK_PRE_EDIT_WINDOW = { hostTimeout: 1, hostMargin: 0 } as const
+
 export const deliverySyntheticEdit = (
   state: DeliveryDraft,
   canonicalOwner: Pick<
@@ -69,8 +73,7 @@ export const deliverySyntheticEdit = (
       minimumStarted: canonicalOwner.minimumFreshStart(),
       facts: {
         clockValid: true,
-        hostTimeout: 1,
-        hostMargin: 0,
+        ...SAME_TICK_PRE_EDIT_WINDOW,
         startedUpper: syntheticNow,
         nowLower: syntheticNow,
         adviceePermitLimit: limits.perAdvicee,

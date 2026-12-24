@@ -61,9 +61,8 @@ export const deliveryEditIdentity = (
     state.toolIds.delete(digest)
   }
 
-  function rememberRefusal(key: string, refusal: EditRegistrationRefusal | undefined): void {
+  function recordRefusal(key: string, refusal: EditRegistrationRefusal): void {
     state.registrationRefusals.delete(key)
-    if (refusal === undefined) return
     state.registrationRefusals.set(key, refusal)
     for (const oldest of state.registrationRefusals.keys()) {
       if (state.registrationRefusals.size <= MAX_REGISTRATION_REFUSALS) break
@@ -71,9 +70,14 @@ export const deliveryEditIdentity = (
     }
   }
 
+  function forgetRefusal(key: string): void {
+    state.registrationRefusals.delete(key)
+  }
+
   function finishPermit(key: string, reason: CompletedEditReason): void {
     state.permits.delete(key)
-    rememberRefusal(key, reason === "expired" ? "expired" : undefined)
+    if (reason === "expired") recordRefusal(key, "expired")
+    else forgetRefusal(key)
     const tool = state.toolIds.get(editDigest(key))
     if (tool === undefined) throw new Error("missing completed edit identity")
     const result = canonicalOwner.transition({ kind: "rememberCompletedEdit", tool, reason })
@@ -100,5 +104,5 @@ export const deliveryEditIdentity = (
     }
     return id
   }
-  return { repeatPending, checkCompleted, dropTool, finishPermit, rememberRefusal, toolId }
+  return { repeatPending, checkCompleted, dropTool, finishPermit, recordRefusal, forgetRefusal, toolId }
 }

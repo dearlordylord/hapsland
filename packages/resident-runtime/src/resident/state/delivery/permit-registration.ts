@@ -36,7 +36,8 @@ export const deliveryPermitRegistration = (
     expirePermits,
     repeatPending,
     checkCompleted,
-    rememberRefusal,
+    recordRefusal,
+    forgetRefusal,
     toolId
   }: Pick<
     DeliveryPorts,
@@ -49,7 +50,8 @@ export const deliveryPermitRegistration = (
     | "expirePermits"
     | "repeatPending"
     | "checkCompleted"
-    | "rememberRefusal"
+    | "recordRefusal"
+    | "forgetRefusal"
     | "toolId"
   >
 ) => {
@@ -186,11 +188,11 @@ export const deliveryPermitRegistration = (
     const key = `${partition}\0${eventId}`
     const permit = state.permits.get(key)
     if (permit !== undefined) releaseCompletedPermit(partition, key, permit)
-    rememberRefusal(key, undefined)
+    forgetRefusal(key)
   }
 
   function rejectEditRegistration(partition: string, eventId: string): void {
-    rememberRefusal(`${partition}\0${eventId}`, "rejected")
+    recordRefusal(`${partition}\0${eventId}`, "rejected")
   }
 
   function decideEditRegistration(
@@ -255,8 +257,8 @@ export const deliveryPermitRegistration = (
       settings
     )
     const key = `${partition}\0${eventId}`
-    if (decision.accepted) rememberRefusal(key, undefined)
-    else rememberRefusal(key, decision.reason === "StaleInvocation" ? "late" : "rejected")
+    if (decision.accepted) forgetRefusal(key)
+    else recordRefusal(key, decision.reason === "StaleInvocation" ? "late" : "rejected")
     return decision
   }
   return {

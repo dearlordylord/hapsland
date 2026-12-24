@@ -44,7 +44,8 @@ export const deliveryOperations = (
     expirePermits: (...args) => editAdmission.expirePermits(...args),
     repeatPending: (...args) => editIdentity.repeatPending(...args),
     checkCompleted: (...args) => editIdentity.checkCompleted(...args),
-    rememberRefusal: (...args) => editIdentity.rememberRefusal(...args),
+    recordRefusal: (...args) => editIdentity.recordRefusal(...args),
+    forgetRefusal: (...args) => editIdentity.forgetRefusal(...args),
     toolId: (...args) => editIdentity.toolId(...args)
   })
   const editAdmission = deliveryEditAdmission(state, canonicalOwner, {
