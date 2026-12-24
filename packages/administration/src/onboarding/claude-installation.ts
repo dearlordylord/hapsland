@@ -40,6 +40,7 @@ import {
 } from "./claude-mcp.ts"
 import {
   canonicalJson as canonical,
+  outdatedHookEvents,
   reconcileOwnedEvent,
   removeMarkedHandlers,
   retainedHookSubset
@@ -237,6 +238,7 @@ const inputs = (
     entrypoint,
     binding,
     command,
+    hookCommand: options.command,
     group,
     preGroup,
     stopGroup,
@@ -1073,10 +1075,11 @@ const assertInspectionOwnership = (
   record: OwnedRecord | undefined,
   current: OwnedHookGroup | undefined,
   input: ClaudeInputs
-): void => {
+): OwnedHookGroup => {
   if (record === undefined || current === undefined) throw new Error("owned Claude hook and ownership record disagree")
   if (record.home !== input.home || digest(canonical(current.group)) !== record.hookDigest)
     throw new Error("owned Claude hook and ownership record disagree")
+  return current
 }
 const inspectComposedOwnership = (settings: JsonObject, record: OwnedRecord | undefined): void => {
   if (record?.composed === undefined) return
@@ -1084,6 +1087,20 @@ const inspectComposedOwnership = (settings: JsonObject, record: OwnedRecord | un
   withComposedGroup(settings, "Stop", undefined, record.composed.stopDigest)
   withComposedGroup(settings, "SubagentStop", undefined, record.composed.subagentStopDigest)
   withComposedGroup(settings, "UserPromptSubmit", undefined, record.composed.promptDigest)
+}
+/** Compare with what an update installs, keeping the installed Claude version flag so host upgrades do not count. */
+const outdatedClaudeHooks = (settings: JsonObject, input: ClaudeInputs, current: OwnedHookGroup): string[] => {
+  const versionFlag = /--claude-version=[^\s'"\\]+/.exec(JSON.stringify(current.group))?.[0]
+  const options = {
+    command: input.hookCommand,
+    editMarker: MARKER,
+    composedMarker: COMPOSED_MARKER,
+    ...(versionFlag === undefined ? {} : { versionFlag })
+  }
+  const catalog = Object.fromEntries(
+    CLAUDE_OWNED_EVENTS.map((event) => [event, commandHookGroup("claude", event, options)])
+  )
+  return outdatedHookEvents(settings, catalog, [MARKER, COMPOSED_MARKER])
 }
 const inspect = (request: ClaudeInstallationRequest, input: ReturnType<typeof inputs>) => {
   try {
@@ -1094,9 +1111,11 @@ const inspect = (request: ClaudeInstallationRequest, input: ReturnType<typeof in
     if (record === undefined) assertNoComposedRecord(settings)
     if (record === undefined && current === undefined)
       return { version: 1 as const, operation: "inspect-installation", status: "ready" as const, installed: false }
+    let outdatedHooks: string[] | undefined
     if (integrations.hooks) {
-      assertInspectionOwnership(record, current, input)
+      const installed = assertInspectionOwnership(record, current, input)
       inspectComposedOwnership(settings, record)
+      outdatedHooks = outdatedClaudeHooks(settings, input, installed)
     }
     if (integrations.mcp) {
       assertClaudeSkillDirectories(input.home, input.paths.skill)
@@ -1119,7 +1138,8 @@ const inspect = (request: ClaudeInstallationRequest, input: ReturnType<typeof in
       operation: "inspect-installation",
       status: "ready" as const,
       installed: true,
-      integrations
+      integrations,
+      ...(outdatedHooks === undefined ? {} : { outdatedHooks })
     }
   } catch (cause) {
     return resultError("inspect-installation", cause, request.claudeHome)
@@ -1132,6 +1152,15 @@ export const inspectClaudeInstallation = Effect.fn("ClaudeInstallation.inspect")
   return inspect(request, yield* resolveInputs(request))
 })
 
+const hookDefinitionsCheck = (outdated: readonly string[]) =>
+  outdated.length === 0
+    ? { stage: "hook-definitions", status: "ready", observed: "installed hooks match this package" }
+    : {
+        stage: "hook-definitions",
+        status: "missing",
+        observed: `installed ${outdated.join(", ")} hooks predate this package`,
+        action: "run hapsland update claude, then restart Claude Code"
+      }
 export const diagnoseClaudeIntegration = Effect.fn("ClaudeInstallation.diagnose")(function* (
   request: ClaudeDoctorRequest
 ) {
@@ -1162,6 +1191,9 @@ export const diagnoseClaudeIntegration = Effect.fn("ClaudeInstallation.diagnose"
       observed: inspection
     },
     ...hookScope,
+    ...("outdatedHooks" in inspection && inspection.outdatedHooks !== undefined
+      ? [hookDefinitionsCheck(inspection.outdatedHooks)]
+      : []),
     {
       stage: "native-trust",
       status: "unknown",

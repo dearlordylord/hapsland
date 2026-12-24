@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { Schema } from "effect"
 import { IntegrationSelection } from "./integration-selection.ts"
-import { canonicalJson, object, removeMarkedHandlers } from "./hook-reconciliation.ts"
+import { canonicalJson, markedHookGroups, object, removeMarkedHandlers } from "./hook-reconciliation.ts"
 
 const Hash = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))
 const JsonObject = Schema.Record(Schema.String, Schema.Unknown)
@@ -53,18 +53,8 @@ export const CLAUDE_OWNED_EVENTS = ["PostToolUse", "PreToolUse", "Stop", "Subage
 export const CLAUDE_MARKERS = ["--review-tool-owned=claude-v1", "--review-tool-composed-owned=claude-v1"]
 const HookConfiguration = Schema.Record(Schema.String, Schema.Array(Schema.Unknown))
 export const claudeOwnedHooks = (settings: Record<string, unknown>, event: string): readonly unknown[] => {
-  if (settings.hooks === undefined) return []
-  const groups = Schema.decodeUnknownSync(HookConfiguration)(settings.hooks)[event]
-  if (groups === undefined) return []
-  if (!Array.isArray(groups)) throw new Error(`Claude ${event} hooks must be an array`)
-  return groups.flatMap((group) => {
-    if (!object(group) || !Array.isArray(group.hooks)) return []
-    const hooks = group.hooks.filter((handler) => {
-      const command = object(handler) ? handler.command : undefined
-      return typeof command === "string" && CLAUDE_MARKERS.some((marker) => command.includes(marker))
-    })
-    return hooks.length === 0 ? [] : [{ ...group, hooks }]
-  })
+  if (settings.hooks !== undefined) Schema.decodeUnknownSync(HookConfiguration)(settings.hooks)
+  return markedHookGroups(settings, event, CLAUDE_MARKERS)
 }
 export const claudeUnownedSettings = (settings: Record<string, unknown>) =>
   removeMarkedHandlers(settings, CLAUDE_MARKERS)

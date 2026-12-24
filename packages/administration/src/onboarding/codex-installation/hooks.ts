@@ -7,6 +7,7 @@ import { reconcileOwnedEvent, canonicalJson as stableJson, retainedHookSubset } 
 import type { snapshot } from "./file-snapshots.ts"
 
 const quoteShell = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
+const UNFLAGGED_CODEX_VERSION = "0.155.1"
 
 const codexHookOptions = (
   runtime: string,
@@ -18,7 +19,7 @@ const codexHookOptions = (
   command: bindingCommand ?? commandTokens(runtime, entrypoint).map(quoteShell).join(" "),
   editMarker: OWNED_MARKER,
   composedMarker: COMPOSED_MARKER,
-  ...(agentRuntimeVersion === "0.155.1" ? {} : { versionFlag: `--codex-version=${agentRuntimeVersion}` }),
+  ...(agentRuntimeVersion === UNFLAGGED_CODEX_VERSION ? {} : { versionFlag: `--codex-version=${agentRuntimeVersion}` }),
   controlledReviewer
 })
 
@@ -40,7 +41,7 @@ export const composedGroups = (
 export const ownedGroup = (
   runtime: string,
   entrypoint: string,
-  agentRuntimeVersion = "0.155.1",
+  agentRuntimeVersion = UNFLAGGED_CODEX_VERSION,
   controlledReviewer = false,
   bindingCommand?: string
 ) =>
@@ -49,6 +50,22 @@ export const ownedGroup = (
     "PostToolUse",
     codexHookOptions(runtime, entrypoint, agentRuntimeVersion, controlledReviewer, bindingCommand)
   )
+
+/** Current catalog groups, keeping the Codex version flag of an installed PostToolUse group. */
+export const currentCatalogGroups = (
+  runtime: string,
+  entrypoint: string,
+  installedPostGroup: unknown,
+  controlledReviewer: boolean,
+  bindingCommand?: string
+) => {
+  const version =
+    /--codex-version=([^\s'"\\]+)/.exec(JSON.stringify(installedPostGroup))?.[1] ?? UNFLAGGED_CODEX_VERSION
+  return {
+    PostToolUse: ownedGroup(runtime, entrypoint, version, controlledReviewer, bindingCommand),
+    ...composedGroups(runtime, entrypoint, version, controlledReviewer, bindingCommand)
+  }
+}
 
 export const markerCount = (value: unknown): number => {
   if (typeof value === "string") return value.includes(OWNED_MARKER) ? 1 : 0

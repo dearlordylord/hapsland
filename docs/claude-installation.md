@@ -67,6 +67,14 @@ not read. It does not read plugin, `--settings`, server-managed or MDM settings.
 To confirm that the hook before an edit runs, make an edit and run
 `hapsland status`.
 
+The doctor's `hook-definitions` check compares the installed Hapsland hooks with
+the ones `hapsland update claude` would install, keeping the Claude Code version
+recorded in them. A package
+upgrade behind the stable hook launcher can leave older hooks in place, and those
+hooks cannot register edits for review. The check then reports `missing` and names
+the affected events. Run `hapsland update claude` and restart Claude Code. Until
+then, the hook before each edit adds an update notice to the agent's context.
+
 Choose a recovery or removal command based on the problem:
 
 | Command | Action |

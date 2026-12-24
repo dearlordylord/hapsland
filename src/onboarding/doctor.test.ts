@@ -9,8 +9,12 @@ import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import {
   installCodexIntegration,
-  previewCodexInstallation
+  previewCodexInstallation,
+  previewCodexUpdate,
+  updateCodexIntegration
 } from "@hapsland/administration/onboarding/codex-installation"
+import { canonicalJson } from "@hapsland/administration/onboarding/hook-reconciliation"
+import { createHash } from "node:crypto"
 import { diagnoseInstalledIntegration, type DoctorCheck } from "@hapsland/administration/onboarding/doctor"
 
 const runDoctor = <A, E>(effect: Effect.Effect<A, E>) =>
@@ -71,6 +75,76 @@ describe("offline installed integration doctor", () => {
       expect(JSON.stringify(unavailable)).not.toContain(privateDetail)
     })
   )
+
+  it("asks for a Codex update when installed PreToolUse hooks predate the current hook catalog", async () => {
+    const root = mkdtempSync(join(tmpdir(), "doctor-catalog-"))
+    roots.push(root)
+    const codexHome = join(root, "codex home")
+    const fakeCodex = join(root, "codex")
+    writeFileSync(
+      fakeCodex,
+      "#!/bin/sh\nif [ \"$1\" = features ]; then printf 'hooks stable true\\n'; exit 0; fi\nprintf 'codex-cli 0.155.1\\n'\n",
+      { mode: 0o700 }
+    )
+    chmodSync(fakeCodex, 0o700)
+    setEnvironment("REVIEW_INSTALL_RUNTIME", bunExecutable())
+    setEnvironment("REVIEW_INSTALL_ENTRYPOINT", createInstallationPackageFixture(root))
+    setEnvironment("REVIEW_RESIDENT_DIR", join(root, "runtime"))
+    const request = { codexHome, codexExecutable: fakeCodex }
+    const approve = (proposal: unknown) => {
+      const digest = (proposal as { proposal?: { digest?: string } }).proposal?.digest
+      if (digest === undefined) throw new Error("preview omitted its digest")
+      return digest
+    }
+    await runDoctor(
+      installCodexIntegration({
+        ...request,
+        proposalDigest: approve(await runDoctor(previewCodexInstallation(request)))
+      })
+    )
+    const hookDefinitions = async () => {
+      const result = await runDoctor(
+        diagnoseInstalledIntegration({
+          installation: request,
+          repository: readyCheck("file-selection"),
+          credential: readyCheck("credential-accessibility")
+        })
+      )
+      return { result, check: result.checks.find((check) => check.stage === "hook-definitions") }
+    }
+    expect((await hookDefinitions()).check).toMatchObject({ status: "ready" })
+    const hooksPath = join(codexHome, "hooks.json")
+    const hooks = JSON.parse(readFileSync(hooksPath, "utf8"))
+    const group = hooks.hooks.PreToolUse[0]
+    group.hooks[0].command = group.hooks[0].command.replace(/ --pre-edit-host-timeout-ms=\d+/, "")
+    group.hooks[0].timeout = 5
+    writeFileSync(hooksPath, JSON.stringify(hooks))
+    const recordPath = join(codexHome, ".hapsland", "installation-v1.json")
+    const record = JSON.parse(readFileSync(recordPath, "utf8"))
+    record.hookGroups.PreToolUse = group
+    record.composedFingerprints.preToolUse = createHash("sha256")
+      .update(`installation-v1:hook\0${canonicalJson(group)}`)
+      .digest("hex")
+    writeFileSync(recordPath, JSON.stringify(record))
+
+    const outdated = await hookDefinitions()
+    expect(outdated.result.status).toBe("not-ready")
+    expect(outdated.result.checks.find((check) => check.stage === "configuration-ownership")?.status).toBe("ready")
+    expect(outdated.check).toEqual({
+      stage: "hook-definitions",
+      status: "missing",
+      observed: "installed PreToolUse hooks predate this package",
+      action: "run hapsland update codex, then restart Codex"
+    })
+    expect(outdated.result.nextSteps).toContainEqual({
+      stage: "hook-definitions",
+      action: "run hapsland update codex, then restart Codex"
+    })
+    await runDoctor(
+      updateCodexIntegration({ ...request, proposalDigest: approve(await runDoctor(previewCodexUpdate(request))) })
+    )
+    expect((await hookDefinitions()).check).toMatchObject({ status: "ready" })
+  })
 
   it("diagnoses exact ownership and drift without mutations, provider calls, or secret disclosure", async () => {
     const root = mkdtempSync(join(tmpdir(), "doctor-"))
