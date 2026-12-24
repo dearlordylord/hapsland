@@ -15,7 +15,7 @@ for (const [runtime, hooks] of Object.entries(commandHooks)) {
       "matcher" in hook ? `\`${hook.matcher}\`` : "All",
       "async" in hook && hook.async ? "Async command" : "Sync command",
       `${hook.timeout} s`,
-      hook.purpose
+      "sinceHostVersion" in hook ? `${hook.purpose} (${hook.sinceHostVersion} and later)` : hook.purpose
     ])
 }
 for (const hook of Object.values(piHooks))

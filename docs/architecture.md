@@ -147,6 +147,7 @@ Generated from [the hook catalog](../packages/runtime-environment/src/runtime/ho
 | Claude Code | `Stop` | All | Sync command | 5 s | Collect admitted review results before the agent finishes |
 | Claude Code | `SubagentStop` | All | Sync command | 5 s | Collect admitted review results before a subagent finishes |
 | Claude Code | `UserPromptSubmit` | All | Sync command | 4 s | Notify Hapsland of the user prompt; does not open a review round |
+| Claude Code | `Interrupt` | All | Sync command | 5 s | Retire edit attempts that an interrupted turn abandoned (2.1.335 and later) |
 | Pi | `agent_start` | All | Extension callback | No IPC | Remember the agent identity for cleanup |
 | Pi | `tool_call` | `edit` | Extension callback | 7 s per IPC call | Register an edit attempt |
 | Pi | `tool_result` | `edit` | Extension callback | 7 s per IPC call | Report the edit and offer ready advice in the tool result |

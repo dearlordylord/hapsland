@@ -1,5 +1,5 @@
 import { standaloneHookBinding, bindingDigest, sameStandaloneImplementation } from "./hook-binding.ts"
-import { commandHookGroup } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { commandHookEvents, commandHookGroup } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import {
   packageCommand,
   commandEntrypoint,
@@ -174,9 +174,10 @@ const withGroups = (settings: JsonObject, next: ReadonlyArray<unknown>): JsonObj
   return result
 }
 
+type ComposedEvent = Exclude<(typeof CLAUDE_OWNED_EVENTS)[number], "PostToolUse">
 const withComposedGroup = (
   settings: JsonObject,
-  event: "PreToolUse" | "Stop" | "SubagentStop" | "UserPromptSubmit",
+  event: ComposedEvent,
   next: unknown | undefined,
   expectedDigest: string | undefined,
   restoreMissing = false,
@@ -232,6 +233,9 @@ const inputs = (
   const subagentStopGroup = commandHookGroup("claude", "SubagentStop", options)
   const preGroup = commandHookGroup("claude", "PreToolUse", options)
   const promptGroup = commandHookGroup("claude", "UserPromptSubmit", options)
+  const interruptGroup = commandHookEvents("claude", host(observed).version).includes("Interrupt")
+    ? commandHookGroup("claude", "Interrupt", options)
+    : undefined
   return {
     home,
     runtime,
@@ -244,6 +248,7 @@ const inputs = (
     stopGroup,
     subagentStopGroup,
     promptGroup,
+    interruptGroup,
     paths: paths(home, selectedHome !== undefined),
     host: host(observed),
     runtimeObserved
@@ -326,8 +331,8 @@ const readPlanRecord = (request: ClaudeInstallationRequest, input: ClaudeInputs)
   return record
 }
 const assertNoComposedRecord = (settings: JsonObject): void => {
-  for (const event of ["PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit"] as const)
-    withComposedGroup(settings, event, undefined, undefined)
+  for (const event of CLAUDE_OWNED_EVENTS)
+    if (event !== "PostToolUse") withComposedGroup(settings, event, undefined, undefined)
 }
 const currentHookMatches = (record: OwnedRecord, current: OwnedHookGroup): boolean =>
   digest(canonical(current.group)) === record.hookDigest ||
@@ -399,6 +404,12 @@ const composedPlanEvents = (kind: Kind, input: ClaudeInputs, record: OwnedRecord
       next: nextComposedGroup(kind, input.promptGroup),
       fingerprint: composed.promptDigest,
       expected: expected.UserPromptSubmit
+    },
+    {
+      event: "Interrupt" as const,
+      next: nextComposedGroup(kind, input.interruptGroup),
+      fingerprint: composed.interruptDigest,
+      expected: expected.Interrupt
     }
   ]
 }
@@ -440,13 +451,15 @@ const installationOwnedRecord = (
           PreToolUse: input.preGroup,
           Stop: input.stopGroup,
           SubagentStop: input.subagentStopGroup,
-          UserPromptSubmit: input.promptGroup
+          UserPromptSubmit: input.promptGroup,
+          ...(input.interruptGroup === undefined ? {} : { Interrupt: input.interruptGroup })
         },
         composed: {
           preToolUseDigest: digest(canonical(input.preGroup)),
           stopDigest: digest(canonical(input.stopGroup)),
           promptDigest: digest(canonical(input.promptGroup)),
-          subagentStopDigest: digest(canonical(input.subagentStopGroup))
+          subagentStopDigest: digest(canonical(input.subagentStopGroup)),
+          ...(input.interruptGroup === undefined ? {} : { interruptDigest: digest(canonical(input.interruptGroup)) })
         }
       }
     : {})
@@ -864,7 +877,7 @@ const preview = (kind: Kind, request: ClaudeInstallationRequest, input: ReturnTy
             next.beforeSettings,
             next.afterSettings,
             input.paths.settings,
-            "owned PostToolUse, PreToolUse, Stop, SubagentStop and UserPromptSubmit hooks"
+            "owned PostToolUse, PreToolUse, Stop, SubagentStop, UserPromptSubmit and, from Claude Code 2.1.335, Interrupt hooks"
           ),
           ...proposalFileChange(next.beforeRecord, next.afterRecord, input.paths.ownership, "Claude ownership record"),
           ...proposalFileChange(
@@ -1087,17 +1100,21 @@ const inspectComposedOwnership = (settings: JsonObject, record: OwnedRecord | un
   withComposedGroup(settings, "Stop", undefined, record.composed.stopDigest)
   withComposedGroup(settings, "SubagentStop", undefined, record.composed.subagentStopDigest)
   withComposedGroup(settings, "UserPromptSubmit", undefined, record.composed.promptDigest)
+  withComposedGroup(settings, "Interrupt", undefined, record.composed.interruptDigest)
 }
 const outdatedClaudeHooks = (settings: JsonObject, input: ClaudeInputs, current: OwnedHookGroup): string[] => {
-  const installedVersionFlag = /--claude-version=[^\s'"\\]+/.exec(JSON.stringify(current.group))?.[0]
+  const installedVersion = /--claude-version=([^\s'"\\]+)/.exec(JSON.stringify(current.group))?.[1]
   const options = {
     command: input.hookCommand,
     editMarker: MARKER,
     composedMarker: COMPOSED_MARKER,
-    ...(installedVersionFlag === undefined ? {} : { versionFlag: installedVersionFlag })
+    ...(installedVersion === undefined ? {} : { versionFlag: `--claude-version=${installedVersion}` })
   }
   const catalog = Object.fromEntries(
-    CLAUDE_OWNED_EVENTS.map((event) => [event, commandHookGroup("claude", event, options)])
+    commandHookEvents("claude", installedVersion ?? "unavailable").map((event) => [
+      event,
+      commandHookGroup("claude", event, options)
+    ])
   )
   return outdatedHookEvents(settings, catalog, [MARKER, COMPOSED_MARKER])
 }

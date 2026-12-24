@@ -806,6 +806,104 @@ describe("Claude installation lifecycle", () => {
     expect(diagnosis.checks.find((check) => check.stage === "hook-definitions")).toMatchObject({ status: "ready" })
   })
 
+  // Claude Code before 2.1.335 skips an unknown hook event and warns about it at every launch.
+  it.each([
+    ["2.1.334", 0],
+    ["2.1.335", 1]
+  ] as const)("installs an Interrupt hook for Claude Code %s only when it runs one", async (version, owned) => {
+    const { home, claudeExecutable } = fixture(`${version} (Claude Code)`)
+    const original = { hooks: { Interrupt: [{ hooks: [{ type: "command", command: "other-interrupt-tool" }] }] } }
+    writeFileSync(join(home, "settings.json"), JSON.stringify(original))
+    const request = { claudeHome: home, claudeExecutable }
+    const preview = await runPreview(previewClaudeInstallation(request))
+    expect(
+      (await runInstallation(installClaudeIntegration({ ...request, proposalDigest: digestOf(preview) }))).status
+    ).toBe("complete")
+    const interrupt = (settings(home).hooks as Record<string, Array<{ hooks: Array<{ command: string }> }>>).Interrupt!
+    expect(interrupt[0]).toEqual(original.hooks.Interrupt[0])
+    const commands = interrupt.slice(1).flatMap((group) => group.hooks.map((hook) => hook.command))
+    expect(commands).toHaveLength(owned)
+    for (const command of commands) expect(command).toContain("--composed-interrupt-hook --composed-host=claude-code")
+    expect(await runPreview(inspectClaudeInstallation(request))).toMatchObject({ installed: true })
+    expect(
+      (await runPreview(diagnoseClaudeIntegration({ ...request, cwd: home }))).checks.find(
+        (check) => check.stage === "hook-definitions"
+      )
+    ).toMatchObject({ status: "ready" })
+    const removal = await runInstallation(uninstallClaudeIntegration(request))
+    expect(
+      (await runInstallation(uninstallClaudeIntegration({ ...request, proposalDigest: digestOf(removal) }))).status
+    ).toBe("complete")
+    expect(settings(home)).toEqual(original)
+  })
+
+  it("adds the Interrupt hook at an update after a Claude Code upgrade and removes it after a downgrade", async () => {
+    const { home, claudeExecutable } = fixture("2.1.334 (Claude Code)")
+    const request = { claudeHome: home, claudeExecutable }
+    const claude = (version: string) =>
+      writeFileSync(claudeExecutable, `#!/bin/sh\nprintf '%s\\n' '${version} (Claude Code)'\n`)
+    const interrupt = () => (settings(home).hooks as Record<string, unknown>).Interrupt
+    const update = async () =>
+      (
+        await runInstallation(
+          updateClaudeIntegration({
+            ...request,
+            proposalDigest: digestOf(await runPreview(previewClaudeUpdate(request)))
+          })
+        )
+      ).status
+    await runInstallation(
+      installClaudeIntegration({
+        ...request,
+        proposalDigest: digestOf(await runPreview(previewClaudeInstallation(request)))
+      })
+    )
+    expect(interrupt()).toBeUndefined()
+    claude("2.1.357")
+    expect(await update()).toBe("complete")
+    expect(JSON.stringify(interrupt())).toContain("--composed-interrupt-hook --composed-host=claude-code")
+    expect(JSON.stringify(interrupt())).toContain("--claude-version=2.1.357")
+    expect(await runPreview(inspectClaudeInstallation(request))).toMatchObject({ installed: true })
+    claude("2.1.334")
+    expect(await update()).toBe("complete")
+    expect(interrupt()).toBeUndefined()
+    expect(await runPreview(inspectClaudeInstallation(request))).toMatchObject({ installed: true })
+  })
+
+  it("asks for an update when hooks installed for Claude Code 2.1.335 or later lack Interrupt", async () => {
+    const { home, claudeExecutable } = fixture("2.1.357 (Claude Code)")
+    const request = { claudeHome: home, claudeExecutable }
+    await runInstallation(
+      installClaudeIntegration({
+        ...request,
+        proposalDigest: digestOf(await runPreview(previewClaudeInstallation(request)))
+      })
+    )
+    const previous = settings(home)
+    delete (previous.hooks as Record<string, unknown>).Interrupt
+    writeFileSync(join(home, "settings.json"), JSON.stringify(previous))
+    const recordPath = join(home, ".hapsland", "claude-installation-v1.json")
+    const record = JSON.parse(readFileSync(recordPath, "utf8"))
+    delete record.hookGroups.Interrupt
+    delete record.composed.interruptDigest
+    writeFileSync(recordPath, JSON.stringify(record))
+    const hookDefinitions = async () =>
+      (await runPreview(diagnoseClaudeIntegration({ ...request, cwd: home }))).checks.find(
+        (check) => check.stage === "hook-definitions"
+      )
+    expect(await hookDefinitions()).toEqual({
+      stage: "hook-definitions",
+      status: "missing",
+      observed: "installed Interrupt hooks predate this package",
+      action: "run hapsland update claude, then restart Claude Code"
+    })
+    const proposal = await runPreview(previewClaudeUpdate(request))
+    expect(
+      (await runInstallation(updateClaudeIntegration({ ...request, proposalDigest: digestOf(proposal) }))).status
+    ).toBe("complete")
+    expect(await hookDefinitions()).toMatchObject({ status: "ready" })
+  })
+
   it("installs an untested stable Claude version and passes it to every hook", async () => {
     const { home, claudeExecutable } = fixture("2.1.293 (Claude Code)")
     const request = { claudeHome: home, claudeExecutable }

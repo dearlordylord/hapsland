@@ -309,6 +309,18 @@ const residentHandleBeginStop = Effect.fn("ResidentRuntime.handle.begin-stop")(f
   return residentResponse({ status: "advanced" })
 })
 
+/** Claude Code fires Interrupt instead of Stop when an interrupt ends the main turn. */
+const residentHandleRetireFinishPermits = Effect.fn("ResidentRuntime.handle.retire-finish-permits")(function* (
+  deps: Dependencies,
+  request: Extract<ResidentRequest, { operation: "retire-finish-permits" }>
+) {
+  yield* deps.residentComposedDelivery.retireFinishPermits(
+    adviceeScopeKey(request.advicee),
+    settlesEditsBeforeFinish(request.advicee)
+  )
+  return residentResponse({ status: "advanced" })
+})
+
 const residentHandleFinishStop = Effect.fn("ResidentRuntime.handle.finish-stop")(function* (
   deps: Dependencies,
   request: Extract<ResidentRequest, { operation: "begin-stop" | "finish-stop" }>
@@ -660,6 +672,7 @@ const residentRouteBoundary = Effect.fn("ResidentRuntime.routeBoundary")(functio
   if (request.operation === "prompt-marker") return yield* residentHandlePromptMarker(deps, request)
   if (request.operation === "begin-stop") return yield* residentHandleBeginStop(deps, request)
   if (request.operation === "finish-stop") return yield* residentHandleFinishStop(deps, request)
+  if (request.operation === "retire-finish-permits") return yield* residentHandleRetireFinishPermits(deps, request)
   if (request.operation === "claim-background") return yield* residentHandleClaimBackground(deps, request)
   if (request.operation === "release-background") return yield* residentHandleReleaseBackground(deps, request)
   return undefined

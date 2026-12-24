@@ -14,7 +14,8 @@ const flags = [
   "--composed-before-edit-hook",
   "--composed-background-hook",
   "--composed-stop-hook",
-  "--composed-prompt-hook"
+  "--composed-prompt-hook",
+  "--composed-interrupt-hook"
 ]
 const modules = [
   { module: "packages/review-execution/src/direct-event/pipeline.ts", label: "pipeline" },

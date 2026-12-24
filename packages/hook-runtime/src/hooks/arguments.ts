@@ -13,6 +13,7 @@ export const hookArgumentFlags = {
   "composed-background-hook": switchFlag("composed-background-hook"),
   "composed-stop-hook": switchFlag("composed-stop-hook"),
   "composed-prompt-hook": switchFlag("composed-prompt-hook"),
+  "composed-interrupt-hook": switchFlag("composed-interrupt-hook"),
   "controlled-reviewer": switchFlag("controlled-reviewer"),
   "controlled-writer": switchFlag("controlled-writer"),
   "review-tool-owned": valueFlag("review-tool-owned").pipe(Flag.withHidden),
@@ -54,6 +55,7 @@ export const validateHookArguments = (values: HookArguments, operations: Readonl
     "composed-background-hook",
     "composed-stop-hook",
     "composed-prompt-hook",
+    "composed-interrupt-hook",
     "composed-edit-hook"
   ].filter((key) => values[key as keyof HookArguments] === true)
   validateHookChannels(hooks, composed, operations)

@@ -287,7 +287,7 @@ export const adaptCodexReply = Effect.fn("DirectEvent.adaptCodexReply")(function
   if (root._tag === "None") return undefined
   return Object.freeze({ root: root.value.root, advicee: codexAdvicee(event, agentRuntimeVersion) })
 })
-type ComposedEventName = "PreToolUse" | "PostToolUse" | "Stop" | "SubagentStop" | "UserPromptSubmit"
+type ComposedEventName = "PreToolUse" | "PostToolUse" | "Stop" | "SubagentStop" | "UserPromptSubmit" | "Interrupt"
 type ComposedHost = "codex-cli" | "claude-code"
 const composedToolMatches = (event: EventRecord, agentRuntime: ComposedHost): boolean => {
   if (!nonEmpty(event.tool_use_id)) return false

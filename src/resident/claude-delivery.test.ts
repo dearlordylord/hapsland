@@ -784,13 +784,18 @@ describe("registry-free Claude edit response", () => {
   })
 })
 
+const quietDispatch = (dispatch: ResidentReviewExecutionContext): ResidentReviewExecutionContext => ({
+  ...dispatch,
+  controlled: {
+    answers: Object.fromEntries(configuredRules.map((rule) => [rule.id, { _tag: "Probability", probability: 0 }]))
+  }
+})
+const withVersion = (observation: DirectObservation, agentRuntimeVersion: string): DirectObservation =>
+  observation.advicee.agentRuntime === "claude-code"
+    ? { ...observation, advicee: { ...observation.advicee, agentRuntimeVersion } }
+    : observation
+
 describe("abandoned pre-edit permits at Claude Stop", () => {
-  const quietDispatch = (dispatch: ResidentReviewExecutionContext): ResidentReviewExecutionContext => ({
-    ...dispatch,
-    controlled: {
-      answers: Object.fromEntries(configuredRules.map((rule) => [rule.id, { _tag: "Probability", probability: 0 }]))
-    }
-  })
   const stopBoundary = (
     server: ResidentServer,
     observation: DirectObservation,
@@ -827,11 +832,6 @@ describe("abandoned pre-edit permits at Claude Stop", () => {
         finish: { token, deadlineReached: false }
       })
     )
-  const withVersion = (observation: DirectObservation, agentRuntimeVersion: string): DirectObservation =>
-    observation.advicee.agentRuntime === "claude-code"
-      ? { ...observation, advicee: { ...observation.advicee, agentRuntimeVersion } }
-      : observation
-
   it.each([
     ["finishes without waiting on", "2.1.218", "empty"],
     ["keeps waiting on", "2.1.68", "pending"]
@@ -865,6 +865,75 @@ describe("abandoned pre-edit permits at Claude Stop", () => {
       expect((await stopBoundary(server, edited, "begin-stop", "stop")).status).toBe("advanced")
       expect((await finishPoll(server, edited, dispatch, "stop")).status).toBe("empty")
       await stopBoundary(server, edited, "finish-stop", "stop")
+      expect((await Effect.runPromise(server.admit(child, dispatch, true, true))).status).toBe("accepted")
+    } finally {
+      await Effect.runPromise(server.close)
+    }
+  })
+})
+
+// Claude Code 2.1.335 and later fire Interrupt, and no Stop, when the user denies an edit or
+// presses Esc at its permission prompt. The hook input names the session but no tool call.
+describe("abandoned pre-edit permits at a Claude Code interrupt", () => {
+  const claude = async (observation: Promise<DirectObservation>) => withVersion(await observation, "2.1.357")
+  const interrupt = (server: ResidentServer, interrupted: DirectObservation) =>
+    Effect.runPromise(
+      server.handle({
+        requestRoute: "shared",
+        operation: "retire-finish-permits",
+        lifetime: server.lifetime,
+        root: interrupted.root,
+        advicee: { ...interrupted.advicee, toolUseId: "delivery-opportunity" }
+      })
+    )
+  // The post-edit hook keeps collecting for its whole window while this reports pending work.
+  const collectionWork = (
+    server: ResidentServer,
+    observation: DirectObservation,
+    dispatch: ResidentReviewExecutionContext
+  ) =>
+    Effect.runPromise(
+      server.handle({
+        requestRoute: "shared",
+        operation: "collect",
+        lifetime: server.lifetime,
+        root: observation.root,
+        advicee: observation.advicee,
+        dispatch,
+        composed: true,
+        reportWorkState: true
+      })
+    )
+
+  it.each([
+    ["waits on", false, "pending"],
+    ["no longer waits on", true, "empty"]
+  ] as const)("a later edit %s a denied edit's permit (interrupted: %s)", async (_, interrupted, status) => {
+    const data = await fixture()
+    const dispatch = quietDispatch(data.dispatch)
+    const denied = await claude(data.observation("denied"))
+    const later = await claude(data.observation("later"))
+    const server = await acquireResidentFixture(residentPaths(join(data.root, "runtime")))
+    try {
+      await permit(server, denied)
+      if (interrupted) expect((await interrupt(server, denied)).status).toBe("advanced")
+      await admitReady(server, later, dispatch)
+      expect((await collectionWork(server, later, dispatch)).status).toBe(status)
+    } finally {
+      await Effect.runPromise(server.close)
+    }
+  })
+
+  it("an interrupt keeps a subagent's permit for its edit still in flight", async () => {
+    const data = await fixture()
+    const dispatch = quietDispatch(data.dispatch)
+    const denied = await claude(data.observation("denied"))
+    const child = await claude(data.observation("child-edit", "session", "child"))
+    const server = await acquireResidentFixture(residentPaths(join(data.root, "runtime")))
+    try {
+      await permit(server, denied)
+      await permit(server, child)
+      expect((await interrupt(server, denied)).status).toBe("advanced")
       expect((await Effect.runPromise(server.admit(child, dispatch, true, true))).status).toBe("accepted")
     } finally {
       await Effect.runPromise(server.close)

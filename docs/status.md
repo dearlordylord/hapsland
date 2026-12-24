@@ -96,6 +96,14 @@ The pre-edit window and the hook's answer deadline both follow the installed hos
 timeout; [TS-005a](typescript-decision-boundary-ledger.md#ts-005a--compare-the-pre-edit-window-in-bend)
 gives their values.
 
+A registration whose edit never runs, because you denied the edit or pressed Esc
+at Claude Code's permission prompt, is not a refusal and has no reason. While it
+remains, each later post-edit hook of the same agent waits its whole collection
+time before it returns. Claude Code 2.1.335 and later retire it through the
+installed `Interrupt` hook. Earlier Claude Code versions retire it at the next
+Stop hook. Codex CLI and Pi report no denied prompt, so Hapsland cannot retire
+the registration early for them.
+
 ## Preview the message sent to the agent
 
 Run `hapsland --feedback-preview` to display the shared feedback heading,

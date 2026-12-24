@@ -4,6 +4,7 @@ import { Deferred, Effect, Fiber } from "effect"
 import { ComposedHookRuntime, runComposedHookEffect } from "@hapsland/hook-runtime/resident/composed-hook"
 import { HookOutput } from "@hapsland/hook-runtime/resident/hook-output"
 import type { DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
+import { adaptComposedHookIdentity } from "@hapsland/native-observation/direct-event/adapter"
 import {
   ResidentIpcError,
   ResidentUpdateNotice,
@@ -59,6 +60,7 @@ const runtime = (
       markComposedUserPromptEffect: unused,
       releaseComposedSubmissionEffect: unused,
       releaseComposedBackgroundEffect: unused,
+      retireComposedFinishPermitsEffect: unused,
       ...client
     }
   })
@@ -461,5 +463,70 @@ it.effect("closes an empty or unavailable Stop opportunity without attempting su
       )
       expect(calls).toEqual(["begin-stop", "finish-stop", "quiet"])
     }
+  })
+)
+
+it.effect("retires the interrupted main thread's permits at Interrupt without opening Stop", () =>
+  Effect.gen(function* () {
+    const cwd = mkdtempSync(join(tmpdir(), "interrupt hook "))
+    const calls: string[] = []
+    const retired: Array<{ readonly root: string; readonly advicee: DirectAdvicee }> = []
+    yield* runComposedHookEffect({
+      kind: "interrupt",
+      agentRuntime: "claude-code",
+      claudeVersion: "2.1.357",
+      // The field set Claude Code 2.1.357 sends when the user denies an edit at its permission prompt.
+      event: {
+        hook_event_name: "Interrupt",
+        session_id: "session",
+        cwd,
+        transcript_path: join(cwd, "transcript.jsonl"),
+        prompt_id: "prompt",
+        permission_mode: "default",
+        source: "user",
+        reason: "permission_denied",
+        via: "terminal"
+      },
+      statePath: "/fixture/state",
+      activityPath: "/fixture/activity"
+    }).pipe(
+      Effect.provideService(ComposedHookRuntime, {
+        ...runtime({
+          retireComposedFinishPermitsEffect: (root, advicee) =>
+            Effect.sync(() => {
+              calls.push("retire")
+              retired.push({ root, advicee })
+              return true
+            })
+        }),
+        identity: adaptComposedHookIdentity
+      }),
+      Effect.provideService(
+        HookOutput,
+        HookOutput.of({
+          writeEncoded: unused,
+          write: (value) =>
+            Effect.sync(() => {
+              calls.push(`write:${JSON.stringify(value)}`)
+              return "written" as const
+            })
+        })
+      ),
+      Effect.ensuring(Effect.sync(() => rmSync(cwd, { recursive: true, force: true })))
+    )
+    expect(calls).toEqual(["retire", "write:{}"])
+    expect(retired).toEqual([
+      {
+        root: cwd,
+        advicee: {
+          agentRuntime: "claude-code",
+          agentRuntimeVersion: "2.1.357",
+          sessionId: "session",
+          turnId: null,
+          toolUseId: "delivery-opportunity",
+          subagentId: null
+        }
+      }
+    ])
   })
 )

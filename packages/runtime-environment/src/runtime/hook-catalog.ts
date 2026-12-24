@@ -1,5 +1,5 @@
 /** Installed hook definitions. Installers, extensions and README generation consume this catalog. */
-export type CommandHookEvent = "PreToolUse" | "PostToolUse" | "Stop" | "SubagentStop" | "UserPromptSubmit"
+export type CommandHookEvent = "PreToolUse" | "PostToolUse" | "Stop" | "SubagentStop" | "UserPromptSubmit" | "Interrupt"
 type CommandHookDefinition = {
   readonly event: CommandHookEvent
   readonly flags: readonly string[]
@@ -8,6 +8,8 @@ type CommandHookDefinition = {
   readonly matcher?: string
   readonly async?: true
   readonly exec?: true
+  /** The first host version that runs the event. An older host skips it and warns at every launch. */
+  readonly sinceHostVersion?: string
   readonly purpose: string
 }
 const PRE_EDIT_HOOK_TIMEOUT_SECONDS = 15
@@ -96,9 +98,38 @@ export const commandHooks = {
       ownership: "composed",
       timeout: 4,
       purpose: "Notify Hapsland of the user prompt; does not open a review round"
+    },
+    interrupt: {
+      event: "Interrupt",
+      flags: ["--composed-interrupt-hook", "--composed-host=claude-code"],
+      ownership: "composed",
+      timeout: 5,
+      sinceHostVersion: "2.1.335",
+      purpose: "Retire edit attempts that an interrupted turn abandoned"
     }
   }
 } as const satisfies Record<string, Record<string, CommandHookDefinition>>
+
+const runsSince = (hostVersion: string, since: string | undefined): boolean => {
+  if (since === undefined) return true
+  if (!/^\d+\.\d+\.\d+$/.test(hostVersion)) return false
+  const host = hostVersion.split(".").map(Number)
+  for (const [index, part] of since.split(".").map(Number).entries())
+    if (host[index] !== part) return (host[index] ?? 0) > part
+  return true
+}
+
+/** The events a host at `hostVersion` runs, so an installation registers no hook its host cannot run. */
+export const commandHookEvents = (runtime: keyof typeof commandHooks, hostVersion: string): CommandHookEvent[] => {
+  const definitions: readonly CommandHookDefinition[] = Object.values(commandHooks[runtime])
+  return [
+    ...new Set(
+      definitions
+        .filter((definition) => runsSince(hostVersion, definition.sinceHostVersion))
+        .map((definition) => definition.event)
+    )
+  ]
+}
 
 const PI_HOOK_TIMEOUT_MS = 7_000
 export const piHookCommand = {
