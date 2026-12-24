@@ -261,7 +261,12 @@ const encodeExpirePermit = (event: Extract<CanonicalEvent, { kind: "expirePermit
   }
 }
 const encodeRetireFinishPermits = (event: Extract<CanonicalEvent, { kind: "retireFinishPermits" }>): unknown => {
-  return { $: "Canonical.RetireFinishPermits", ...identity(event), edits_settled: event.editsSettled }
+  return {
+    $: "Canonical.RetireFinishPermits",
+    ...identity(event),
+    edits_settled: event.editsSettled,
+    started_before: event.startedBefore === undefined ? { $: "None" } : { $: "Some", value: event.startedBefore }
+  }
 }
 const encodeClosePermitRound = (event: Extract<CanonicalEvent, { kind: "closePermitRound" }>): unknown => {
   return { $: "Canonical.ClosePermitRound", ...identity(event), round: event.round, at: event.at }

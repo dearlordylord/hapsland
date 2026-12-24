@@ -38,7 +38,7 @@ export const requestConformanceCases: ReadonlyArray<ResidentRequest> = (() => {
       activityPath: "/tmp/activity",
       userConfigPath: "/tmp/config"
     },
-    { ...owner, operation: "retire-finish-permits" },
+    { ...owner, operation: "retire-finish-permits", startedAt: 1.5 },
     ...(["claim-background", "release-background"] as const).map((operation) => ({
       ...owner,
       operation,

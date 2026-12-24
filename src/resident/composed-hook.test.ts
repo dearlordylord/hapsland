@@ -466,11 +466,11 @@ it.effect("closes an empty or unavailable Stop opportunity without attempting su
   })
 )
 
-it.effect("retires the interrupted main thread's permits at Interrupt without opening Stop", () =>
+const interruptHook = (reason: string) =>
   Effect.gen(function* () {
     const cwd = mkdtempSync(join(tmpdir(), "interrupt hook "))
     const calls: string[] = []
-    const retired: Array<{ readonly root: string; readonly advicee: DirectAdvicee }> = []
+    const retired: Array<{ readonly root: string; readonly advicee: DirectAdvicee; readonly startedAt: number }> = []
     yield* runComposedHookEffect({
       kind: "interrupt",
       agentRuntime: "claude-code",
@@ -484,7 +484,7 @@ it.effect("retires the interrupted main thread's permits at Interrupt without op
         prompt_id: "prompt",
         permission_mode: "default",
         source: "user",
-        reason: "permission_denied",
+        reason,
         via: "terminal"
       },
       statePath: "/fixture/state",
@@ -492,13 +492,14 @@ it.effect("retires the interrupted main thread's permits at Interrupt without op
     }).pipe(
       Effect.provideService(ComposedHookRuntime, {
         ...runtime({
-          retireComposedFinishPermitsEffect: (root, advicee) =>
+          retireComposedFinishPermitsEffect: (root, advicee, startedAt) =>
             Effect.sync(() => {
               calls.push("retire")
-              retired.push({ root, advicee })
+              retired.push({ root, advicee, startedAt })
               return true
             })
         }),
+        startedAt: 1_234.5,
         identity: adaptComposedHookIdentity
       }),
       Effect.provideService(
@@ -514,19 +515,39 @@ it.effect("retires the interrupted main thread's permits at Interrupt without op
       ),
       Effect.ensuring(Effect.sync(() => rmSync(cwd, { recursive: true, force: true })))
     )
-    expect(calls).toEqual(["retire", "write:{}"])
-    expect(retired).toEqual([
-      {
-        root: cwd,
-        advicee: {
-          agentRuntime: "claude-code",
-          agentRuntimeVersion: "2.1.357",
-          sessionId: "session",
-          turnId: null,
-          toolUseId: "delivery-opportunity",
-          subagentId: null
+    return { cwd, calls, retired }
+  })
+
+it.effect.each(["permission_denied", "stop"])(
+  "retires the main thread's permits started before an Interrupt with reason %s without opening Stop",
+  (reason) =>
+    Effect.gen(function* () {
+      const { cwd, calls, retired } = yield* interruptHook(reason)
+      expect(calls).toEqual(["retire", "write:{}"])
+      expect(retired).toEqual([
+        {
+          root: cwd,
+          advicee: {
+            agentRuntime: "claude-code",
+            agentRuntimeVersion: "2.1.357",
+            sessionId: "session",
+            turnId: null,
+            toolUseId: "delivery-opportunity",
+            subagentId: null
+          },
+          startedAt: 1_234.5
         }
-      }
-    ])
+      ])
+    })
+)
+
+// Claude Code 2.1.357 documents Interrupt reasons stop, permission_denied, rewind and other.
+// Only permission_denied and stop were observed to end a turn whose edits had all settled, so
+// a permit left at another reason may belong to an edit still running. It waits for Stop,
+// round closure or expiry instead.
+it.effect.each(["rewind", "other"])("retires nothing at an Interrupt with reason %s", (reason) =>
+  Effect.gen(function* () {
+    const { calls } = yield* interruptHook(reason)
+    expect(calls).toEqual(["write:{}"])
   })
 )

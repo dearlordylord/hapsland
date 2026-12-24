@@ -167,7 +167,7 @@ def event_reference(value: Canonical.CanonicalEvent) -> Reference:
     case Canonical.ConsumePermit{partition, _, _, _, _}: Direct{partition}
     case Canonical.ReleasePermit{partition, _, _}: Direct{partition}
     case Canonical.ExpirePermit{partition, _, _, _}: Direct{partition}
-    case Canonical.RetireFinishPermits{partition, _, _}: Direct{partition}
+    case Canonical.RetireFinishPermits{partition, _, _, _}: Direct{partition}
     case Canonical.ClosePermitRound{partition, _, _, _}: Direct{partition}
     case Canonical.ForgetAdmission{partition, _}: Direct{partition}
     case Canonical.OpenRound{partition, _}: Direct{partition}

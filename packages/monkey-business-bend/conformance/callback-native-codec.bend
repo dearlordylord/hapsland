@@ -1550,7 +1550,10 @@ def canonical_canonicalevent(
       v3,
       suffix
     )
-    case Canonical.RetireFinishPermits{v0, v1, v2} <> Nil{}: 12n <> v0 <> v1 <> boolean(v2, suffix)
+    case Canonical.RetireFinishPermits{v0, v1, v2, v3} <> Nil{}: 12n <> v0 <> v1 <> boolean(
+      v2,
+      maybe_nat([v3], suffix)
+    )
     case Canonical.ClosePermitRound{v0, v1, v2, v3} <> Nil{}: 13n <> v0 <> v1 <> v2 <> v3 <> suffix
     case Canonical.ForgetAdmission{v0, v1} <> Nil{}: 14n <> v0 <> v1 <> suffix
     case Canonical.OpenRound{v0, v1} <> Nil{}: 15n <> v0 <> v1 <> suffix

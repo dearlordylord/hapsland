@@ -980,14 +980,39 @@ function $______packages_agent_flow_bend_Admission_release(_state_0, _token_0) {
   return $______packages_agent_flow_bend_Admission_release_found({$: "Admission.AdmissionState", "partition": __0, "lifetime": __1, "round": __2, "active": __3, "closed_at": __4, "next_token": __5, "permits": _permits_0}, _token_0, ($______packages_agent_flow_bend_Admission_find_permit(_token_0, _permits_0)));
 }
 
-function $______packages_agent_flow_bend_Admission_retire_pending(_state_0) {
+function $______packages_agent_flow_bend_Admission_retires(_started_before_0, _started_0) {
+  if (_started_before_0.$ === "None") {
+    return true;
+  } else {
+    const _cutoff_0 = _started_before_0["value"];
+    return (_started_0 < _cutoff_0);
+  }
+}
+
+function $______packages_agent_flow_bend_Admission_unretired(_started_before_0, _permits_0) {
+  if (_permits_0.$ === "Nil") {
+    return {$: "Nil"};
+  } else {
+    const _t_0 = _permits_0["head"];
+    const __0 = _t_0["token"];
+    const __1 = _t_0["tool"];
+    const __2 = _t_0["round"];
+    const _started_0 = _t_0["started"];
+    const __3 = _t_0["deadline"];
+    const _rest_0 = _permits_0["tail"];
+    return $List_filter_put({$: "Admission.Permit", "token": __0, "tool": __1, "round": __2, "started": _started_0, "deadline": __3}, ($______packages_agent_flow_bend_Admission_unretired(_started_before_0, _rest_0)), ($Bool_not(($______packages_agent_flow_bend_Admission_retires(_started_before_0, _started_0)))));
+  }
+}
+
+function $______packages_agent_flow_bend_Admission_retire_pending(_state_0, _started_before_0) {
   const _partition_0 = _state_0["partition"];
   const _lifetime_0 = _state_0["lifetime"];
   const _round_0 = _state_0["round"];
   const _active_0 = _state_0["active"];
   const _closed_at_0 = _state_0["closed_at"];
   const _next_token_0 = _state_0["next_token"];
-  return {$: "Admission.AdmissionState", "partition": _partition_0, "lifetime": _lifetime_0, "round": _round_0, "active": _active_0, "closed_at": _closed_at_0, "next_token": _next_token_0, "permits": {$: "Nil"}};
+  const _permits_0 = _state_0["permits"];
+  return {$: "Admission.AdmissionState", "partition": _partition_0, "lifetime": _lifetime_0, "round": _round_0, "active": _active_0, "closed_at": _closed_at_0, "next_token": _next_token_0, "permits": ($______packages_agent_flow_bend_Admission_unretired(_started_before_0, _permits_0))};
 }
 
 function $______packages_agent_flow_bend_Admission_expire_due(_state_0, _token_0) {
@@ -8049,18 +8074,15 @@ function $______packages_agent_flow_bend_Canonical_expire_permit(_state_0, _part
   return $______packages_agent_flow_bend_Canonical_expire_permit_checked(_state_0, _partition_0, _lifetime_0, _token_0, _deadline_reached_0, ($______packages_agent_flow_bend_Canonical_current_admission(_state_0, _partition_0, _lifetime_0)));
 }
 
-function $______packages_agent_flow_bend_Canonical_retire_finish_permits_settled(_state_0, _partition_0, _admission_0) {
-  const __0 = _admission_0["partition"];
-  const __1 = _admission_0["lifetime"];
-  const __2 = _admission_0["round"];
-  const __3 = _admission_0["active"];
-  const __4 = _admission_0["closed_at"];
-  const __5 = _admission_0["next_token"];
-  const _permits_0 = _admission_0["permits"];
-  return $Bool_pick(($List_is_empty(_permits_0)), {$: "Canonical.Advanced", "state": _state_0, "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.PermitsRetired", "count": 0}}, "tail": {$: "Nil"}}}, {$: "Canonical.Advanced", "state": ($______packages_agent_flow_bend_Canonical_with_admission(_state_0, _partition_0, ($______packages_agent_flow_bend_Admission_retire_pending({$: "Admission.AdmissionState", "partition": __0, "lifetime": __1, "round": __2, "active": __3, "closed_at": __4, "next_token": __5, "permits": _permits_0})))), "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.PermitsRetired", "count": ($List_length(_permits_0))}}, "tail": {$: "Nil"}}});
+function $______packages_agent_flow_bend_Canonical_retire_finish_permits_settled(_state_0, _partition_0, _started_before_0, _admission_0) {
+  const _remaining_0 = ($______packages_agent_flow_bend_Admission_retire_pending(_admission_0, _started_before_0));
+  const _x_0 = ($______packages_agent_flow_bend_Admission_pending_count(_admission_0));
+  const _x_1 = ($______packages_agent_flow_bend_Admission_pending_count(_remaining_0));
+  const _retired_0 = (_x_0 < _x_1 ? 0 : _x_0 - _x_1);
+  return $Bool_pick(($Nat_is_eq(_retired_0, 0)), {$: "Canonical.Advanced", "state": _state_0, "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.PermitsRetired", "count": 0}}, "tail": {$: "Nil"}}}, {$: "Canonical.Advanced", "state": ($______packages_agent_flow_bend_Canonical_with_admission(_state_0, _partition_0, _remaining_0)), "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.PermitsRetired", "count": _retired_0}}, "tail": {$: "Nil"}}});
 }
 
-function $______packages_agent_flow_bend_Canonical_retire_finish_permits_checked(_state_0, _partition_0, _lifetime_0, _edits_settled_0, _admission_0) {
+function $______packages_agent_flow_bend_Canonical_retire_finish_permits_checked(_state_0, _partition_0, _lifetime_0, _edits_settled_0, _started_before_0, _admission_0) {
   const __0 = _admission_0["partition"];
   const _owner_lifetime_0 = _admission_0["lifetime"];
   const __1 = _admission_0["round"];
@@ -8068,11 +8090,11 @@ function $______packages_agent_flow_bend_Canonical_retire_finish_permits_checked
   const __3 = _admission_0["closed_at"];
   const __4 = _admission_0["next_token"];
   const __5 = _admission_0["permits"];
-  return $Bool_pick(($Nat_is_eq(_owner_lifetime_0, _lifetime_0)), ($Bool_pick(_edits_settled_0, ($______packages_agent_flow_bend_Canonical_retire_finish_permits_settled(_state_0, _partition_0, {$: "Admission.AdmissionState", "partition": __0, "lifetime": _owner_lifetime_0, "round": __1, "active": __2, "closed_at": __3, "next_token": __4, "permits": __5})), {$: "Canonical.Advanced", "state": _state_0, "outputs": {$: "Con", "head": {$: "Canonical.PolicyDecided", "decision": {$: "Canonical.PermitKept"}}, "tail": {$: "Nil"}}})), {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.WrongLifetime"}}});
+  return $Bool_pick(($Nat_is_eq(_owner_lifetime_0, _lifetime_0)), ($Bool_pick(_edits_settled_0, ($______packages_agent_flow_bend_Canonical_retire_finish_permits_settled(_state_0, _partition_0, _started_before_0, {$: "Admission.AdmissionState", "partition": __0, "lifetime": _owner_lifetime_0, "round": __1, "active": __2, "closed_at": __3, "next_token": __4, "permits": __5})), {$: "Canonical.Advanced", "state": _state_0, "outputs": {$: "Con", "head": {$: "Canonical.PolicyDecided", "decision": {$: "Canonical.PermitKept"}}, "tail": {$: "Nil"}}})), {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.WrongLifetime"}}});
 }
 
-function $______packages_agent_flow_bend_Canonical_retire_finish_permits(_state_0, _partition_0, _lifetime_0, _edits_settled_0) {
-  return $______packages_agent_flow_bend_Canonical_retire_finish_permits_checked(_state_0, _partition_0, _lifetime_0, _edits_settled_0, ($______packages_agent_flow_bend_Canonical_current_admission(_state_0, _partition_0, _lifetime_0)));
+function $______packages_agent_flow_bend_Canonical_retire_finish_permits(_state_0, _partition_0, _lifetime_0, _edits_settled_0, _started_before_0) {
+  return $______packages_agent_flow_bend_Canonical_retire_finish_permits_checked(_state_0, _partition_0, _lifetime_0, _edits_settled_0, _started_before_0, ($______packages_agent_flow_bend_Canonical_current_admission(_state_0, _partition_0, _lifetime_0)));
 }
 
 function $______packages_agent_flow_bend_Canonical_close_permit_checked(_state_0, _partition_0, _lifetime_0, _expected_0, _at_0, _admission_0) {
@@ -11747,7 +11769,8 @@ function $______packages_agent_flow_bend_Canonical_step_unchecked(_state_0, _eve
     const _partition_7 = _event_0["partition"];
     const _lifetime_6 = _event_0["lifetime"];
     const _edits_settled_0 = _event_0["edits_settled"];
-    return $______packages_agent_flow_bend_Canonical_retire_finish_permits(_state_0, _partition_7, _lifetime_6, _edits_settled_0);
+    const _started_before_0 = _event_0["started_before"];
+    return $______packages_agent_flow_bend_Canonical_retire_finish_permits(_state_0, _partition_7, _lifetime_6, _edits_settled_0, _started_before_0);
   } else if (_event_0.$ === "Canonical.ClosePermitRound") {
     const _partition_8 = _event_0["partition"];
     const _lifetime_7 = _event_0["lifetime"];
@@ -47701,7 +47724,9 @@ const TAB_0 = [0, 0, 0, 50, 40, 45, 50, 0];export default {
   "../../packages/agent-flow-bend/Admission:consume": run_lib((a0,a1,a2,a3) => run_loop($______packages_agent_flow_bend_Admission_consume(a0,nat_in(a1),nat_in(a2),nat_in(a3))), 4),
   "../../packages/agent-flow-bend/Admission:release.found": run_lib((a0,a1,a2) => run_loop($______packages_agent_flow_bend_Admission_release_found(a0,nat_in(a1),a2)), 3),
   "../../packages/agent-flow-bend/Admission:release": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Admission_release(a0,nat_in(a1))), 2),
-  "../../packages/agent-flow-bend/Admission:retire_pending": run_lib((a0) => run_loop($______packages_agent_flow_bend_Admission_retire_pending(a0)), 1),
+  "../../packages/agent-flow-bend/Admission:retires": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Admission_retires(a0,nat_in(a1))), 2),
+  "../../packages/agent-flow-bend/Admission:unretired": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Admission_unretired(a0,a1)), 2),
+  "../../packages/agent-flow-bend/Admission:retire_pending": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Admission_retire_pending(a0,a1)), 2),
   "../../packages/agent-flow-bend/Admission:expire.due": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Admission_expire_due(a0,nat_in(a1))), 2),
   "../../packages/agent-flow-bend/Admission:expire": run_lib((a0,a1,a2) => run_loop($______packages_agent_flow_bend_Admission_expire(a0,nat_in(a1),a2)), 3),
   "../../packages/agent-flow-bend/Admission:close_round.time": run_lib((a0,a1,a2,a3,a4,a5,a6) => run_loop($______packages_agent_flow_bend_Admission_close_round_time(a0,nat_in(a1),nat_in(a2),nat_in(a3),nat_in(a4),nat_in(a5),a6)), 7),
@@ -48395,9 +48420,9 @@ const TAB_0 = [0, 0, 0, 50, 40, 45, 50, 0];export default {
   "../../packages/agent-flow-bend/Canonical:expire_permit_result": run_lib((a0,a1,a2) => run_loop($______packages_agent_flow_bend_Canonical_expire_permit_result(a0,nat_in(a1),a2)), 3),
   "../../packages/agent-flow-bend/Canonical:expire_permit_checked": run_lib((a0,a1,a2,a3,a4,a5) => run_loop($______packages_agent_flow_bend_Canonical_expire_permit_checked(a0,nat_in(a1),nat_in(a2),nat_in(a3),a4,a5)), 6),
   "../../packages/agent-flow-bend/Canonical:expire_permit": run_lib((a0,a1,a2,a3,a4) => run_loop($______packages_agent_flow_bend_Canonical_expire_permit(a0,nat_in(a1),nat_in(a2),nat_in(a3),a4)), 5),
-  "../../packages/agent-flow-bend/Canonical:retire_finish_permits_settled": run_lib((a0,a1,a2) => run_loop($______packages_agent_flow_bend_Canonical_retire_finish_permits_settled(a0,nat_in(a1),a2)), 3),
-  "../../packages/agent-flow-bend/Canonical:retire_finish_permits_checked": run_lib((a0,a1,a2,a3,a4) => run_loop($______packages_agent_flow_bend_Canonical_retire_finish_permits_checked(a0,nat_in(a1),nat_in(a2),a3,a4)), 5),
-  "../../packages/agent-flow-bend/Canonical:retire_finish_permits": run_lib((a0,a1,a2,a3) => run_loop($______packages_agent_flow_bend_Canonical_retire_finish_permits(a0,nat_in(a1),nat_in(a2),a3)), 4),
+  "../../packages/agent-flow-bend/Canonical:retire_finish_permits_settled": run_lib((a0,a1,a2,a3) => run_loop($______packages_agent_flow_bend_Canonical_retire_finish_permits_settled(a0,nat_in(a1),a2,a3)), 4),
+  "../../packages/agent-flow-bend/Canonical:retire_finish_permits_checked": run_lib((a0,a1,a2,a3,a4,a5) => run_loop($______packages_agent_flow_bend_Canonical_retire_finish_permits_checked(a0,nat_in(a1),nat_in(a2),a3,a4,a5)), 6),
+  "../../packages/agent-flow-bend/Canonical:retire_finish_permits": run_lib((a0,a1,a2,a3,a4) => run_loop($______packages_agent_flow_bend_Canonical_retire_finish_permits(a0,nat_in(a1),nat_in(a2),a3,a4)), 5),
   "../../packages/agent-flow-bend/Canonical:close_permit_checked": run_lib((a0,a1,a2,a3,a4,a5) => run_loop($______packages_agent_flow_bend_Canonical_close_permit_checked(a0,nat_in(a1),nat_in(a2),nat_in(a3),nat_in(a4),a5)), 6),
   "../../packages/agent-flow-bend/Canonical:close_permit_round": run_lib((a0,a1,a2,a3,a4) => run_loop($______packages_agent_flow_bend_Canonical_close_permit_round(a0,nat_in(a1),nat_in(a2),nat_in(a3),nat_in(a4))), 5),
   "../../packages/agent-flow-bend/Canonical:find_round": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Canonical_find_round(nat_in(a0),a1)), 2),

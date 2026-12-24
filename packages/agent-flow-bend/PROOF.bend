@@ -1223,3 +1223,21 @@ def Laws.stop_keeps_permits_for_other_advicees():
 
 def Laws.finish_gate_has_no_retired_permit_to_wait_on():
   {==}
+
+def Laws.stop_retires_every_pending_permit():
+  {==}
+
+def Laws.interrupt_keeps_permit_started_after_cutoff():
+  {==}
+
+def Laws.interrupt_keeps_permit_started_at_cutoff():
+  {==}
+
+def Laws.interrupt_retires_only_the_interrupted_turn():
+  {==}
+
+def Laws.interrupt_keeps_permits_for_other_advicees():
+  {==}
+
+def Laws.interrupt_retirement_rejects_other_lifetime():
+  {==}

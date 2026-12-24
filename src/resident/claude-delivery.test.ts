@@ -72,7 +72,8 @@ const fixture = async () => {
 const permit = async (
   server: ResidentServer,
   observation: DirectObservation,
-  userConfigPath = join(observation.root, "user.jsonc")
+  userConfigPath = join(observation.root, "user.jsonc"),
+  startedAt = monotonicNow() - 1
 ) => {
   expect(
     (
@@ -85,7 +86,7 @@ const permit = async (
           advicee: observation.advicee,
           userConfigPath,
           hostTimeoutMs: 15_000,
-          startedAt: monotonicNow() - 1
+          startedAt
         })
       )
     ).status
@@ -876,14 +877,15 @@ describe("abandoned pre-edit permits at Claude Stop", () => {
 // presses Esc at its permission prompt. The hook input names the session but no tool call.
 describe("abandoned pre-edit permits at a Claude Code interrupt", () => {
   const claude = async (observation: Promise<DirectObservation>) => withVersion(await observation, "2.1.357")
-  const interrupt = (server: ResidentServer, interrupted: DirectObservation) =>
+  const interrupt = (server: ResidentServer, interrupted: DirectObservation, startedAt = monotonicNow()) =>
     Effect.runPromise(
       server.handle({
         requestRoute: "shared",
         operation: "retire-finish-permits",
         lifetime: server.lifetime,
         root: interrupted.root,
-        advicee: { ...interrupted.advicee, toolUseId: "delivery-opportunity" }
+        advicee: { ...interrupted.advicee, toolUseId: "delivery-opportunity" },
+        startedAt
       })
     )
   // The post-edit hook keeps collecting for its whole window while this reports pending work.
@@ -919,6 +921,27 @@ describe("abandoned pre-edit permits at a Claude Code interrupt", () => {
       if (interrupted) expect((await interrupt(server, denied)).status).toBe("advanced")
       await admitReady(server, later, dispatch)
       expect((await collectionWork(server, later, dispatch)).status).toBe(status)
+    } finally {
+      await Effect.runPromise(server.close)
+    }
+  })
+
+  // On a loaded machine the next turn's pre-edit hook can register while the interrupt hook
+  // is still resolving its root, so the interrupt reaches the resident after that registration.
+  it("a late interrupt retires the interrupted turn's permit and keeps the next turn's", async () => {
+    const data = await fixture()
+    const dispatch = quietDispatch(data.dispatch)
+    const denied = await claude(data.observation("denied"))
+    const next = await claude(data.observation("next"))
+    const server = await acquireResidentFixture(residentPaths(join(data.root, "runtime")))
+    try {
+      const interruptStartedAt = monotonicNow() - 10
+      await permit(server, denied, undefined, interruptStartedAt - 10)
+      await permit(server, next, undefined, interruptStartedAt + 5)
+      expect((await interrupt(server, denied, interruptStartedAt)).status).toBe("advanced")
+      expect((await Effect.runPromise(server.admit(next, dispatch, true, true))).status).toBe("accepted")
+      await Effect.runPromise(server.whenIdle())
+      expect((await collectionWork(server, next, dispatch)).status).toBe("empty")
     } finally {
       await Effect.runPromise(server.close)
     }
