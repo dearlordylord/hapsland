@@ -58,7 +58,7 @@ const monotonicMillis = Clock.monotonicTimeNanos.pipe(Effect.map((now) => Number
 
 export class ResidentIpcError extends Schema.TaggedError<ResidentIpcError>()("ResidentIpcError", {
   message: Schema.String,
-  reason: Schema.optionalKey(Schema.Literals(["update-required", "deadline-exceeded"]))
+  reason: Schema.optionalKey(Schema.Literals(["update-required", "not-listening"]))
 }) {}
 
 const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* (
@@ -75,6 +75,7 @@ const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* 
     (socket) =>
       Effect.callback<ResidentResponse, ResidentIpcError>((resume) => {
         let settled = false
+        let connected = false
         let bytes = 0
         let encoded = ""
         const finish = (result: Effect.Effect<ResidentResponse, ResidentIpcError>) => {
@@ -82,7 +83,10 @@ const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* 
           settled = true
           resume(result)
         }
-        socket.once("connect", () => socket.write(frame))
+        socket.once("connect", () => {
+          connected = true
+          socket.write(frame)
+        })
         socket.on("data", (chunk: Buffer) => {
           bytes += chunk.byteLength
           if (bytes > MAX_IPC_FRAME_BYTES) {
@@ -101,7 +105,16 @@ const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* 
             finish(Effect.fail(new ResidentIpcError({ message: "resident response was invalid" })))
           }
         })
-        socket.once("error", () => finish(Effect.fail(new ResidentIpcError({ message: "resident IPC unavailable" }))))
+        socket.once("error", () =>
+          finish(
+            Effect.fail(
+              new ResidentIpcError({
+                message: "resident IPC unavailable",
+                ...(connected ? {} : { reason: "not-listening" as const })
+              })
+            )
+          )
+        )
         socket.once("close", () =>
           finish(Effect.fail(new ResidentIpcError({ message: "resident response closed before acknowledgement" })))
         )
@@ -111,7 +124,7 @@ const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* 
         try {
           socket.connect(paths.socket)
         } catch {
-          finish(Effect.fail(new ResidentIpcError({ message: "resident IPC unavailable" })))
+          finish(Effect.fail(new ResidentIpcError({ message: "resident IPC unavailable", reason: "not-listening" })))
         }
         return Effect.sync(() => {
           settled = true
@@ -120,12 +133,7 @@ const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* 
         Effect.timeoutOrElse({
           duration: timeoutMs,
           orElse: () =>
-            Effect.fail(
-              new ResidentIpcError({
-                message: "resident request deadline exceeded; outcome is uncertain",
-                reason: "deadline-exceeded"
-              })
-            )
+            Effect.fail(new ResidentIpcError({ message: "resident request deadline exceeded; outcome is uncertain" }))
         })
       ),
     (socket) =>
@@ -149,17 +157,11 @@ export const residentRequestEffect = Effect.fn("ResidentClient.request")(functio
   yield* verifyResidentSocket(paths).pipe(
     Effect.timeoutOrElse({
       duration: timeoutMs,
-      orElse: () =>
-        Effect.fail(
-          new ResidentIpcError({ message: "resident endpoint verification timed out", reason: "deadline-exceeded" })
-        )
+      orElse: () => Effect.fail(new ResidentIpcError({ message: "resident endpoint verification timed out" }))
     })
   )
   const remaining = deadline - (yield* monotonicMillis)
-  if (remaining <= 0)
-    return yield* Effect.fail(
-      new ResidentIpcError({ message: "resident request deadline exceeded", reason: "deadline-exceeded" })
-    )
+  if (remaining <= 0) return yield* Effect.fail(new ResidentIpcError({ message: "resident request deadline exceeded" }))
   const notice = yield* Effect.serviceOption(ResidentUpdateNotice)
   const eligibleNotice = Option.filter(notice, (notice) => notice.eligible)
   const caller = Option.isSome(notice) && Option.isNone(eligibleNotice) ? { ...request, updateNotice: false } : request
@@ -436,16 +438,15 @@ const dispatchUsesCredential = (controlled: ReturnType<typeof controlledDispatch
   controlled === null || controlled.requireCredential === true
 
 const refusedEditPolicy = (reason: EditPolicyRefusalReason) => ({ status: "refused", reason }) as const
-/** A failure without a reason means no resident answered the hello, or the one that did then failed. */
-const failedEditPolicyRequest =
-  (otherwise: "resident-unavailable" | "resident-unreachable") => (error: ResidentIpcError | ResidentEndpointError) =>
-    refusedEditPolicy(
-      error._tag === "ResidentEndpointError" || error.reason === undefined
-        ? otherwise
-        : error.reason === "update-required"
-          ? "resident-replaced"
-          : "resident-unreachable"
-    )
+/** Only a failure before the socket connects means no resident is running; any later one is a resident that did not answer. */
+const failedEditPolicyRequest = (error: ResidentIpcError | ResidentEndpointError) =>
+  refusedEditPolicy(
+    error._tag === "ResidentEndpointError" || error.reason === "not-listening"
+      ? "resident-unavailable"
+      : error.reason === "update-required"
+        ? "resident-replaced"
+        : "resident-unreachable"
+  )
 const editPolicyRead = (response: ResidentResponse): EditPolicyRead<ResidentEditPolicy> => {
   switch (response.status) {
     case "edit-policy":
@@ -482,7 +483,7 @@ export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readCompos
   if (helloMs <= 0) return refusedEditPolicy("resident-unreachable")
   const hello = yield* residentRequestEffect(resolved, { requestRoute: "shared", operation: "hello" }, helloMs).pipe(
     Effect.map((response) => (response.status === "ready" ? response : editPolicyRead(response))),
-    Effect.catch((error) => Effect.succeed(failedEditPolicyRequest("resident-unavailable")(error)))
+    Effect.catch((error) => Effect.succeed(failedEditPolicyRequest(error)))
   )
   if (hello.status !== "ready") return hello
   const requestMs = yield* remaining
@@ -500,7 +501,7 @@ export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readCompos
     requestMs
   ).pipe(
     Effect.map(editPolicyRead),
-    Effect.catch((error) => Effect.succeed(failedEditPolicyRequest("resident-unreachable")(error)))
+    Effect.catch((error) => Effect.succeed(failedEditPolicyRequest(error)))
   )
 })
 
@@ -573,26 +574,39 @@ export type CollectedAdvice = {
   readonly findingCount: number
 }
 
+/** Readiness and the admit request both finish by the caller's hook deadline. */
 export const admitObservationEffect = Effect.fn("ResidentClient.admitObservation")(function* (
   observation: DirectObservation,
   controlledWriter: boolean,
   dispatch: ResidentReviewExecutionContext,
+  deadlineAt: number,
   paths: ResidentPaths | undefined = undefined,
   composed = true
 ) {
   paths ??= yield* resolveResidentPaths()
   if (!composed) return { status: "unsupported" } as const
-  const owner = yield* ensureResidentEffect(paths)
+  const remaining = monotonicMillis.pipe(Effect.map((now) => deadlineAt - now))
+  const owner = yield* ensureResidentEffect(
+    paths,
+    Math.max(1, Math.min(STARTUP_READINESS_DEADLINE_MS, yield* remaining))
+  )
   if (!controlledWriter) return { status: "empty" } as const
-  return yield* residentRequestEffect(paths, {
-    requestRoute: "shared",
-    operation: "admit",
-    lifetime: owner.lifetime,
-    observation,
-    controlledWriter: true,
-    composed: true,
-    dispatch
-  })
+  const requestMs = yield* remaining
+  if (requestMs <= 0)
+    return yield* Effect.fail(new ResidentIpcError({ message: "resident admission deadline exceeded" }))
+  return yield* residentRequestEffect(
+    paths,
+    {
+      requestRoute: "shared",
+      operation: "admit",
+      lifetime: owner.lifetime,
+      observation,
+      controlledWriter: true,
+      composed: true,
+      dispatch
+    },
+    Math.min(CLIENT_REQUEST_DEADLINE_MS, requestMs)
+  )
 })
 
 export type CollectionOutcome =

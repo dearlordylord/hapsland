@@ -140,7 +140,7 @@ const admitEdit = Effect.fn("Pi.admit")(function* (context: Context) {
     return undefined
   }
   const dispatch = { ...sourceDispatch, deliveryCwd: typeof event.cwd === "string" ? resolve(event.cwd) : context.root }
-  const admitted = yield* admitObservationEffect(observation, true, dispatch, paths)
+  const admitted = yield* admitObservationEffect(observation, true, dispatch, answerBy, paths)
   return admitted.status === "accepted" ? dispatch : undefined
 })
 type Advice = Extract<AdviceeCollectionOutcome, { status: "advice" }>["advice"]

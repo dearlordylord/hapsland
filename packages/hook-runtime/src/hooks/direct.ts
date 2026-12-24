@@ -86,7 +86,7 @@ export const makeDirectHookDispatch = (options: DirectHookOptions) => {
       recordCodexHookActivity(observation, activityPath, lifetime, "unavailable")
       return
     }
-    yield* admitObservationEffect(observation, true, dispatch, undefined, isComposedEditHook).pipe(
+    yield* admitObservationEffect(observation, true, dispatch, directHookDeadline, undefined, isComposedEditHook).pipe(
       Effect.catch(() => {
         recordCodexHookActivity(observation, activityPath, lifetime, "unavailable")
         return Effect.void

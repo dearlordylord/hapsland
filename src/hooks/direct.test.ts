@@ -155,6 +155,7 @@ it("admits the exact controlled Codex observation while keeping native output qu
     expect.objectContaining(observation),
     true,
     { captured: true, sourceContexts: [{ root: "/fixture", credential: undefined, sessionAnalytics: false }] },
+    4_000,
     undefined,
     true
   )
