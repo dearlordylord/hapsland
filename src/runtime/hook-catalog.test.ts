@@ -97,7 +97,7 @@ it("Pi keeps a registered edit reviewable for exactly the resident permit lifeti
     content: [{ type: "text", text: "edited" }]
   })
   let now = 1_000
-  vi.spyOn(Date, "now").mockImplementation(() => now)
+  vi.spyOn(performance, "now").mockImplementation(() => now)
   await handlers.get(piHooks.toolCall.event)!(call("kept"), context)
   await handlers.get(piHooks.toolCall.event)!(call("expired"), context)
   now += EDIT_PERMIT_EXPIRY_MS - 1

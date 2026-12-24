@@ -130,7 +130,7 @@ export const createPiExtension =
     const send = (id: Identity, operation: string, fields: Event = {}) =>
       command(options, { ...id, operation, ...fields })
     const prune = () => {
-      for (const [key, call] of calls) if (call.expires <= Date.now()) calls.delete(key)
+      for (const [key, call] of calls) if (call.expires <= performance.now()) calls.delete(key)
     }
     api.on(piHooks.agentStart.event, async (_event, ctx) => {
       active = { id: identity(ctx, "finish", randomUUID()), generation: epoch }
@@ -143,7 +143,7 @@ export const createPiExtension =
         await send(id, "retire")
         return
       }
-      calls.set(key, { id, input: fingerprint, expires: Date.now() + EDIT_PERMIT_EXPIRY_MS })
+      calls.set(key, { id, input: fingerprint, expires: performance.now() + EDIT_PERMIT_EXPIRY_MS })
       partitions.set(partition(id), id)
     }
     const acknowledgeOffer = async (
