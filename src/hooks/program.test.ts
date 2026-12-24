@@ -100,7 +100,7 @@ it("refuses an unsupported explicit composed Codex version before reading or wri
   expect(ports.input).not.toHaveBeenCalled()
   expect(ports.write).not.toHaveBeenCalled()
 })
-it.each(["before-edit", "background", "stop", "prompt"])(
+it.each(["before-edit", "background", "stop", "prompt", "interrupt"])(
   "routes composed %s with permissive invalid JSON",
   async (kind) => {
     ports.input.mockReturnValue("invalid JSON")
