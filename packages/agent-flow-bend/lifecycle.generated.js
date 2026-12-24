@@ -177,6 +177,10 @@ function io_eff(k, run) {
 // Program
 // =======
 
+function $Admission_pre_edit_window(_host_timeout_0, _host_margin_0) {
+  return $Bool_pick(($Nat_is_gt(_host_timeout_0, _host_margin_0)), (_host_timeout_0 < _host_margin_0 ? 0 : _host_timeout_0 - _host_margin_0), 0);
+}
+
 function $Admission_prospective_gate_ordered(_clock_valid_0, _within_0) {
   if (!_within_0) {
     return {$: "Admission.PermitLate"};
@@ -196,13 +200,15 @@ function $Admission_prospective_gate_window(_facts_0, _within_0, _ordered_0) {
 
 function $Admission_prospective_gate(_facts_0, _started_0, _now_0) {
   const _clock_valid_0 = _facts_0["clock_valid"];
-  const _hook_window_0 = _facts_0["hook_window"];
+  const _host_timeout_0 = _facts_0["host_timeout"];
+  const _host_margin_0 = _facts_0["host_margin"];
   const _started_upper_0 = _facts_0["started_upper"];
   const _now_lower_0 = _facts_0["now_lower"];
   const _advicee_permit_limit_0 = _facts_0["advicee_permit_limit"];
   const _resident_permit_limit_0 = _facts_0["resident_permit_limit"];
-  const _x_0 = nat_chk(_started_0 + _hook_window_0);
-  return $Admission_prospective_gate_window({$: "Admission.ProspectiveFacts", "clock_valid": _clock_valid_0, "hook_window": _hook_window_0, "started_upper": _started_upper_0, "now_lower": _now_lower_0, "advicee_permit_limit": _advicee_permit_limit_0, "resident_permit_limit": _resident_permit_limit_0}, (_now_0 < _x_0), ($Nat_is_le(_started_upper_0, _now_lower_0)));
+  const _x_0 = ($Admission_pre_edit_window(_host_timeout_0, _host_margin_0));
+  const _x_1 = nat_chk(_started_0 + _x_0);
+  return $Admission_prospective_gate_window({$: "Admission.ProspectiveFacts", "clock_valid": _clock_valid_0, "host_timeout": _host_timeout_0, "host_margin": _host_margin_0, "started_upper": _started_upper_0, "now_lower": _now_lower_0, "advicee_permit_limit": _advicee_permit_limit_0, "resident_permit_limit": _resident_permit_limit_0}, (_now_0 < _x_1), ($Nat_is_le(_started_upper_0, _now_lower_0)));
 }
 
 function $Admission_pending_count(_state_0) {
@@ -376,6 +382,16 @@ function $Admission_release(_state_0, _token_0) {
   const __5 = _state_0["next_token"];
   const _permits_0 = _state_0["permits"];
   return $Admission_release_found({$: "Admission.AdmissionState", "partition": __0, "lifetime": __1, "round": __2, "active": __3, "closed_at": __4, "next_token": __5, "permits": _permits_0}, _token_0, ($Admission_find_permit(_token_0, _permits_0)));
+}
+
+function $Admission_retire_pending(_state_0) {
+  const _partition_0 = _state_0["partition"];
+  const _lifetime_0 = _state_0["lifetime"];
+  const _round_0 = _state_0["round"];
+  const _active_0 = _state_0["active"];
+  const _closed_at_0 = _state_0["closed_at"];
+  const _next_token_0 = _state_0["next_token"];
+  return {$: "Admission.AdmissionState", "partition": _partition_0, "lifetime": _lifetime_0, "round": _round_0, "active": _active_0, "closed_at": _closed_at_0, "next_token": _next_token_0, "permits": {$: "Nil"}};
 }
 
 function $Admission_expire_due(_state_0, _token_0) {
@@ -3995,6 +4011,10 @@ function $Bool_pick(_c_0, _a_0, _b_0) {
   }
 }
 
+function $Nat_is_gt(_a_0, _b_0) {
+  return $Cmp_is_gt(cmp_new(_a_0, _b_0));
+}
+
 function $Nat_is_le(_a_0, _b_0) {
   return $Cmp_is_le(cmp_new(_a_0, _b_0));
 }
@@ -4046,10 +4066,6 @@ function $Bool_and(_a_0, _b_0) {
   }
 }
 
-function $Nat_is_gt(_a_0, _b_0) {
-  return $Cmp_is_gt(cmp_new(_a_0, _b_0));
-}
-
 function $Nat_is_ge(_a_0, _b_0) {
   return $Cmp_is_ge(cmp_new(_a_0, _b_0));
 }
@@ -4072,6 +4088,14 @@ function $List_contains_0(_xs_0, _x_0) {
   }
 }
 
+function $Cmp_is_gt(_c_0) {
+  if (_c_0.$ === "GT") {
+    return true;
+  } else {
+    return false;
+  }
+}
+
 function $Cmp_is_le(_c_0) {
   if (_c_0.$ === "GT") {
     return false;
@@ -4082,14 +4106,6 @@ function $Cmp_is_le(_c_0) {
 
 function $Cmp_is_eq(_c_0) {
   if (_c_0.$ === "EQ") {
-    return true;
-  } else {
-    return false;
-  }
-}
-
-function $Cmp_is_gt(_c_0) {
-  if (_c_0.$ === "GT") {
     return true;
   } else {
     return false;
