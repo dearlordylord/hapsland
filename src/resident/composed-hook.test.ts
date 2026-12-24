@@ -4,7 +4,11 @@ import { Deferred, Effect, Fiber } from "effect"
 import { ComposedHookRuntime, runComposedHookEffect } from "@hapsland/hook-runtime/resident/composed-hook"
 import { HookOutput } from "@hapsland/hook-runtime/resident/hook-output"
 import type { DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
-import { ResidentIpcError, type AdviceeCollectionOutcome } from "@hapsland/resident-transport/resident/client"
+import {
+  ResidentIpcError,
+  ResidentUpdateNotice,
+  type AdviceeCollectionOutcome
+} from "@hapsland/resident-transport/resident/client"
 import { residentPaths } from "@hapsland/resident-transport/resident/paths"
 import { hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
 import * as TestClock from "effect/testing/TestClock"
@@ -386,7 +390,7 @@ it.effect("registers before-edit evidence with the installed host timeout withou
   })
 )
 
-it.effect("does not register a before-edit hook installed without its host timeout", () =>
+it.effect("grants the hook update notice instead of registering a before-edit hook without its host timeout", () =>
   Effect.gen(function* () {
     const calls: string[] = []
     yield* runComposedHookEffect({ ...input("stop"), kind: "before-edit" }).pipe(
@@ -400,9 +404,26 @@ it.effect("does not register a before-edit hook installed without its host timeo
             })
         })
       ),
-      Effect.provideService(HookOutput, HookOutput.of({ writeEncoded: unused, write: () => Effect.succeed("failed") }))
+      Effect.provideService(ResidentUpdateNotice, {
+        eligible: true,
+        record: Effect.sync(() => {
+          calls.push("notice")
+        })
+      }),
+      Effect.provideService(
+        HookOutput,
+        HookOutput.of({
+          writeEncoded: unused,
+          write: (value) =>
+            Effect.sync(() => {
+              calls.push(`write:${JSON.stringify(value)}`)
+              return "written" as const
+            })
+        })
+      )
     )
-    expect(calls).toEqual([])
+    // The host program renders a granted notice into this write as model-visible context.
+    expect(calls).toEqual(["notice", "write:{}"])
   })
 )
 

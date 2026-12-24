@@ -7,6 +7,7 @@ import {
 import { createHash, randomUUID } from "node:crypto"
 import { stat } from "node:fs/promises"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Context from "effect/Context"
 import * as Layer from "effect/Layer"
@@ -19,6 +20,7 @@ import {
   type AdviceeCollectionOutcome,
   recordAdviceSubmissionAndFinalizeEffect,
   ResidentStartup,
+  ResidentUpdateNotice,
   registerComposedEditEffect,
   composedStopBoundaryEffect,
   beginComposedSubmissionEffect,
@@ -194,7 +196,12 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
   const handleNotification = Effect.fn("ComposedHook.handleNotification")(function* () {
     if (input.kind === "before-edit") {
       const hostTimeoutMs = input.hostTimeoutMs
-      if (hostTimeoutMs === undefined) return true
+      if (hostTimeoutMs === undefined) {
+        // Current catalog commands always pass the host timeout; its absence means outdated hooks.
+        const notice = yield* Effect.serviceOption(ResidentUpdateNotice)
+        if (Option.isSome(notice) && notice.value.eligible) yield* notice.value.record
+        return true
+      }
       for (const targetRoot of context.editRoots ?? [root]) {
         yield* registerComposedEditEffect(
           targetRoot,
