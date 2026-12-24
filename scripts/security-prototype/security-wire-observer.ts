@@ -72,7 +72,7 @@ export const securityWireExpectedBody = {
       completeness: "complete",
       projectionFingerprint: sha256(canonical(tree)),
       rendererVersion: "candidate-semantic-evidence/1",
-      rendererDigest: "ee56512789625afdd270f92ea3cae1462f4e87848aaa89289c14e119f057b776"
+      rendererDigest: "6077bc7ba967c39b03247ef395c8f2de3588ff64890c08ec18ada3378426e5f4"
     }
   },
   questions: {
