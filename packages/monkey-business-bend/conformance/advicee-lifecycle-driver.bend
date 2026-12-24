@@ -16,6 +16,7 @@ import ../PreparationScenario.bend as Preparation
 import ../Workload.bend as Workload
 import ../Session.bend as Session
 import ../CacheRuntime.bend as CacheRuntime
+import ../CollectorScenario.bend as Collector
 import ../SharingRuntime.bend as SharingRuntime
 import ../../agent-flow-bend/Canonical.bend as Canonical
 import ../../agent-flow-bend/ImportGraph.bend as Graph
@@ -871,7 +872,7 @@ def continued(
   +job: Job,
   +now: Nat,
   +delay: Nat,
-  list: List<&2, Canonical.Output>,
+  +list: List<&2, Canonical.Output>,
   ih: Runtime -> List<&2, List<&2, Nat>>
 ) -> List<&2, List<&2, Nat>>:
   match runtime:
@@ -884,7 +885,23 @@ def continued(
       0n,
       list
     ) <>
-      ih(Runtime{state, actions(Engine.after(before, state, event), queue, now, job), jobs, delay})
+      ih(
+        Runtime{
+          state,
+          actions(
+            Collector.completed_payload(
+              Minimal.submission_recorded(list),
+              event,
+              Engine.canonical(state)
+            ),
+            actions(Engine.after(before, state, event), queue, now, job),
+            now,
+            job
+          ),
+          jobs,
+          delay
+        }
+      )
 
 def edit_plan(
   attempt: Engine.EditAttempt,
