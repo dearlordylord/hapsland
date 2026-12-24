@@ -69,8 +69,7 @@ const retire = Effect.fn("Pi.retire")(function* ({ root, advicee, paths }: Conte
       operation: "retire-edit",
       lifetime: owner.lifetime,
       root,
-      advicee,
-      startedAt: hookProcessStartedAt
+      advicee
     })
   return { status: "retired" }
 })

@@ -152,9 +152,6 @@ export type ResidentRequest = (
       readonly lifetime: string
       readonly root: string
       readonly advicee: DirectAdvicee
-      readonly startedAt: number
-      readonly activityPath?: string
-      readonly userConfigPath?: string
     }
   | {
       readonly requestRoute: "shared"
@@ -580,13 +577,7 @@ const ResidentRequestSchema = Schema.Union([
     activityPath: Schema.optionalKey(AbsolutePath),
     userConfigPath: Schema.optionalKey(AbsolutePath)
   }),
-  Schema.Struct({
-    ...owner,
-    operation: Schema.Literal("retire-edit"),
-    startedAt: Schema.Finite.check(Schema.isGreaterThan(0)),
-    activityPath: Schema.optionalKey(AbsolutePath),
-    userConfigPath: Schema.optionalKey(AbsolutePath)
-  }),
+  Schema.Struct({ ...owner, operation: Schema.Literal("retire-edit") }),
   Schema.Struct({
     ...owner,
     operation: Schema.Literals(["claim-background", "release-background"]),

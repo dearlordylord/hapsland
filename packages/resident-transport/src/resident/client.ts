@@ -951,7 +951,7 @@ export const retireComposedEditEffect = Effect.fn("ResidentClient.retireComposed
   if (lifetime === undefined) return false
   const response = yield* residentRequestEffect(
     paths,
-    { requestRoute: "shared", operation: "retire-edit", lifetime, root, advicee, startedAt: 1 },
+    { requestRoute: "shared", operation: "retire-edit", lifetime, root, advicee },
     250
   )
   return response.status === "advanced"
