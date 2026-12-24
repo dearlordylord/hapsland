@@ -159,6 +159,7 @@ export type ResidentRequest = (
       readonly lifetime: string
       readonly root: string
       readonly advicee: DirectAdvicee
+      readonly startedAt: number
     }
   | {
       readonly requestRoute: "shared"
@@ -540,6 +541,7 @@ const collection = {
   composed: Schema.Literal(true)
 }
 
+const HookStartedAt = Schema.Finite.check(Schema.isGreaterThan(0))
 const ResidentRequestSchema = Schema.Union([
   Schema.Struct({
     ...lifetime,
@@ -579,13 +581,13 @@ const ResidentRequestSchema = Schema.Union([
   Schema.Struct({
     ...owner,
     operation: Schema.Literal("register-edit"),
-    startedAt: Schema.Finite.check(Schema.isGreaterThan(0)),
+    startedAt: HookStartedAt,
     hostTimeoutMs: Schema.Int.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(MAX_HOST_TIMEOUT_MS)),
     activityPath: Schema.optionalKey(AbsolutePath),
     userConfigPath: Schema.optionalKey(AbsolutePath)
   }),
   Schema.Struct({ ...owner, operation: Schema.Literal("retire-edit") }),
-  Schema.Struct({ ...owner, operation: Schema.Literal("retire-finish-permits") }),
+  Schema.Struct({ ...owner, operation: Schema.Literal("retire-finish-permits"), startedAt: HookStartedAt }),
   Schema.Struct({
     ...owner,
     operation: Schema.Literals(["claim-background", "release-background"]),

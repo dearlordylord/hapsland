@@ -145,6 +145,9 @@ const submissionOutput = (
   return advice.findingCount > 0 ? { decision: "block", reason: message } : { systemMessage: message }
 }
 
+// The Interrupt reasons after which Claude Code 2.1.357 was observed to have settled the turn's edits.
+const settledInterruptReasons: ReadonlySet<unknown> = new Set(["permission_denied", "stop"])
+
 const noticeHooksWithoutHostTimeoutAreOutdated = Effect.gen(function* () {
   const notice = yield* Effect.serviceOption(ResidentUpdateNotice)
   if (Option.isSome(notice) && notice.value.eligible) yield* notice.value.record
@@ -187,6 +190,7 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
       if (input.kind !== "background") yield* writeJson({}, deadlineAt)
     })
   if (input.agentRuntime === "claude-code" && input.kind === "background") return
+  if (input.kind === "interrupt" && !settledInterruptReasons.has(record(input.event)?.reason)) return yield* quiet()
   const resolveIdentity = Effect.fn("ComposedHook.resolveIdentity")(function* () {
     const event = record(input.event)
     if (event === undefined) return undefined
@@ -224,7 +228,9 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
       return true
     }
     if (input.kind === "interrupt") {
-      yield* retireComposedFinishPermitsEffect(root, advicee, paths).pipe(Effect.catch(() => Effect.succeed(false)))
+      yield* retireComposedFinishPermitsEffect(root, advicee, runtime.startedAt, paths).pipe(
+        Effect.catch(() => Effect.succeed(false))
+      )
       return true
     }
     if (input.kind === "prompt") {

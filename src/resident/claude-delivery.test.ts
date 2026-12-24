@@ -877,7 +877,6 @@ describe("abandoned pre-edit permits at Claude Stop", () => {
 // presses Esc at its permission prompt. The hook input names the session but no tool call.
 describe("abandoned pre-edit permits at a Claude Code interrupt", () => {
   const claude = async (observation: Promise<DirectObservation>) => withVersion(await observation, "2.1.357")
-  // startedAt is the interrupt hook's process start, which precedes its root resolution.
   const interrupt = (server: ResidentServer, interrupted: DirectObservation, startedAt = monotonicNow()) =>
     Effect.runPromise(
       server.handle({

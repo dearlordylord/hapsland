@@ -316,7 +316,8 @@ const residentHandleRetireFinishPermits = Effect.fn("ResidentRuntime.handle.reti
 ) {
   yield* deps.residentComposedDelivery.retireFinishPermits(
     adviceeScopeKey(request.advicee),
-    settlesEditsBeforeFinish(request.advicee)
+    settlesEditsBeforeFinish(request.advicee),
+    request.startedAt
   )
   return residentResponse({ status: "advanced" })
 })
