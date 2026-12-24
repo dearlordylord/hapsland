@@ -1357,6 +1357,7 @@ def admission_admissionrejection(
     case Admission.InvalidClock{} <> Nil{}: 8n <> suffix
     case Admission.RoundAlreadyClosed{} <> Nil{}: 9n <> suffix
     case Admission.LifetimeNotFresh{} <> Nil{}: 10n <> suffix
+    case Admission.LateInvocation{} <> Nil{}: 11n <> suffix
     case _: 999999n <> suffix
 
 def canonical_reason(values: List<&2, Canonical.Reason>, suffix: List<&2, Nat>) -> List<&2, Nat>:

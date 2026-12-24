@@ -1047,7 +1047,8 @@ export const callbackNativeDescriptors = {
       { tag: "Admission.OldRound", fields: [] },
       { tag: "Admission.InvalidClock", fields: [] },
       { tag: "Admission.RoundAlreadyClosed", fields: [] },
-      { tag: "Admission.LifetimeNotFresh", fields: [] }
+      { tag: "Admission.LifetimeNotFresh", fields: [] },
+      { tag: "Admission.LateInvocation", fields: [] }
     ]
   },
   canonical_reason: {
@@ -5728,11 +5729,11 @@ export const callbackNativeDescriptors = {
 export const callbackNativeOwnerSources = [
   {
     path: "packages/agent-flow-bend/Admission.bend",
-    sha256: "9b32dcc0464ff146083439b100bd0356b892a685896e1e7507132010a051d6f3"
+    sha256: "4f40e39cf3ce370aef80c4e2ef4eca38becc303ff331410ba55f1f3671e493a8"
   },
   {
     path: "packages/agent-flow-bend/Canonical.bend",
-    sha256: "cfefb0182bc71335e1d23097aa0f15317f4044f64a5b685f8782a6ace4774b6b"
+    sha256: "ef3e09f3e46b22dc322f5be01f1f53eb101003e67028e4b508117c1d9e27722b"
   },
   {
     path: "packages/agent-flow-bend/CollectionState.bend",

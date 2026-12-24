@@ -784,7 +784,7 @@ def issue_permit_gate(+state: State, +partition: Nat, +lifetime: Nat,
     case Admission.PermitDenied{}:
       Rejected{state, ProspectiveDenied{}}
     case Admission.PermitLate{}:
-      Rejected{state, PermitDenied{Admission.StaleInvocation{}}}
+      Rejected{state, PermitDenied{Admission.LateInvocation{}}}
     case Admission.PermitInvalidClock{}:
       Rejected{state, PermitDenied{Admission.InvalidClock{}}}
     case Admission.PermitAllowed{}:

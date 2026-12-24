@@ -8002,7 +8002,7 @@ function $______packages_agent_flow_bend_Canonical_issue_permit_gate(_state_0, _
   if (_gate_0.$ === "Admission.PermitDenied") {
     return {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.ProspectiveDenied"}};
   } else if (_gate_0.$ === "Admission.PermitLate") {
-    return {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.StaleInvocation"}}};
+    return {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.LateInvocation"}}};
   } else if (_gate_0.$ === "Admission.PermitInvalidClock") {
     return {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.InvalidClock"}}};
   } else {

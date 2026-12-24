@@ -1313,6 +1313,31 @@ law long_host_timeout_admits_slow_registration:
       32n, 4096n}, 100n, 4100n) ==
     Admission.PermitAllowed{} : Admission.ProspectiveDecision}
 
+law canonical_registration_after_window_is_late_invocation:
+  {Canonical.step(Canonical.initial(Ledger.Limits{3n, 100n, 2n, 60n}),
+    Canonical.IssuePermit{1n, 1n, 11n, 100n, 600100n, 2600n, 0n,
+      Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 2600n, 32n, 4096n}}) ==
+    Canonical.Rejected{Canonical.initial(Ledger.Limits{3n, 100n, 2n, 60n}),
+      Canonical.PermitDenied{Admission.LateInvocation{}}} : Canonical.Step}
+
+law canonical_registration_under_eviction_floor_is_stale_invocation:
+  {Canonical.step(Canonical.initial(Ledger.Limits{3n, 100n, 2n, 60n}),
+    Canonical.IssuePermit{1n, 1n, 11n, 100n, 600100n, 110n, 105n, permit_facts()}) ==
+    Canonical.Rejected{Canonical.initial(Ledger.Limits{3n, 100n, 2n, 60n}),
+      Canonical.PermitDenied{Admission.StaleInvocation{}}} : Canonical.Step}
+
+def round_closed_at_200() -> Canonical.State:
+  Canonical.State{Ledger.initial(Ledger.Limits{3n, 100n, 2n, 60n}), Nil{}, Nil{}, 1n, 1n,
+    Admission.AdmissionState{1n, 1n, 1n, False{}, 200n, 2n, Nil{}} <> Nil{},
+    Dispatch.initial(), CollectionState.initial(), EditHistory.initial()}
+
+law canonical_registration_before_round_closure_is_stale_invocation:
+  {Canonical.step(round_closed_at_200(),
+    Canonical.IssuePermit{1n, 1n, 11n, 150n, 600150n, 210n, 0n,
+      Admission.ProspectiveFacts{True{}, 5000n, 2500n, 150n, 210n, 32n, 4096n}}) ==
+    Canonical.Rejected{round_closed_at_200(),
+      Canonical.PermitDenied{Admission.StaleInvocation{}}} : Canonical.Step}
+
 law permit_survives_permission_prompt:
   {Admission.consume(awaiting_permission_permit(), 1n, 11n, 60000100n) ==
     Admission.Accepted{Admission.AdmissionState{1n, 1n, 1n, True{}, 0n, 2n, Nil{}},

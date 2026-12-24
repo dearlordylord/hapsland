@@ -258,7 +258,7 @@ export const deliveryPermitRegistration = (
     )
     const key = `${partition}\0${eventId}`
     if (decision.accepted) forgetRefusal(key)
-    else recordRefusal(key, decision.reason === "StaleInvocation" ? "late" : "rejected")
+    else recordRefusal(key, decision.reason === "LateInvocation" ? "late" : "rejected")
     return decision
   }
   return {

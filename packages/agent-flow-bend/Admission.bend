@@ -31,6 +31,7 @@ type AdmissionRejection is Data:
   InvalidClock{}
   RoundAlreadyClosed{}
   LifetimeNotFresh{}
+  LateInvocation{}
 
 type AdmissionResult is Data:
   Accepted{state: AdmissionState, token: Maybe<&2, Nat>, round: Maybe<&2, Nat>}

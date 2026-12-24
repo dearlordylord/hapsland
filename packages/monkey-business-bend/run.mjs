@@ -9607,7 +9607,7 @@ function $___agent_flow_bend_Canonical_issue_permit_gate(_state_0, _partition_0,
   if (_gate_0.$ === "Admission.PermitDenied") {
     return {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.ProspectiveDenied"}};
   } else if (_gate_0.$ === "Admission.PermitLate") {
-    return {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.StaleInvocation"}}};
+    return {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.LateInvocation"}}};
   } else if (_gate_0.$ === "Admission.PermitInvalidClock") {
     return {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.InvalidClock"}}};
   } else {
@@ -38672,7 +38672,7 @@ function $List_contains_0_c30(_t_0,_x_0) {
     return $List_contains_0(_t_0, _x_0);
   }
 }
-export const SOURCE_IDENTITY = "shared-monkey-business-runner-sha256:9820226bd94ad1010cebca612c38b50f04402dc07f82c4ce06d7426699902fa1";
+export const SOURCE_IDENTITY = "shared-monkey-business-runner-sha256:cb5b2cd09696f1bdfe94bfa7422360f5775c80930176f10fe799b6cd98bc6c40";
 const facts = value => {
   if (typeof value === "bigint") { if (value < 0n || value >= 281474976710656n) throw new RangeError("invalid immediate Nat"); return Number(value); }
   if (typeof value === "number") { if (!Number.isSafeInteger(value) || value < 0 || value >= 281474976710656) throw new RangeError("invalid immediate Nat"); return value; }

@@ -34,6 +34,7 @@ export const CanonicalConstructors = {
   "Admission.DuplicateTool": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Admission.DuplicateTool") })),
   "Admission.Expired": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Admission.Expired") })),
   "Admission.InvalidClock": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Admission.InvalidClock") })),
+  "Admission.LateInvocation": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Admission.LateInvocation") })),
   "Admission.LifetimeNotFresh": Schema.suspend(() =>
     Schema.Struct({ $: Schema.Literal("Admission.LifetimeNotFresh") })
   ),
@@ -1144,7 +1145,8 @@ const CanonicalRejectionSchema = Schema.Union([
         "Admission.OldRound",
         "Admission.InvalidClock",
         "Admission.RoundAlreadyClosed",
-        "Admission.LifetimeNotFresh"
+        "Admission.LifetimeNotFresh",
+        "Admission.LateInvocation"
       ])
     })
   })

@@ -1173,6 +1173,15 @@ def Laws.short_host_timeout_rejects_slow_registration():
 def Laws.long_host_timeout_admits_slow_registration():
   {==}
 
+def Laws.canonical_registration_after_window_is_late_invocation():
+  {==}
+
+def Laws.canonical_registration_under_eviction_floor_is_stale_invocation():
+  {==}
+
+def Laws.canonical_registration_before_round_closure_is_stale_invocation():
+  {==}
+
 def Laws.permit_survives_permission_prompt():
   {==}
 
