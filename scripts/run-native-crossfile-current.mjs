@@ -44,6 +44,7 @@ import { verifyCodexPostEditHunks } from "@hapsland/native-observation/direct-ev
 import { COEXISTENCE_CASES, TASK_CANARY, setupAbideCoexistence } from "./native-abide-coexistence.mjs"
 
 import { faultProfile, assessPreFault } from "./native-hook-faults.mjs"
+import { commandHooks, preEditHostTimeoutFlag } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { runPiNativeProfile } from "./native-pi-profile.mjs"
 
 const project = resolve(import.meta.dirname, "..")
@@ -92,6 +93,9 @@ const unicodePrefix = "// 注文を処理する\n"
 const unicodeSuffix = "// 結果を保存する 😀\n"
 const fault = faultProfile(scenario)
 const preFault = fault?.phase === "pre"
+const preEditTimeoutSeconds = preFault
+  ? fault.timeoutSeconds
+  : commandHooks[host === "codex" ? "codex" : "claude"].beforeEdit.timeout
 const suppliedStaleDelay = process.argv.find((arg) => arg.startsWith("--controlled-delay-ms="))?.slice(22)
 if (suppliedStaleDelay !== undefined && scenario !== "stale-result")
   throw new Error("Controlled delay override requires stale-result")
@@ -496,6 +500,7 @@ if(fault && (fault.phase==='pre'?kind==='before-edit':kind==='edit'||kind==='bac
 }
 const flags=kind==='edit' ? ['--${host === "codex" ? "codex" : "claude"}-hook','--controlled-writer','--composed-edit-hook']
   : ['--composed-'+kind+'-hook','--composed-host=${host === "codex" ? "codex-cli" : "claude-code"}'];
+if(kind==='before-edit')flags.push(${JSON.stringify(preEditHostTimeoutFlag(preEditTimeoutSeconds * 1000))});
 ${mode === "controlled-offline" ? "flags.push('--controlled-reviewer');" : ""}
 ${
   installedClaude
@@ -573,7 +578,7 @@ globalThis.fetch=async (...args)=>{
       PreToolUse: [
         {
           matcher: editTools,
-          hooks: [{ type: "command", command: command("before-edit"), timeout: preFault ? fault.timeoutSeconds : 5 }]
+          hooks: [{ type: "command", command: command("before-edit"), timeout: preEditTimeoutSeconds }]
         }
       ],
       PostToolUse: [

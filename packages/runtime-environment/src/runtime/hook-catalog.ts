@@ -11,7 +11,7 @@ type CommandHookDefinition = {
   readonly purpose: string
 }
 const PRE_EDIT_HOOK_TIMEOUT_SECONDS = 15
-const preEditHostTimeoutFlag = (timeoutMs: number) => `--pre-edit-host-timeout-ms=${timeoutMs}`
+export const preEditHostTimeoutFlag = (timeoutMs: number) => `--pre-edit-host-timeout-ms=${timeoutMs}`
 const codexMatcher = "^(apply_patch|Edit|Write|Bash)$"
 const claudeMatcher = "Edit|Write"
 export const commandHooks = {
