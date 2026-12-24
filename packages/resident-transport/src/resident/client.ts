@@ -58,7 +58,7 @@ const monotonicMillis = Clock.monotonicTimeNanos.pipe(Effect.map((now) => Number
 
 export class ResidentIpcError extends Schema.TaggedError<ResidentIpcError>()("ResidentIpcError", {
   message: Schema.String,
-  reason: Schema.optionalKey(Schema.Literal("update-required"))
+  reason: Schema.optionalKey(Schema.Literals(["update-required", "deadline-exceeded"]))
 }) {}
 
 const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* (
@@ -120,7 +120,12 @@ const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* 
         Effect.timeoutOrElse({
           duration: timeoutMs,
           orElse: () =>
-            Effect.fail(new ResidentIpcError({ message: "resident request deadline exceeded; outcome is uncertain" }))
+            Effect.fail(
+              new ResidentIpcError({
+                message: "resident request deadline exceeded; outcome is uncertain",
+                reason: "deadline-exceeded"
+              })
+            )
         })
       ),
     (socket) =>
@@ -144,11 +149,17 @@ export const residentRequestEffect = Effect.fn("ResidentClient.request")(functio
   yield* verifyResidentSocket(paths).pipe(
     Effect.timeoutOrElse({
       duration: timeoutMs,
-      orElse: () => Effect.fail(new ResidentIpcError({ message: "resident endpoint verification timed out" }))
+      orElse: () =>
+        Effect.fail(
+          new ResidentIpcError({ message: "resident endpoint verification timed out", reason: "deadline-exceeded" })
+        )
     })
   )
   const remaining = deadline - (yield* monotonicMillis)
-  if (remaining <= 0) return yield* Effect.fail(new ResidentIpcError({ message: "resident request deadline exceeded" }))
+  if (remaining <= 0)
+    return yield* Effect.fail(
+      new ResidentIpcError({ message: "resident request deadline exceeded", reason: "deadline-exceeded" })
+    )
   const notice = yield* Effect.serviceOption(ResidentUpdateNotice)
   const eligibleNotice = Option.filter(notice, (notice) => notice.eligible)
   const caller = Option.isSome(notice) && Option.isNone(eligibleNotice) ? { ...request, updateNotice: false } : request
@@ -371,16 +382,17 @@ export const ensureResidentEffect = Effect.fn("ResidentClient.ensureResident")(f
 
 /** Read-only bounded probe. Unlike ensureResident, this never launches or repairs a resident. */
 export const inspectResidentEffect = Effect.fn("ResidentClient.inspectResident")(function* (
-  paths: ResidentPaths | undefined = undefined,
-  timeoutMs = Math.min(250, CLIENT_REQUEST_DEADLINE_MS)
+  paths: ResidentPaths | undefined = undefined
 ): Effect.fn.Return<
   { readonly available: boolean; readonly lifetime?: string; readonly pid?: number; readonly build?: string },
   ResidentIpcError | ResidentEndpointError
 > {
   paths ??= yield* resolveResidentPaths()
-  const response = yield* residentRequestEffect(paths, { requestRoute: "shared", operation: "hello" }, timeoutMs).pipe(
-    Effect.catch(() => Effect.succeed(undefined))
-  )
+  const response = yield* residentRequestEffect(
+    paths,
+    { requestRoute: "shared", operation: "hello" },
+    Math.min(250, CLIENT_REQUEST_DEADLINE_MS)
+  ).pipe(Effect.catch(() => Effect.succeed(undefined)))
   return response?.status === "ready"
     ? { available: true, lifetime: response.lifetime, pid: response.pid, build: response.build }
     : { available: false }
@@ -424,6 +436,16 @@ const dispatchUsesCredential = (controlled: ReturnType<typeof controlledDispatch
   controlled === null || controlled.requireCredential === true
 
 const refusedEditPolicy = (reason: EditPolicyRefusalReason) => ({ status: "refused", reason }) as const
+/** A failure without a reason means no resident answered the hello, or the one that did then failed. */
+const failedEditPolicyRequest =
+  (otherwise: "resident-unavailable" | "resident-unreachable") => (error: ResidentIpcError | ResidentEndpointError) =>
+    refusedEditPolicy(
+      error._tag === "ResidentEndpointError" || error.reason === undefined
+        ? otherwise
+        : error.reason === "update-required"
+          ? "resident-replaced"
+          : "resident-unreachable"
+    )
 const editPolicyRead = (response: ResidentResponse): EditPolicyRead<ResidentEditPolicy> => {
   switch (response.status) {
     case "edit-policy":
@@ -458,10 +480,11 @@ export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readCompos
   const remaining = monotonicMillis.pipe(Effect.map((now) => readBy - now))
   const helloMs = yield* remaining
   if (helloMs <= 0) return refusedEditPolicy("resident-unreachable")
-  const lifetime = inspectedLifetime(
-    yield* inspectResidentEffect(resolved, helloMs).pipe(Effect.catch(() => Effect.succeed({ available: false })))
+  const hello = yield* residentRequestEffect(resolved, { requestRoute: "shared", operation: "hello" }, helloMs).pipe(
+    Effect.map((response) => (response.status === "ready" ? response : editPolicyRead(response))),
+    Effect.catch((error) => Effect.succeed(failedEditPolicyRequest("resident-unavailable")(error)))
   )
-  if (lifetime === undefined) return refusedEditPolicy("resident-unavailable")
+  if (hello.status !== "ready") return hello
   const requestMs = yield* remaining
   if (requestMs <= 0) return refusedEditPolicy("resident-unreachable")
   return yield* residentRequestEffect(
@@ -469,7 +492,7 @@ export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readCompos
     {
       requestRoute: "shared",
       operation: "edit-policy",
-      lifetime,
+      lifetime: hello.lifetime,
       root,
       advicee,
       ...(targetPaths === undefined ? {} : { targetPaths })
@@ -477,15 +500,7 @@ export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readCompos
     requestMs
   ).pipe(
     Effect.map(editPolicyRead),
-    Effect.catch((error) =>
-      Effect.succeed(
-        refusedEditPolicy(
-          error._tag === "ResidentIpcError" && error.reason === "update-required"
-            ? "resident-replaced"
-            : "resident-unreachable"
-        )
-      )
-    )
+    Effect.catch((error) => Effect.succeed(failedEditPolicyRequest("resident-unreachable")(error)))
   )
 })
 

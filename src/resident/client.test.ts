@@ -776,7 +776,10 @@ describe("post-edit policy read names why no policy is available", () => {
   }
   /** Timer callbacks on a loaded test host can run this late without changing the outcome. */
   const SCHEDULING_SLACK_MS = 500
-  const readPolicy = async (editPolicyResponse: Record<string, unknown> | "silent" | "absent", answerAfterMs = 0) => {
+  const readPolicy = async (
+    editPolicyResponse: Record<string, unknown> | "silent" | "silent-hello" | "absent",
+    answerAfterMs = 0
+  ) => {
     const directory = await mkdtemp(join(tmpdir(), "haps-edit-policy-"))
     directories.push(directory)
     await chmod(directory, 0o700)
@@ -789,6 +792,7 @@ describe("post-edit policy read names why no policy is available", () => {
           frame += chunk.toString("utf8")
           if (!frame.includes("\n")) return
           const request = JSON.parse(frame)
+          if (editPolicyResponse === "silent-hello") return
           if (request.operation === "hello")
             socket.end(
               `${JSON.stringify({ version: 1, status: "ready", lifetime: "owned", pid: process.pid, build: "/fixture" })}\n`
@@ -839,6 +843,7 @@ describe("post-edit policy read names why no policy is available", () => {
 
   it.each([
     ["no resident endpoint", "absent", "resident-unavailable"],
+    ["a resident that never answers the hello", "silent-hello", "resident-unreachable"],
     ["an obsolete resident lifetime", { status: "obsolete-lifetime" }, "resident-replaced"],
     ["an incompatible hook contract", { status: "update-required", warn: false }, "resident-replaced"]
   ] as const)("names %s", async (_case, response, reason) => {
