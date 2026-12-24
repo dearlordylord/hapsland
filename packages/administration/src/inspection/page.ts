@@ -399,7 +399,7 @@ function diagnosticLabel(diagnostic) {
     'permit-late': 'Pre-edit hook registered too late (host was slow)',
     'permit-expired': 'Pre-edit registration expired before the edit finished',
     'permit-rejected': 'Pre-edit registration was refused by the resident',
-    'root-changed': 'Repository root changed after the pre-edit hook',
+    'root-changed': 'Repository root changed after the pre-edit hook found it',
     'resident-unavailable': 'No resident was listening when the edit finished',
     'resident-unreachable': 'Resident was running but did not answer in time',
     'resident-replaced': 'Resident was being replaced, or its hook contract differs from the installed hooks'

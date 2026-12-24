@@ -412,12 +412,12 @@ const residentRegisterEdit = Effect.fn("ResidentRuntime.registerEdit")(function*
   const identity = editPermitIdentity(request.root, request.advicee)
   const capture = yield* residentRegistrationSettings(deps, request, group)
   if (capture === undefined) {
-    yield* deps.residentComposedDelivery.rejectEditRegistration(group, identity)
+    yield* deps.residentComposedDelivery.rejectEditRegistration(group, identity, "rejected")
     return residentResponse({ status: "rejected-stale", reason: "InvalidConfiguration" })
   }
   const snapshot = yield* residentPreEditSnapshot(deps, request.root, capture)
   if (snapshot === undefined) {
-    yield* deps.residentComposedDelivery.rejectEditRegistration(group, identity)
+    yield* deps.residentComposedDelivery.rejectEditRegistration(group, identity, "root-changed")
     return residentResponse({ status: "rejected-stale" })
   }
   const decision = yield* deps.residentComposedDelivery.registerEditDecision(
@@ -614,7 +614,8 @@ const editPolicyRefusalReasons = {
   missing: "permit-missing",
   late: "permit-late",
   expired: "permit-expired",
-  rejected: "permit-rejected"
+  rejected: "permit-rejected",
+  "root-changed": "root-changed"
 } as const satisfies Record<"missing" | EditRegistrationRefusal, ResidentEditPolicyRefusalReason>
 
 const residentHandleEditPolicy = Effect.fn("ResidentRuntime.handle.edit-policy")(function* (

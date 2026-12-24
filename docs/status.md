@@ -75,7 +75,7 @@ available, the edit is recorded as `edit-policy-unavailable` with one reason, an
 | `permit-late` | The pre-edit hook registered after its window; the host was slow |
 | `permit-expired` | The registration expired before the edit finished |
 | `permit-rejected` | The resident refused the registration |
-| `root-changed` | The repository root changed between the two hooks |
+| `root-changed` | The repository at the edit's root changed after the pre-edit hook found it. The resident detects this when it registers the edit or when the post-edit hook reads the policy |
 | `resident-unavailable` | No resident was listening when the edit finished |
 | `resident-unreachable` | A resident was running but did not answer usably in time, for example while saturated. The read waits at most half of the post-edit hook's remaining time and leaves the rest for admission |
 | `resident-replaced` | The resident was being replaced during the read, or its hook contract differs from the installed hooks. A restart before the read shows as `permit-missing` |

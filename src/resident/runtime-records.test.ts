@@ -227,12 +227,12 @@ describe("edit registration refusals", () => {
         false
       )
       expect(yield* delivery.editRegistrationRefusal("agent", "full")).toBe("rejected")
-      yield* delivery.rejectEditRegistration("agent", "unreadable")
+      yield* delivery.rejectEditRegistration("agent", "unreadable", "rejected")
       expect(yield* delivery.editRegistrationRefusal("agent", "unreadable")).toBe("rejected")
 
       yield* delivery.expirePermits(200 + EDIT_PERMIT_EXPIRY_MS)
       expect(yield* delivery.editRegistrationRefusal("agent", "first")).toBe("expired")
-      yield* delivery.rejectEditRegistration("agent", "fresh")
+      yield* delivery.rejectEditRegistration("agent", "fresh", "rejected")
       yield* delivery.registerEditDecision(
         "agent",
         "fresh",
@@ -241,7 +241,7 @@ describe("edit registration refusals", () => {
         301 + EDIT_PERMIT_EXPIRY_MS
       )
       expect(yield* delivery.editRegistrationRefusal("agent", "fresh")).toBeUndefined()
-      yield* delivery.rejectEditRegistration("agent", "fresh")
+      yield* delivery.rejectEditRegistration("agent", "fresh", "rejected")
       expect(yield* delivery.admitEdit("agent", "fresh", 302 + EDIT_PERMIT_EXPIRY_MS, true)).toBeDefined()
       expect(yield* delivery.editRegistrationRefusal("agent", "fresh")).toBeUndefined()
     })
@@ -278,7 +278,7 @@ describe("edit registration refusals", () => {
     Effect.gen(function* () {
       const delivery = (yield* makeResidentState()).delivery()
       for (let index = 0; index <= MAX_REGISTRATION_REFUSALS; index++)
-        yield* delivery.rejectEditRegistration("agent", `edit-${index}`)
+        yield* delivery.rejectEditRegistration("agent", `edit-${index}`, "rejected")
       expect(yield* delivery.editRegistrationRefusal("agent", "edit-0")).toBeUndefined()
       expect(yield* delivery.editRegistrationRefusal("agent", "edit-1")).toBe("rejected")
       expect(yield* delivery.editRegistrationRefusal("agent", `edit-${MAX_REGISTRATION_REFUSALS}`)).toBe("rejected")

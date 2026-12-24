@@ -8,7 +8,7 @@ import type { ReviewSettingsSnapshot } from "@hapsland/review-definition/runtime
 /** Shared round and source-free handoff state for every agent runtime. */
 export const MAX_BACKGROUND_WAITERS = 64
 export const MAX_REGISTRATION_REFUSALS = 256
-export type EditRegistrationRefusal = "late" | "expired" | "rejected"
+export type EditRegistrationRefusal = "late" | "expired" | "rejected" | "root-changed"
 export const BACKGROUND_WAITER_EXPIRY_MS = 20_000
 export const VIRTUAL_ROUND_QUIET_MS = DEFAULT_VIRTUAL_ROUND_QUIET_MS
 /** Settings retained for an active virtual round, not the round's identity or complete state. */
