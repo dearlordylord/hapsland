@@ -66,6 +66,7 @@ export async function checkRuntimeClock() {
     process.exit(0)
   }
   assert.equal(process.platform, "linux", "installed clock witness requires Linux process-ownership evidence")
+  const { decodeCurrentResidentRequest } = await import("@hapsland/resident-transport/resident/protocol")
   const root = mkdtempSync(join(tmpdir(), "hapsland-clock-conformance-"))
   const directory = join(root, "runtime")
   const bunVariant = declaration.variants.find((variant) => variant.name === declaration.healthyResidentVariant)
@@ -88,8 +89,6 @@ export async function checkRuntimeClock() {
   })
   const closed = new Promise((done) => child.once("close", done))
   const pause = () => new Promise((done) => setTimeout(done, 20))
-  // Imported here so --source-only needs no compiled package.
-  const { decodeCurrentResidentRequest } = await import("@hapsland/resident-transport/resident/protocol")
   const ipc = (request) =>
     new Promise((done, reject) => {
       const encoded = JSON.stringify({ version: 1, ...request })
