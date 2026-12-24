@@ -115,6 +115,19 @@ it("is not ready when edits arrived whose pre-edit registration failed", async (
   )
 })
 
+it("points a missing pre-edit registration at outdated hooks before resident restarts", async () => {
+  const root = await makeGitFixture()
+  roots.push(root)
+  recordEdit(root, "missing", "permit-missing")
+  const human = status(root, "human")
+  expect(human.status, human.stderr).toBe(0)
+  expect(human.stdout).toContain(
+    "pre-edit hook: 1 edit not reviewed (permit-missing): no pre-edit (PreToolUse) registration arrived; " +
+      "if `hapsland doctor` reports outdated hook definitions, run `hapsland update` and restart the agent; " +
+      "otherwise the resident restarted or was still starting between the two hooks"
+  )
+})
+
 it("stays ready when edits were observed and only the resident was unavailable", async () => {
   const root = await makeGitFixture()
   roots.push(root)

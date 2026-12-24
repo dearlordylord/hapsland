@@ -24,7 +24,9 @@ const statusFileSelection = (settings: ReviewSettings | undefined): string =>
 
 type PreEditRegistrationRefusal = (typeof PRE_EDIT_REGISTRATION_REFUSAL_REASONS)[number]
 const preEditRefusalGuidance: Readonly<Record<PreEditRegistrationRefusal, string>> = {
-  "permit-missing": "no pre-edit (PreToolUse) registration arrived; re-run `hapsland setup` for this agent",
+  "permit-missing":
+    "no pre-edit (PreToolUse) registration arrived; if `hapsland doctor` reports outdated hook definitions, " +
+    "run `hapsland update` and restart the agent; otherwise the resident restarted or was still starting between the two hooks",
   "permit-late": "the pre-edit hook registered too late because the host was slow; check machine load",
   "permit-expired": "the pre-edit registration expired before the edit finished; check machine load",
   "permit-rejected": "the resident refused the pre-edit registration; run `hapsland doctor`"
