@@ -145,13 +145,16 @@ it.each([
   expect(human.stdout).toContain(`pre-edit hook: 1 edit not reviewed (${reason}): ${guidance}\n`)
 })
 
-it("stays ready when edits were observed and only the resident was unavailable", async () => {
-  const root = await makeGitFixture()
-  roots.push(root)
-  recordEdit(root, "reviewed")
-  recordEdit(root, "resident-down", "resident-unavailable")
-  expect(JSON.parse(status(root).stdout).readiness).toMatchObject({
-    status: "ready",
-    preEditHook: { status: "observed" }
-  })
-})
+it.each(["root-changed", "resident-unavailable", "resident-unreachable", "resident-replaced"] as const)(
+  "stays ready when an observed edit was refused with %s",
+  async (reason) => {
+    const root = await makeGitFixture()
+    roots.push(root)
+    recordEdit(root, "reviewed")
+    recordEdit(root, "refused", reason)
+    expect(JSON.parse(status(root).stdout).readiness).toMatchObject({
+      status: "ready",
+      preEditHook: { status: "observed" }
+    })
+  }
+)
