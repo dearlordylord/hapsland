@@ -167,6 +167,7 @@ export const makeDirectHookDispatch = (options: DirectHookOptions) => {
         const read = yield* readComposedEditPolicyEffect(
           single.root,
           single.advicee,
+          directHookDeadline,
           undefined,
           observation.candidates.flatMap((candidate, position) =>
             observation.candidateRoots?.[position]?.root === single.root

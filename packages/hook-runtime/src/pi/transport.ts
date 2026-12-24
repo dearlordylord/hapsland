@@ -3,7 +3,7 @@ import { resolve } from "node:path"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { adaptPiDirectEvent, adaptPiHookIdentity } from "@hapsland/native-observation/direct-event/pi-adapter"
-import { hookProcessStartedAt } from "@hapsland/resident-transport/resident/hook-clock"
+import { hookProcessStartedAt, preEditHookDeadlineMs } from "@hapsland/resident-transport/resident/hook-clock"
 import { resolveResidentPaths, type ResidentPaths } from "@hapsland/resident-transport/resident/paths"
 import {
   recordNativeMetadataEffect,
@@ -98,6 +98,8 @@ const close = Effect.fn("Pi.close")(function* ({ root, advicee, paths }: Context
 })
 const admitEdit = Effect.fn("Pi.admit")(function* (context: Context) {
   const { event, paths, options } = context
+  if (options.hostTimeoutMs === undefined) return undefined
+  const answerBy = hookProcessStartedAt + preEditHookDeadlineMs(options.hostTimeoutMs)
   let metadata: NativeEditMetadata | undefined
   let policy: import("@hapsland/resident-transport/resident/protocol").ResidentEditPolicy | undefined
   const observation = yield* adaptPiDirectEvent(event, {
@@ -105,7 +107,7 @@ const admitEdit = Effect.fn("Pi.admit")(function* (context: Context) {
       metadata = value
     },
     capturePolicy: (root, advicee, path) =>
-      readComposedEditPolicyEffect(root, advicee, paths, [path]).pipe(
+      readComposedEditPolicyEffect(root, advicee, answerBy, paths, [path]).pipe(
         Effect.map((read) => {
           if (read.status === "policy") policy = read.policy
           return editFilePolicyRead(read)
