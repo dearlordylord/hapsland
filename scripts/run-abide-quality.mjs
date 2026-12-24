@@ -15,7 +15,8 @@ import {
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { configuredRules } from "@hapsland/build-tooling/test-support/default-rules"
-import { commandHooks, preEditHostTimeoutFlag } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { commandHooks } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { harnessHookFlags } from "./harness-hook-flags.mjs"
 // Bounded, preregistered synthetic detection and native-agent comparison.
 
 const fixtureModule = resolve(
@@ -352,7 +353,7 @@ let native;try{native=JSON.parse(input)}catch{}
 const invocation=createHash('sha256').update(String(process.pid)+':'+at).digest('hex').slice(0,16);
 if(${deliveryDebug})appendFileSync(${JSON.stringify(cell.hookLog)},JSON.stringify({trace:'start',invocation,kind,at,event:native?.hook_event_name??null,tool:native?.tool_name??null})+'\\n');
 const env={...process.env,QUALITY_PHASE:kind,...(${deliveryDebug}?{QUALITY_DELIVERY_TRACE:${JSON.stringify(join(cell.temp, "delivery.jsonl"))},QUALITY_INVOCATION:invocation}:{})};
-const flags=${JSON.stringify(candidate)}==='hapsland'?(kind==='edit'?['--codex-hook','--controlled-writer','--composed-edit-hook']:['--composed-'+kind+'-hook','--composed-host=codex-cli',...(kind==='before-edit'?[${JSON.stringify(preEditHostTimeoutFlag(commandHooks.codex.beforeEdit.timeout * 1000))}]:[])]):[kind];
+const flags=${JSON.stringify(candidate)}==='hapsland'?${JSON.stringify(harnessHookFlags("codex"))}[kind]:[kind];
 const delay=kind==='edit'&&native?.tool_name==='apply_patch'?${debugEditDelayMs}:kind==='stop'?${debugStopDelayMs}:0;
 if(delay)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,delay);
 const script=${JSON.stringify(candidate)}==='hapsland'?${JSON.stringify(join(project, "packages/hook-entry/src/hook-main.ts"))}:${JSON.stringify(join(abideRoot, "dist/abide-hook.js"))};
