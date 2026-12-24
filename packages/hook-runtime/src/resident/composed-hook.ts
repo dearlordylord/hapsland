@@ -141,6 +141,11 @@ const submissionOutput = (
   return advice.findingCount > 0 ? { decision: "block", reason: message } : { systemMessage: message }
 }
 
+const noticeHooksWithoutHostTimeoutAreOutdated = Effect.gen(function* () {
+  const notice = yield* Effect.serviceOption(ResidentUpdateNotice)
+  if (Option.isSome(notice) && notice.value.eligible) yield* notice.value.record
+})
+
 export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (input: {
   readonly kind: ComposedHookKind
   readonly agentRuntime: ComposedHookHost
@@ -197,9 +202,7 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
     if (input.kind === "before-edit") {
       const hostTimeoutMs = input.hostTimeoutMs
       if (hostTimeoutMs === undefined) {
-        // Current catalog commands always pass the host timeout; its absence means outdated hooks.
-        const notice = yield* Effect.serviceOption(ResidentUpdateNotice)
-        if (Option.isSome(notice) && notice.value.eligible) yield* notice.value.record
+        yield* noticeHooksWithoutHostTimeoutAreOutdated
         return true
       }
       for (const targetRoot of context.editRoots ?? [root]) {

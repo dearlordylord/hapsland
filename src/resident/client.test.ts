@@ -829,7 +829,6 @@ describe("post-edit policy read names why no policy is available", () => {
     credentialEnvVar: "JEV_API_KEY",
     sessionAnalytics: false
   }
-  /** Timer callbacks on a loaded test host can run this late without changing the outcome. */
   const SCHEDULING_SLACK_MS = 500
   const readPolicy = async (
     editPolicyResponse: Record<string, unknown> | "silent" | "silent-hello" | "dropped-hello" | "absent",

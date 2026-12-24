@@ -422,7 +422,6 @@ it.effect("grants the hook update notice instead of registering a before-edit ho
         })
       )
     )
-    // The host program renders a granted notice into this write as model-visible context.
     expect(calls).toEqual(["notice", "write:{}"])
   })
 )

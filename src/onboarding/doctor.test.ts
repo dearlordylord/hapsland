@@ -113,6 +113,10 @@ describe("offline installed integration doctor", () => {
       return { result, check: result.checks.find((check) => check.stage === "hook-definitions") }
     }
     expect((await hookDefinitions()).check).toMatchObject({ status: "ready" })
+    const installedCodex = readFileSync(fakeCodex, "utf8")
+    writeFileSync(fakeCodex, installedCodex.replace("codex-cli 0.155.1", "codex-cli 0.160.0"), { mode: 0o700 })
+    expect((await hookDefinitions()).check).toMatchObject({ status: "ready" })
+    writeFileSync(fakeCodex, installedCodex, { mode: 0o700 })
     const hooksPath = join(codexHome, "hooks.json")
     const hooks = JSON.parse(readFileSync(hooksPath, "utf8"))
     const group = hooks.hooks.PreToolUse[0]

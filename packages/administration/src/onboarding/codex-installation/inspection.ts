@@ -11,7 +11,14 @@ import { type OwnershipRecord, readOwnership } from "./ownership.ts"
 import type { buildInputs } from "./runtime-inputs.ts"
 import { resolveInputs, probeRuntime, compatibility } from "./runtime-inputs.ts"
 import { validateToml } from "./hooks-feature.ts"
-import { currentCatalogGroups, markerCount, postToolUseGroups, isOwnedPostGroup, withComposedGroups } from "./hooks.ts"
+import {
+  catalogGroupsAtCodexVersion,
+  installedCodexVersion,
+  markerCount,
+  postToolUseGroups,
+  isOwnedPostGroup,
+  withComposedGroups
+} from "./hooks.ts"
 import { outdatedHookEvents } from "../hook-reconciliation.ts"
 import { Effect } from "effect"
 import { readJournal } from "./journal.ts"
@@ -33,14 +40,13 @@ const requireEnabledHooksFeature = (config: JsonObject) => {
     throw new Error("Codex hooks feature is missing or disabled")
 }
 
-/** Compare with what an update installs, keeping the installed Codex version so host upgrades do not count. */
 const outdatedCodexHooks = (hooks: JsonObject, group: unknown, inputs: ReturnType<typeof buildInputs>): string[] =>
   outdatedHookEvents(
     hooks,
-    currentCatalogGroups(
+    catalogGroupsAtCodexVersion(
       inputs.executable,
       inputs.entrypoint,
-      group,
+      installedCodexVersion(group),
       inputs.controlledReviewer,
       inputs.binding?.command
     ),

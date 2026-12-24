@@ -51,21 +51,19 @@ export const ownedGroup = (
     codexHookOptions(runtime, entrypoint, agentRuntimeVersion, controlledReviewer, bindingCommand)
   )
 
-/** Current catalog groups, keeping the Codex version flag of an installed PostToolUse group. */
-export const currentCatalogGroups = (
+export const installedCodexVersion = (installedPostGroup: unknown): string =>
+  /--codex-version=([^\s'"\\]+)/.exec(JSON.stringify(installedPostGroup))?.[1] ?? UNFLAGGED_CODEX_VERSION
+
+export const catalogGroupsAtCodexVersion = (
   runtime: string,
   entrypoint: string,
-  installedPostGroup: unknown,
+  agentRuntimeVersion: string,
   controlledReviewer: boolean,
   bindingCommand?: string
-) => {
-  const version =
-    /--codex-version=([^\s'"\\]+)/.exec(JSON.stringify(installedPostGroup))?.[1] ?? UNFLAGGED_CODEX_VERSION
-  return {
-    PostToolUse: ownedGroup(runtime, entrypoint, version, controlledReviewer, bindingCommand),
-    ...composedGroups(runtime, entrypoint, version, controlledReviewer, bindingCommand)
-  }
-}
+) => ({
+  PostToolUse: ownedGroup(runtime, entrypoint, agentRuntimeVersion, controlledReviewer, bindingCommand),
+  ...composedGroups(runtime, entrypoint, agentRuntimeVersion, controlledReviewer, bindingCommand)
+})
 
 export const markerCount = (value: unknown): number => {
   if (typeof value === "string") return value.includes(OWNED_MARKER) ? 1 : 0

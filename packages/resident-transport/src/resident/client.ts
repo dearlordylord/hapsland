@@ -438,15 +438,14 @@ const dispatchUsesCredential = (controlled: ReturnType<typeof controlledDispatch
   controlled === null || controlled.requireCredential === true
 
 const refusedEditPolicy = (reason: EditPolicyRefusalReason) => ({ status: "refused", reason }) as const
-/** Only a failure before the socket connects means no resident is running; any later one is a resident that did not answer. */
-const failedEditPolicyRequest = (error: ResidentIpcError | ResidentEndpointError) =>
-  refusedEditPolicy(
-    error._tag === "ResidentEndpointError" || error.reason === "not-listening"
-      ? "resident-unavailable"
-      : error.reason === "update-required"
-        ? "resident-replaced"
-        : "resident-unreachable"
-  )
+const neverConnected = (error: ResidentIpcError | ResidentEndpointError) =>
+  error._tag === "ResidentEndpointError" || error.reason === "not-listening"
+const failedEditPolicyRequest = (error: ResidentIpcError | ResidentEndpointError) => {
+  if (neverConnected(error)) return refusedEditPolicy("resident-unavailable")
+  if (error._tag === "ResidentIpcError" && error.reason === "update-required")
+    return refusedEditPolicy("resident-replaced")
+  return refusedEditPolicy("resident-unreachable")
+}
 const editPolicyRead = (response: ResidentResponse): EditPolicyRead<ResidentEditPolicy> => {
   switch (response.status) {
     case "edit-policy":
@@ -463,10 +462,9 @@ const editPolicyRead = (response: ResidentResponse): EditPolicyRead<ResidentEdit
   }
 }
 
-/**
- * The read and the admission after it are each one readiness check and one request to the same
- * resident, so the read spends at most half of the time left before the hook's deadline.
- */
+const readByLeavingHalfForAdmission = (startedAt: number, deadlineAt: number) =>
+  startedAt + (deadlineAt - startedAt) / 2
+
 export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readComposedEditPolicy")(function* (
   root: string,
   advicee: DirectAdvicee,
@@ -477,7 +475,7 @@ export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readCompos
   const resolved = paths ?? (yield* resolveResidentPaths().pipe(Effect.catch(() => Effect.succeed(undefined))))
   if (resolved === undefined) return refusedEditPolicy("resident-unavailable")
   const startedAt = yield* monotonicMillis
-  const readBy = startedAt + (deadlineAt - startedAt) / 2
+  const readBy = readByLeavingHalfForAdmission(startedAt, deadlineAt)
   const remaining = monotonicMillis.pipe(Effect.map((now) => readBy - now))
   const helloMs = yield* remaining
   if (helloMs <= 0) return refusedEditPolicy("resident-unreachable")
@@ -574,7 +572,6 @@ export type CollectedAdvice = {
   readonly findingCount: number
 }
 
-/** Readiness and the admit request both finish by the caller's hook deadline. */
 export const admitObservationEffect = Effect.fn("ResidentClient.admitObservation")(function* (
   observation: DirectObservation,
   controlledWriter: boolean,

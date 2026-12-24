@@ -1088,14 +1088,13 @@ const inspectComposedOwnership = (settings: JsonObject, record: OwnedRecord | un
   withComposedGroup(settings, "SubagentStop", undefined, record.composed.subagentStopDigest)
   withComposedGroup(settings, "UserPromptSubmit", undefined, record.composed.promptDigest)
 }
-/** Compare with what an update installs, keeping the installed Claude version flag so host upgrades do not count. */
 const outdatedClaudeHooks = (settings: JsonObject, input: ClaudeInputs, current: OwnedHookGroup): string[] => {
-  const versionFlag = /--claude-version=[^\s'"\\]+/.exec(JSON.stringify(current.group))?.[0]
+  const installedVersionFlag = /--claude-version=[^\s'"\\]+/.exec(JSON.stringify(current.group))?.[0]
   const options = {
     command: input.hookCommand,
     editMarker: MARKER,
     composedMarker: COMPOSED_MARKER,
-    ...(versionFlag === undefined ? {} : { versionFlag })
+    ...(installedVersionFlag === undefined ? {} : { versionFlag: installedVersionFlag })
   }
   const catalog = Object.fromEntries(
     CLAUDE_OWNED_EVENTS.map((event) => [event, commandHookGroup("claude", event, options)])

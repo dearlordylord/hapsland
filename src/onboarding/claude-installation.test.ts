@@ -792,6 +792,20 @@ describe("Claude installation lifecycle", () => {
     expect(await hookDefinitions()).toMatchObject({ status: "ready" })
   })
 
+  it("keeps hook definitions ready when only the Claude version changes after install", async () => {
+    const { home, claudeExecutable } = fixture("2.1.293 (Claude Code)")
+    const request = { claudeHome: home, claudeExecutable }
+    await runInstallation(
+      installClaudeIntegration({
+        ...request,
+        proposalDigest: digestOf(await runPreview(previewClaudeInstallation(request)))
+      })
+    )
+    writeFileSync(claudeExecutable, "#!/bin/sh\nprintf '%s\\n' '2.1.357 (Claude Code)'\n")
+    const diagnosis = await runPreview(diagnoseClaudeIntegration({ ...request, cwd: home }))
+    expect(diagnosis.checks.find((check) => check.stage === "hook-definitions")).toMatchObject({ status: "ready" })
+  })
+
   it("installs an untested stable Claude version and passes it to every hook", async () => {
     const { home, claudeExecutable } = fixture("2.1.293 (Claude Code)")
     const request = { claudeHome: home, claudeExecutable }

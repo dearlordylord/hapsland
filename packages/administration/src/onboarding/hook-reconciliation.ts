@@ -93,7 +93,6 @@ export const reconcileOwnedEvent = (
   return replaceEventGroups(root, hooks, event, groups)
 }
 
-/** Marked handlers of one event, kept in their native groups. */
 export const markedHookGroups = (
   root: Record<string, unknown>,
   event: string,
@@ -111,7 +110,6 @@ export const markedHookGroups = (
   })
 }
 
-/** Events whose marked handlers differ from the groups the current hook catalog installs. */
 export const outdatedHookEvents = (
   root: Record<string, unknown>,
   current: Readonly<Record<string, unknown>>,
