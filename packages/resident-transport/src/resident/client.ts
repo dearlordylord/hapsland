@@ -384,7 +384,8 @@ export const ensureResidentEffect = Effect.fn("ResidentClient.ensureResident")(f
 
 /** Read-only bounded probe. Unlike ensureResident, this never launches or repairs a resident. */
 export const inspectResidentEffect = Effect.fn("ResidentClient.inspectResident")(function* (
-  paths: ResidentPaths | undefined = undefined
+  paths: ResidentPaths | undefined = undefined,
+  timeoutMs = 250
 ): Effect.fn.Return<
   { readonly available: boolean; readonly lifetime?: string; readonly pid?: number; readonly build?: string },
   ResidentIpcError | ResidentEndpointError
@@ -393,7 +394,7 @@ export const inspectResidentEffect = Effect.fn("ResidentClient.inspectResident")
   const response = yield* residentRequestEffect(
     paths,
     { requestRoute: "shared", operation: "hello" },
-    Math.min(250, CLIENT_REQUEST_DEADLINE_MS)
+    Math.min(timeoutMs, CLIENT_REQUEST_DEADLINE_MS)
   ).pipe(Effect.catch(() => Effect.succeed(undefined)))
   return response?.status === "ready"
     ? { available: true, lifetime: response.lifetime, pid: response.pid, build: response.build }
@@ -962,16 +963,22 @@ export const retireComposedFinishPermitsEffect = Effect.fn("ResidentClient.retir
   root: string,
   advicee: DirectAdvicee,
   startedAt: number,
+  answerBy: number,
   paths: ResidentPaths | undefined = undefined
 ) {
   paths ??= yield* resolveResidentPaths()
-  const owner = yield* inspectResidentEffect(paths)
+  const remaining = monotonicMillis.pipe(Effect.map((now) => answerBy - now))
+  const helloMs = yield* remaining
+  if (helloMs <= 0) return false
+  const owner = yield* inspectResidentEffect(paths, helloMs)
   const lifetime = inspectedLifetime(owner)
   if (lifetime === undefined) return false
+  const requestMs = yield* remaining
+  if (requestMs <= 0) return false
   const response = yield* residentRequestEffect(
     paths,
     { requestRoute: "shared", operation: "retire-finish-permits", lifetime, root, advicee, startedAt },
-    250
+    requestMs
   )
   return response.status === "advanced"
 })

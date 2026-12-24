@@ -122,8 +122,14 @@ const promptMarker = Effect.fn("ComposedHook.promptMarker")(function* (
   return yield* claudePromptMarker(event)
 })
 const admissionGrace = (agentRuntime: ComposedHookHost): number => (agentRuntime === "claude-code" ? 5_000 : 2_000)
+// Abandoned permits that the Interrupt hook fails to retire stay until the next Stop, and every
+// post-edit hook in the next turn waits seconds on them. The retirement therefore spends the hook's
+// whole budget rather than a best-effort 250 ms: the catalog gives Interrupt 5 s, and answering by
+// 4 s leaves a second for the process to exit under load.
+const INTERRUPT_HOOK_DEADLINE_MS = 4_000
 const hookDuration = (kind: ComposedHookKind, hostTimeoutMs: number | undefined): number => {
   if (kind === "background") return 20_000
+  if (kind === "interrupt") return INTERRUPT_HOOK_DEADLINE_MS
   if (kind === "before-edit" && hostTimeoutMs !== undefined) return preEditHookDeadlineMs(hostTimeoutMs)
   return kind === "stop" ? 4_200 : 2_500
 }
@@ -145,7 +151,12 @@ const submissionOutput = (
   return advice.findingCount > 0 ? { decision: "block", reason: message } : { systemMessage: message }
 }
 
-// The Interrupt reasons after which Claude Code 2.1.357 was observed to have settled the turn's edits.
+// Claude Code's hook reference defines both reasons as ends of the main turn: `stop` is Esc, Ctrl+C
+// or a stop request, and `permission_denied` is a denial that ends the turn, including Esc at a
+// permission prompt. Claude Code 2.1.357 was observed to have settled the turn's edits after both,
+// so retirement keys on `reason` alone, whoever denied (`source`, observed `user`) and wherever
+// (`via`, observed `terminal`). A denial sent with feedback typed after Tab does not end the turn
+// and fires no Interrupt; that edit's permit waits for the turn's Stop.
 const settledInterruptReasons: ReadonlySet<unknown> = new Set(["permission_denied", "stop"])
 
 const noticeHooksWithoutHostTimeoutAreOutdated = Effect.gen(function* () {
@@ -228,7 +239,7 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
       return true
     }
     if (input.kind === "interrupt") {
-      yield* retireComposedFinishPermitsEffect(root, advicee, runtime.startedAt, paths).pipe(
+      yield* retireComposedFinishPermitsEffect(root, advicee, runtime.startedAt, deadlineAt, paths).pipe(
         Effect.catch(() => Effect.succeed(false))
       )
       return true
