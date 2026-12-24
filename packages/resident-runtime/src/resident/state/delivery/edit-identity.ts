@@ -76,7 +76,7 @@ export const deliveryEditIdentity = (
 
   function finishPermit(key: string, reason: CompletedEditReason): void {
     state.permits.delete(key)
-    if (reason === "expired") recordRefusal(key, "expired")
+    if (reason === "expired") recordRefusal(key, "permit-expired")
     else forgetRefusal(key)
     const tool = state.toolIds.get(editDigest(key))
     if (tool === undefined) throw new Error("missing completed edit identity")

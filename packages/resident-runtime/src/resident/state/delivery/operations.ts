@@ -158,6 +158,7 @@ export {
   assertDeliveryState,
   MAX_BACKGROUND_WAITERS,
   MAX_REGISTRATION_REFUSALS,
+  UNREGISTERED_EDIT_REFUSAL,
   BACKGROUND_WAITER_EXPIRY_MS,
   VIRTUAL_ROUND_QUIET_MS
 } from "./model.ts"
@@ -167,7 +168,7 @@ export type {
   DeliverySurface,
   EditAdmission,
   EditPermit,
-  EditRegistrationRefusal,
+  RegistrationCheckRefusal,
   RepeatEditDiagnostic
 } from "./model.ts"
 export { deliveryView } from "./view.ts"
