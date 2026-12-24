@@ -169,6 +169,43 @@ describe("checked local graph budget authority", () => {
     })
   )
 
+  it.effect("keeps counting work after a supporting declaration exceeds a local limit", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      yield* Effect.promise(() =>
+        put(
+          root,
+          "a.ts",
+          "import type { Deep } from './deep'; import type { Next } from './next'; interface A { deep: Deep; next: Next }"
+        )
+      )
+      yield* Effect.promise(() =>
+        put(
+          root,
+          "deep.ts",
+          "export interface Deep { one: One } interface One { two: Two } interface Two { three: Three } interface Three { value: string }"
+        )
+      )
+      yield* Effect.promise(() => put(root, "next.ts", "export interface Next { value: string }"))
+      const observation = yield* adaptCodexDirectEvent(addEvent(root, ["a.ts"]))
+      if (observation === undefined) throw new Error("fixture adaptation failed")
+      const selected = yield* eligibleNamedPath(root, "a.ts", DEFAULT_DIRECT_FILE_POLICY, observation.rootIdentity)
+      if (selected === undefined) throw new Error("root was not eligible")
+      const captureResult = yield* captureStable(root, selected, {}, observation.rootIdentity)
+      if (captureResult.status !== "captured") throw new Error("root capture failed")
+      const unit = yield* resolveGraphUnit("a.ts", captureResult.capture, "A", {
+        root,
+        rootIdentity: observation.rootIdentity,
+        policy: DEFAULT_DIRECT_FILE_POLICY,
+        limits: { ...GRAPH_LIMIT_CEILINGS, depth: 3 }
+      })
+      expect(unit?.root.references.map(({ kind, site }) => [site.symbol, kind])).toEqual([
+        ["Deep", "omitted"],
+        ["Next", "expanded"]
+      ])
+    })
+  )
+
   it.effect("sends measured oversized supporting bytes to Bend before parsing", () =>
     Effect.gen(function* () {
       const root = yield* Effect.promise(makeGitFixture)
