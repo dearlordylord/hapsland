@@ -4,12 +4,11 @@ import {
   postToolUseGroups,
   isOwnedPostGroup,
   markerCount,
-  ownedGroup,
+  codexHookGroups,
   addOwnedHook,
   replaceOwnedHook,
   preserveHookFormatting,
-  withComposedGroups,
-  composedGroups
+  withComposedGroups
 } from "../hooks.ts"
 import { hookFingerprint, OWNED_MARKER, COMPOSED_MARKER } from "../hook-identity.ts"
 import { retainedHookSubset, removeMarkedHandlers } from "../../hook-reconciliation.ts"
@@ -95,13 +94,8 @@ export const makeInstallPlan = (request: InstallationRequest, inputs: ReturnType
   const ownership = snapshot(inputs.paths.ownership)
   const resetJournal = request.reinstall ? snapshot(inputs.paths.journal) : undefined
   const existingRecord = existingInstallOwnership(inputs.paths.ownership, request.reinstall)
-  const group = ownedGroup(
-    inputs.executable,
-    inputs.entrypoint,
-    inputs.codex.version,
-    inputs.controlledReviewer,
-    inputs.binding?.command
-  )
+  const targetGroups = codexHookGroups(inputs)
+  const group = targetGroups.PostToolUse
   const fingerprint = hookFingerprint(group)
   const originalRoot = parseJsonObject(hooks)
   const hookRoot = request.reinstall
@@ -115,13 +109,7 @@ export const makeInstallPlan = (request: InstallationRequest, inputs: ReturnType
     hooks,
     withComposedGroups(
       nextHooksRoot,
-      composedGroups(
-        inputs.executable,
-        inputs.entrypoint,
-        inputs.codex.version,
-        inputs.controlledReviewer,
-        inputs.binding?.command
-      ),
+      targetGroups,
       request.reinstall ? undefined : existingRecord?.composedFingerprints,
       true,
       existingRecord?.hookGroups

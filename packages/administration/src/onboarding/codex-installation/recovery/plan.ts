@@ -2,7 +2,7 @@ import { isObject } from "../configuration-values.ts"
 import { HOOKS_FEATURE_FINGERPRINT } from "../hooks-feature.ts"
 import { type Journal } from "../journal.ts"
 import type { buildInputs } from "../runtime-inputs.ts"
-import { ownedGroup, composedGroups } from "../hooks.ts"
+import { codexHookGroups } from "../hooks.ts"
 import { hookFingerprint } from "../hook-identity.ts"
 
 const decodedOwnershipContent = (content: string | null) => {
@@ -49,23 +49,11 @@ export const recoveryPlan = (journal: Journal, inputs: ReturnType<typeof buildIn
   const configChange = byPath.get(inputs.paths.config)
   const hooksChange = byPath.get(inputs.paths.hooks)
   const ownershipChange = byPath.get(inputs.paths.ownership)
-  const targetGroup = ownedGroup(
-    inputs.executable,
-    inputs.entrypoint,
-    inputs.codex.version,
-    inputs.controlledReviewer,
-    inputs.binding?.command
-  )
+  const targetGroups = codexHookGroups(inputs)
+  const targetGroup = targetGroups.PostToolUse
   const targetFingerprint = hookFingerprint(targetGroup)
   const priorOwnership = decodedOwnershipContent(ownershipChange?.beforeContent ?? null)
   const priorComposed = recoveryComposedFingerprints(priorOwnership)
-  const targetComposed = composedGroups(
-    inputs.executable,
-    inputs.entrypoint,
-    inputs.codex.version,
-    inputs.controlledReviewer,
-    inputs.binding?.command
-  )
   const priorFeatureOwned = recoveryFeatureOwned(priorOwnership, inputs.paths.config)
   return {
     configChange,
@@ -75,7 +63,7 @@ export const recoveryPlan = (journal: Journal, inputs: ReturnType<typeof buildIn
     targetFingerprint,
     priorOwnership,
     priorComposed,
-    targetComposed,
+    targetComposed: targetGroups,
     priorFeatureOwned
   }
 }

@@ -7,11 +7,10 @@ import {
   postToolUseGroups,
   isOwnedPostGroup,
   markerCount,
-  ownedGroup,
+  codexHookGroups,
   preserveHookFormatting,
   withComposedGroups,
-  replaceOwnedHook,
-  composedGroups
+  replaceOwnedHook
 } from "../hooks.ts"
 import { hookFingerprint } from "../hook-identity.ts"
 import { retainedHookSubset } from "../../hook-reconciliation.ts"
@@ -94,25 +93,14 @@ export const makeUpdatePlan = (request: InstallationRequest, inputs: ReturnType<
   const hooks = snapshot(inputs.paths.hooks)
   const hookRoot = parseJsonObject(hooks)
   validateUpdateHook(hookRoot, record)
-  const targetGroup = ownedGroup(
-    inputs.executable,
-    inputs.entrypoint,
-    inputs.codex.version,
-    inputs.controlledReviewer,
-    inputs.binding?.command
-  )
+  const targetGroups = codexHookGroups(inputs)
+  const targetGroup = targetGroups.PostToolUse
   const targetFingerprint = hookFingerprint(targetGroup)
   const nextHooks = preserveHookFormatting(
     hooks,
     withComposedGroups(
       replaceOwnedHook(hookRoot, targetGroup),
-      composedGroups(
-        inputs.executable,
-        inputs.entrypoint,
-        inputs.codex.version,
-        inputs.controlledReviewer,
-        inputs.binding?.command
-      ),
+      targetGroups,
       record.composedFingerprints,
       true,
       record.hookGroups

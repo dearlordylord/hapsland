@@ -4,7 +4,7 @@ import type { buildInputs } from "../runtime-inputs.ts"
 import { packagedRuntimeEntrypoints, resolveInputs, compatibility } from "../runtime-inputs.ts"
 import { commandFromEntrypoint } from "@hapsland/runtime-environment/runtime/package-runtime"
 import { commandHooks } from "@hapsland/runtime-environment/runtime/hook-catalog"
-import { ownedGroup, composedGroups } from "../hooks.ts"
+import { codexHookGroups } from "../hooks.ts"
 import { type InstallationRequest, RESULT_VERSION } from "../request.ts"
 import { type Journal, readJournal } from "../journal.ts"
 import { validateJournalScope } from "../recovery/scope.ts"
@@ -37,29 +37,8 @@ export const ownedChanges = (inputs: ReturnType<typeof buildInputs>) => ({
           file: inputs.paths.hooks,
           event: "PostToolUse",
           matcher: commandHooks.codex.afterEdit.matcher,
-          handlers: ownedGroup(
-            inputs.executable,
-            inputs.entrypoint,
-            inputs.codex.version,
-            inputs.controlledReviewer,
-            inputs.binding?.command
-          ).hooks,
-          groups: {
-            PostToolUse: ownedGroup(
-              inputs.executable,
-              inputs.entrypoint,
-              inputs.codex.version,
-              inputs.controlledReviewer,
-              inputs.binding?.command
-            ),
-            ...composedGroups(
-              inputs.executable,
-              inputs.entrypoint,
-              inputs.codex.version,
-              inputs.controlledReviewer,
-              inputs.binding?.command
-            )
-          }
+          handlers: codexHookGroups(inputs).PostToolUse.hooks,
+          groups: codexHookGroups(inputs)
         }
       }
     : {}),

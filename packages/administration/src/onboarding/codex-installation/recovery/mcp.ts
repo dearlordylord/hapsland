@@ -16,8 +16,7 @@ import {
   validateOwnedHooksFeatureRemoval
 } from "../hooks-feature.ts"
 import {
-  ownedGroup,
-  composedGroups,
+  codexHookGroups,
   withComposedGroups,
   addOwnedHook,
   replaceOwnedHook,
@@ -135,22 +134,11 @@ export const validateMcpRecovery = (journal: Journal, inputs: Inputs): boolean =
     const root = parseJsonObject(hooksBefore)
     let expected: Record<string, unknown>
     if (targetHooks) {
-      const group = ownedGroup(
-        inputs.executable,
-        inputs.entrypoint,
-        inputs.codex.version,
-        inputs.controlledReviewer,
-        inputs.binding?.command
-      )
+      const targetGroups = codexHookGroups(inputs)
+      const group = targetGroups.PostToolUse
       expected = withComposedGroups(
         postToolUseGroups(root).some(isOwnedPostGroup) ? replaceOwnedHook(root, group) : addOwnedHook(root, group),
-        composedGroups(
-          inputs.executable,
-          inputs.entrypoint,
-          inputs.codex.version,
-          inputs.controlledReviewer,
-          inputs.binding?.command
-        ),
+        targetGroups,
         before?.composedFingerprints,
         true,
         before?.hookGroups
@@ -217,13 +205,7 @@ export const validateMcpRecovery = (journal: Journal, inputs: Inputs): boolean =
     if (ownerChange.afterContent !== null) throw new Error("MCP removal recovery must remove its record")
   } else {
     if (after === undefined) throw new Error("MCP recovery must record the selected integrations")
-    const group = ownedGroup(
-      inputs.executable,
-      inputs.entrypoint,
-      inputs.codex.version,
-      inputs.controlledReviewer,
-      inputs.binding?.command
-    )
+    const group = codexHookGroups(inputs).PostToolUse
     const base = makeOwnershipRecord(selectedInputs, targetHooks ? hookFingerprint(group) : "", featureOwned)
     const { hookGroups: _groups, composedFingerprints: _composed, ...plain } = base
     const target = targetHooks ? base : { ...plain, owned: [] }

@@ -1,69 +1,37 @@
 import { commandTokens } from "@hapsland/runtime-environment/runtime/package-runtime"
 import { OWNED_MARKER, COMPOSED_MARKER, hookFingerprint } from "./hook-identity.ts"
-import { commandHookGroup } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import {
+  commandHookGroups,
+  hostVersionFlag,
+  installedHostVersion
+} from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { isObject, type JsonObject, parseJsonObject, encodeJson } from "./configuration-values.ts"
 import { type OwnershipRecord } from "./ownership.ts"
 import { reconcileOwnedEvent, canonicalJson as stableJson, retainedHookSubset } from "../hook-reconciliation.ts"
 import type { snapshot } from "./file-snapshots.ts"
+import type { buildInputs } from "./runtime-inputs.ts"
 
 const quoteShell = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
 const UNFLAGGED_CODEX_VERSION = "0.155.1"
 
-const codexHookOptions = (
-  runtime: string,
-  entrypoint: string,
-  agentRuntimeVersion: string,
-  controlledReviewer: boolean,
-  bindingCommand?: string
-) => ({
-  command: bindingCommand ?? commandTokens(runtime, entrypoint).map(quoteShell).join(" "),
-  editMarker: OWNED_MARKER,
-  composedMarker: COMPOSED_MARKER,
-  ...(agentRuntimeVersion === UNFLAGGED_CODEX_VERSION ? {} : { versionFlag: `--codex-version=${agentRuntimeVersion}` }),
-  controlledReviewer
-})
-
-export const composedGroups = (
-  runtime: string,
-  entrypoint: string,
-  agentRuntimeVersion: string,
-  controlledReviewer = false,
-  bindingCommand?: string
+export const codexHookGroups = (
+  inputs: ReturnType<typeof buildInputs>,
+  agentRuntimeVersion: string = inputs.codex.version
 ) => {
-  const options = codexHookOptions(runtime, entrypoint, agentRuntimeVersion, controlledReviewer, bindingCommand)
-  return {
-    PreToolUse: commandHookGroup("codex", "PreToolUse", options),
-    Stop: commandHookGroup("codex", "Stop", options),
-    SubagentStop: commandHookGroup("codex", "SubagentStop", options)
-  }
+  const { PostToolUse, ...composed } = commandHookGroups("codex", agentRuntimeVersion, {
+    command: inputs.binding?.command ?? commandTokens(inputs.executable, inputs.entrypoint).map(quoteShell).join(" "),
+    editMarker: OWNED_MARKER,
+    composedMarker: COMPOSED_MARKER,
+    ...(agentRuntimeVersion === UNFLAGGED_CODEX_VERSION
+      ? {}
+      : { versionFlag: hostVersionFlag("codex", agentRuntimeVersion) }),
+    controlledReviewer: inputs.controlledReviewer
+  })
+  return { PostToolUse, ...composed }
 }
 
-export const ownedGroup = (
-  runtime: string,
-  entrypoint: string,
-  agentRuntimeVersion = UNFLAGGED_CODEX_VERSION,
-  controlledReviewer = false,
-  bindingCommand?: string
-) =>
-  commandHookGroup(
-    "codex",
-    "PostToolUse",
-    codexHookOptions(runtime, entrypoint, agentRuntimeVersion, controlledReviewer, bindingCommand)
-  )
-
 export const installedCodexVersion = (installedPostGroup: unknown): string =>
-  /--codex-version=([^\s'"\\]+)/.exec(JSON.stringify(installedPostGroup))?.[1] ?? UNFLAGGED_CODEX_VERSION
-
-export const catalogGroupsAtCodexVersion = (
-  runtime: string,
-  entrypoint: string,
-  agentRuntimeVersion: string,
-  controlledReviewer: boolean,
-  bindingCommand?: string
-) => ({
-  PostToolUse: ownedGroup(runtime, entrypoint, agentRuntimeVersion, controlledReviewer, bindingCommand),
-  ...composedGroups(runtime, entrypoint, agentRuntimeVersion, controlledReviewer, bindingCommand)
-})
+  installedHostVersion("codex", installedPostGroup) ?? UNFLAGGED_CODEX_VERSION
 
 export const markerCount = (value: unknown): number => {
   if (typeof value === "string") return value.includes(OWNED_MARKER) ? 1 : 0
@@ -83,7 +51,7 @@ export const postToolUseGroups = (root: JsonObject): Array<unknown> => {
 
 export const withComposedGroups = (
   root: JsonObject,
-  target: ReturnType<typeof composedGroups> | undefined,
+  target: Pick<ReturnType<typeof codexHookGroups>, "PreToolUse" | "Stop" | "SubagentStop"> | undefined,
   expected: OwnershipRecord["composedFingerprints"],
   restoreMissing = false,
   expectedGroups?: Record<string, unknown>
