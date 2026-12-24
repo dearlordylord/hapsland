@@ -38,13 +38,13 @@ it.effect("bounds connection leases and fences foreign and duplicate release", (
 it.effect("publishes canonical cleanup and retirement together", () =>
   Effect.gen(function* () {
     const owner = yield* makeResidentState()
-    const outcome = yield* owner.runtime.cleanup(() => 10, 0)
+    const outcome = yield* owner.runtime.cleanup(() => 10)
     expect(outcome).toBe("cleaned")
     expect((yield* owner.runtime.snapshot()).lifecycle).toBe("retiring")
     expect((yield* owner.canonicalProjection()).dispatch.closed).toBe(true)
     expect(yield* owner.runtime.scheduleRetirement()).toBe(true)
     expect(yield* owner.runtime.scheduleRetirement()).toBe(false)
-    expect(yield* owner.runtime.cleanup(() => 10, 0)).toBe("busy")
+    expect(yield* owner.runtime.cleanup(() => 10)).toBe("busy")
   })
 )
 
@@ -53,14 +53,14 @@ it.effect("busy ownership does not retire the runtime or release reservations", 
     const owner = yield* makeResidentState()
     const reservation = (yield* owner.reserve("fixture", 10, "preparation"))!
     const before = yield* owner.canonicalProjection()
-    const outcome = yield* owner.runtime.cleanup(() => 10, 0)
+    const outcome = yield* owner.runtime.cleanup(() => 10)
     expect(outcome).toBe("busy")
     expect(yield* owner.canonicalProjection()).toEqual(before)
     expect((yield* owner.runtime.snapshot()).lifecycle).toBe("active")
     expect((yield* owner.snapshot()).bytes).toBe(10)
     expect(yield* owner.runtime.scheduleRetirement()).toBe(false)
     expect(yield* owner.release(reservation)).toBe(true)
-    expect(yield* owner.runtime.cleanup(() => 10, 0)).toBe("cleaned")
+    expect(yield* owner.runtime.cleanup(() => 10)).toBe("cleaned")
   })
 )
 
@@ -96,9 +96,9 @@ it.effect("two connected clients keep cleanup busy until one physically closes",
     const owner = yield* makeResidentState()
     const first = (yield* owner.runtime.openConnection(2))!
     yield* owner.runtime.openConnection(2)
-    expect(yield* owner.runtime.cleanup(() => 10, 0)).toBe("busy")
+    expect(yield* owner.runtime.cleanup(() => 10)).toBe("busy")
     yield* owner.runtime.releaseConnection(first)
-    expect(yield* owner.runtime.cleanup(() => 10, 0)).toBe("cleaned")
+    expect(yield* owner.runtime.cleanup(() => 10)).toBe("cleaned")
   })
 )
 
@@ -156,7 +156,7 @@ it.effect("retires the cached payload and its reservation with canonical cleanup
   Effect.gen(function* () {
     const { owner, reuse, key } = yield* cacheFixture
     expect((yield* owner.snapshot()).bytes).toBe(10)
-    expect(yield* owner.runtime.cleanup(() => 10, 0)).toBe("cleaned")
+    expect(yield* owner.runtime.cleanup(() => 10)).toBe("cleaned")
     expect(yield* reuse.get(key)).toBeUndefined()
     expect(yield* reuse.snapshot()).toEqual({ entries: 0, bytes: 0, pending: 0 })
     expect((yield* owner.snapshot()).bytes).toBe(0)
@@ -173,7 +173,7 @@ it.effect("refuses retirement when canonical cache ownership disagrees with the 
     yield* owner.transition({ kind: "cacheClear" })
     const before = yield* owner.canonicalProjection()
     const capacity = yield* owner.snapshot()
-    const outcome = yield* Effect.exit(owner.runtime.cleanup(() => 10, 0))
+    const outcome = yield* Effect.exit(owner.runtime.cleanup(() => 10))
     expect(outcome._tag).toBe("Failure")
     if (outcome._tag === "Failure") expect(Cause.pretty(outcome.cause)).toContain("native evaluation handles")
     expect(yield* owner.canonicalProjection()).toEqual(before)
@@ -192,7 +192,8 @@ describe("pre-edit permits and idle cleanup", () => {
       expect(yield* delivery.registerEditDecision("agent", "edit", 100, HOST_TIMEOUT_MS, 110)).toEqual({
         accepted: true
       })
-      expect(yield* owner.runtime.cleanup(() => 10, 100 + 31_000)).toBe("busy")
+      yield* delivery.expirePermits(100 + 31_000)
+      expect(yield* owner.runtime.cleanup(() => 10)).toBe("busy")
       expect((yield* owner.runtime.snapshot()).lifecycle).toBe("active")
       expect(yield* delivery.admitEdit("agent", "edit", 100 + 31_000, true)).toBeDefined()
     })
@@ -203,8 +204,10 @@ describe("pre-edit permits and idle cleanup", () => {
       const owner = yield* makeResidentState()
       const delivery = owner.delivery()
       yield* delivery.registerEditDecision("agent", "edit", 100, HOST_TIMEOUT_MS, 110)
-      expect(yield* owner.runtime.cleanup(() => 10, 100 + EDIT_PERMIT_EXPIRY_MS - 1)).toBe("busy")
-      expect(yield* owner.runtime.cleanup(() => 10, 100 + EDIT_PERMIT_EXPIRY_MS)).toBe("cleaned")
+      yield* delivery.expirePermits(100 + EDIT_PERMIT_EXPIRY_MS - 1)
+      expect(yield* owner.runtime.cleanup(() => 10)).toBe("busy")
+      yield* delivery.expirePermits(100 + EDIT_PERMIT_EXPIRY_MS)
+      expect(yield* owner.runtime.cleanup(() => 10)).toBe("cleaned")
       expect(yield* delivery.editRegistrationRefusal("agent", "edit")).toBe("expired")
     })
   )

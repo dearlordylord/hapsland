@@ -98,7 +98,8 @@ export const makeResidentRuntime = Effect.fn("ResidentRuntime.make")(function* (
     const now = residentNow()
     yield* workLifecycle.residentExpirePending(now)
     yield* workLifecycle.residentPruneNoticeCooldowns(now)
-    return yield* residentLedger.runtime.cleanup(logicalBytes, monotonicNow())
+    yield* resources.residentComposedDelivery.expirePermits(monotonicNow())
+    return yield* residentLedger.runtime.cleanup(logicalBytes)
   })
   const { collect, handle } = makeLocalResidentOperations({ lifetime, adviceCollection, responses, requests })
   const residentRun = Effect.fn("ResidentRuntime.run")((job: Job, sequence: number) =>
