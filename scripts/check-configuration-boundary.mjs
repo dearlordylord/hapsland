@@ -200,6 +200,11 @@ if (
   throw new Error("stable capture must scope native reads and buffers without an async workflow facade")
 }
 
+const claudeDoctor = read("packages/administration/src/onboarding/claude-doctor.ts")
+if (/Effect\.run(?:Sync|Promise|Fork)\(|\basync\b|process\.env/u.test(claudeDoctor)) {
+  throw new Error("Claude doctor must compose in the caller Effect runtime and configuration")
+}
+
 const doctor = read("packages/administration/src/onboarding/doctor.ts")
 if (
   /Effect\.run(?:Sync|Promise|Fork)\(|\basync\b|process\.env/u.test(doctor) ||

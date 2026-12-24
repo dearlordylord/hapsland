@@ -35,7 +35,6 @@ import {
 
 import { withInstallationLock } from "./installation-lock.ts"
 import { IntegrationSelection, resolveIntegrationSelection } from "./integration-selection.ts"
-import { diagnoseClaudeHookScope } from "./claude-hook-scope.ts"
 import {
   assertClaudeSkillDirectories,
   planClaudeMcp,
@@ -70,12 +69,6 @@ export interface ClaudeInstallationRequest {
   readonly proposalDigest?: string
   readonly reinstall?: boolean
   readonly integrations?: IntegrationSelection
-}
-
-export interface ClaudeDoctorRequest extends ClaudeInstallationRequest {
-  readonly cwd: string
-  /** Replaces the platform managed-settings directory. */
-  readonly managedSettingsDirectory?: string
 }
 
 const object = (value: unknown): value is JsonObject =>
@@ -1150,66 +1143,14 @@ export const inspectClaudeInstallation = Effect.fn("ClaudeInstallation.inspect")
   return inspect(request, yield* resolveInputs(request))
 })
 
-const hookDefinitionsCheck = (outdated: readonly string[]) =>
-  outdated.length === 0
-    ? { stage: "hook-definitions", status: "ready", observed: "installed hooks match this package" }
-    : {
-        stage: "hook-definitions",
-        status: "missing",
-        observed: `installed ${outdated.join(", ")} hooks predate this package`,
-        action: "run hapsland update claude, then restart Claude Code"
-      }
-export const diagnoseClaudeIntegration = Effect.fn("ClaudeInstallation.diagnose")(function* (
-  request: ClaudeDoctorRequest
+export const observeClaudeInstallation = Effect.fn("ClaudeInstallation.observe")(function* (
+  request: ClaudeInstallationRequest
 ) {
   const input = yield* resolveInputs(request)
-  const compatibility = ready(input)
-  const inspection = inspect(request, input)
-  const hookScope =
-    "integrations" in inspection && !inspection.integrations.hooks
-      ? []
-      : [
-          yield* diagnoseClaudeHookScope({
-            cwd: request.cwd,
-            userSettings: input.paths.settings,
-            ownedMarkers: [MARKER, COMPOSED_MARKER],
-            managedSettingsDirectory: request.managedSettingsDirectory
-          })
-        ]
-  const checks = [
-    { stage: "host", status: compatibility.host.supported ? "ready" : "unsupported", observed: compatibility.host },
-    {
-      stage: "runtime",
-      status: compatibility.runtime.observed === compatibility.runtime.required ? "ready" : "unsupported",
-      observed: compatibility.runtime
-    },
-    {
-      stage: "configuration-ownership",
-      status: inspection.status === "conflict" ? "conflict" : inspection.installed ? "ready" : "missing",
-      observed: inspection
-    },
-    ...hookScope,
-    ...("outdatedHooks" in inspection && inspection.outdatedHooks !== undefined
-      ? [hookDefinitionsCheck(inspection.outdatedHooks)]
-      : []),
-    {
-      stage: "native-trust",
-      status: "unknown",
-      observed: "Claude Code workspace trust and hook approval are host-owned"
-    },
-    { stage: "file-selection", status: "unknown", observed: "inspect effective file settings" }
-  ]
   return {
-    version: 1 as const,
-    operation: "doctor" as const,
-    status: checks.some(
-      (check) => check.status === "conflict" || check.status === "unsupported" || check.status === "missing"
-    )
-      ? ("not-ready" as const)
-      : ("unknown" as const),
-    offline: true as const,
-    readOnly: true as const,
-    providerCalls: 0 as const,
-    checks
+    userSettings: input.paths.settings,
+    ownedMarkers: [MARKER, COMPOSED_MARKER],
+    compatibility: ready(input),
+    inspection: inspect(request, input)
   }
 })

@@ -16,16 +16,17 @@ const claudeInstallationRequest = (operation: Extract<InstallationOperation, { h
 export const dispatchClaudeInstallation = Effect.fn("Cli.dispatchClaudeInstallation")(function* (
   operation: Extract<InstallationOperation, { host: "claude" }>
 ) {
+  if (operation.operation === "doctor") {
+    const { diagnoseClaudeIntegration } = yield* Effect.promise(() => import("../claude-doctor.ts"))
+    return yield* diagnoseClaudeIntegration({ ...claudeInstallationRequest(operation), cwd: operation.cwd })
+  }
   const {
-    diagnoseClaudeIntegration,
     previewClaudeInstallation,
     installClaudeIntegration,
     previewClaudeUpdate,
     updateClaudeIntegration,
     uninstallClaudeIntegration
   } = yield* Effect.promise(() => import("../claude-installation.ts"))
-  if (operation.operation === "doctor")
-    return yield* diagnoseClaudeIntegration({ ...claudeInstallationRequest(operation), cwd: operation.cwd })
   const claudeInstallationHandlers = {
     "install-preview": previewClaudeInstallation,
     install: installClaudeIntegration,

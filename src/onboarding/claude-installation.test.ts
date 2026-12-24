@@ -23,8 +23,8 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
+import { diagnoseClaudeIntegration } from "@hapsland/administration/onboarding/claude-doctor"
 import {
-  diagnoseClaudeIntegration,
   inspectClaudeInstallation,
   installClaudeIntegration,
   previewClaudeInstallation,

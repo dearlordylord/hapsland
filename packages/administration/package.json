@@ -88,6 +88,10 @@
       "types": "./dist/onboarding/atomic-installation-file.d.ts",
       "default": "./dist/onboarding/atomic-installation-file.js"
     },
+    "./onboarding/claude-doctor": {
+      "types": "./dist/onboarding/claude-doctor.d.ts",
+      "default": "./dist/onboarding/claude-doctor.js"
+    },
     "./onboarding/claude-installation": {
       "types": "./dist/onboarding/claude-installation.d.ts",
       "default": "./dist/onboarding/claude-installation.js"
