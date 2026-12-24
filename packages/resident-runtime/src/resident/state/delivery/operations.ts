@@ -66,7 +66,8 @@ export const deliveryOperations = (
     isDeciding: (...args) => submissionPolicy.isDeciding(...args),
     canonicalCommandAccepted: (...args) => finishOutput.canonicalCommandAccepted(...args),
     finishPermit: (...args) => editIdentity.finishPermit(...args),
-    currentStop: (...args) => roundClosure.currentStop(...args)
+    currentStop: (...args) => roundClosure.currentStop(...args),
+    bendTime: (...args) => clock.bendTime(...args)
   })
   const finishOutput = deliveryFinishOutput(state, canonicalOwner, {
     submissionAdviceId: (...args) => submission.submissionAdviceId(...args),

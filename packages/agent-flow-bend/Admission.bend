@@ -400,10 +400,32 @@ def release(+state: AdmissionState, +token: Nat) -> AdmissionResult:
     case AdmissionState{_, _, _, _, _, _, permits}:
       release.found(state, token, find_permit(token, permits))
 
-def retire_pending(state: AdmissionState) -> AdmissionState:
+def retires(+started_before: Maybe<&2, Nat>, +started: Nat) -> Bool:
+  match started_before:
+    case None{}:
+      True{}
+    case Some{cutoff}:
+      Nat.is_lt(started, cutoff)
+
+def unretired(+started_before: Maybe<&2, Nat>, permits: List<&2, Permit>) -> List<&2, Permit>:
+  match permits:
+    case Nil{}:
+      Nil{}
+    case +permit <> rest:
+      match permit:
+        case Permit{_, _, _, started, _}:
+          List.filter.put(
+            Permit,
+            permit,
+            unretired(started_before, rest),
+            Bool.not(retires(started_before, started))
+          )
+
+def retire_pending(state: AdmissionState, +started_before: Maybe<&2, Nat>) -> AdmissionState:
   match state:
-    case AdmissionState{partition, lifetime, round, active, closed_at, next_token, _}:
-      AdmissionState{partition, lifetime, round, active, closed_at, next_token, Nil{}}
+    case AdmissionState{partition, lifetime, round, active, closed_at, next_token, permits}:
+      AdmissionState{partition, lifetime, round, active, closed_at, next_token,
+        unretired(started_before, permits)}
 
 # The adapter measures the exact fractional deadline comparison. Bend decides
 # whether to keep the native permit and removes the matching source-free token.

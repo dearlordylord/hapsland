@@ -87,7 +87,8 @@ type CanonicalEvent is Data:
   ConsumePermit{partition: Nat, lifetime: Nat, token: Nat, tool: Nat, now: Nat}
   ReleasePermit{partition: Nat, lifetime: Nat, token: Nat}
   ExpirePermit{partition: Nat, lifetime: Nat, token: Nat, deadline_reached: Bool}
-  RetireFinishPermits{partition: Nat, lifetime: Nat, edits_settled: Bool}
+  RetireFinishPermits{partition: Nat, lifetime: Nat, edits_settled: Bool,
+    started_before: Maybe<&2, Nat>}
   ClosePermitRound{partition: Nat, lifetime: Nat, round: Nat, at: Nat}
   ForgetAdmission{partition: Nat, lifetime: Nat}
   OpenRound{partition: Nat, lifetime: Nat}
@@ -838,27 +839,28 @@ def expire_permit(+state: State, +partition: Nat, +lifetime: Nat,
     current_admission(state, partition, lifetime))
 
 def retire_finish_permits_settled(+state: State, +partition: Nat,
-    admission: Admission.AdmissionState) -> Step:
-  match admission:
-    case Admission.AdmissionState{_, _, _, _, _, _, +permits}:
-      Bool.pick(Step, List.is_empty(&2, Admission.Permit, permits),
-        Advanced{state, EventEstablished{PermitsRetired{0n}} <> Nil{}},
-        Advanced{with_admission(state, partition, Admission.retire_pending(admission)),
-          EventEstablished{PermitsRetired{List.length(&2, Admission.Permit, permits)}} <> Nil{}})
+    +started_before: Maybe<&2, Nat>, +admission: Admission.AdmissionState) -> Step:
+  +remaining = Admission.retire_pending(admission, started_before)
+  +retired = (Admission.pending_count(admission) - Admission.pending_count(remaining) : Nat)
+  Bool.pick(Step, Nat.is_eq(retired, 0n),
+    Advanced{state, EventEstablished{PermitsRetired{0n}} <> Nil{}},
+    Advanced{with_admission(state, partition, remaining),
+      EventEstablished{PermitsRetired{retired}} <> Nil{}})
 
 def retire_finish_permits_checked(+state: State, +partition: Nat, +lifetime: Nat,
-    edits_settled: Bool, +admission: Admission.AdmissionState) -> Step:
+    edits_settled: Bool, +started_before: Maybe<&2, Nat>,
+    +admission: Admission.AdmissionState) -> Step:
   match admission:
     case Admission.AdmissionState{_, +owner_lifetime, _, _, _, _, _}:
       Bool.pick(Step, Nat.is_eq(owner_lifetime, lifetime),
         Bool.pick(Step, edits_settled,
-          retire_finish_permits_settled(state, partition, admission),
+          retire_finish_permits_settled(state, partition, started_before, admission),
           Advanced{state, PolicyDecided{PermitKept{}} <> Nil{}}),
         Rejected{state, PermitDenied{Admission.WrongLifetime{}}})
 
 def retire_finish_permits(+state: State, +partition: Nat, +lifetime: Nat,
-    edits_settled: Bool) -> Step:
-  retire_finish_permits_checked(state, partition, lifetime, edits_settled,
+    edits_settled: Bool, +started_before: Maybe<&2, Nat>) -> Step:
+  retire_finish_permits_checked(state, partition, lifetime, edits_settled, started_before,
     current_admission(state, partition, lifetime))
 
 def close_permit_checked(+state: State, +partition: Nat, +lifetime: Nat,
@@ -4070,8 +4072,8 @@ def step_unchecked(+state: State, event: CanonicalEvent) -> Step:
       release_permit(state, partition, lifetime, token)
     case ExpirePermit{partition, lifetime, token, deadline_reached}:
       expire_permit(state, partition, lifetime, token, deadline_reached)
-    case RetireFinishPermits{partition, lifetime, edits_settled}:
-      retire_finish_permits(state, partition, lifetime, edits_settled)
+    case RetireFinishPermits{partition, lifetime, edits_settled, started_before}:
+      retire_finish_permits(state, partition, lifetime, edits_settled, started_before)
     case ClosePermitRound{partition, lifetime, round, at}:
       close_permit_round(state, partition, lifetime, round, at)
     case OpenRound{partition, lifetime}:

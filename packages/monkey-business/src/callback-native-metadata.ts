@@ -1311,7 +1311,8 @@ export const callbackNativeDescriptors = {
         fields: [
           ["partition", "nat"],
           ["lifetime", "nat"],
-          ["edits_settled", "bool"]
+          ["edits_settled", "bool"],
+          ["started_before", "maybe_nat"]
         ]
       },
       {
@@ -5729,11 +5730,11 @@ export const callbackNativeDescriptors = {
 export const callbackNativeOwnerSources = [
   {
     path: "packages/agent-flow-bend/Admission.bend",
-    sha256: "4f40e39cf3ce370aef80c4e2ef4eca38becc303ff331410ba55f1f3671e493a8"
+    sha256: "f41144106021381804a19f2e5b7cf9b3f5dc2045b70c8f6cf88701097c0705d8"
   },
   {
     path: "packages/agent-flow-bend/Canonical.bend",
-    sha256: "ef3e09f3e46b22dc322f5be01f1f53eb101003e67028e4b508117c1d9e27722b"
+    sha256: "0ba4d733a4f1b85f0913bed897d7bc82fec49d6625b83d5e84b79a54fa7e42af"
   },
   {
     path: "packages/agent-flow-bend/CollectionState.bend",

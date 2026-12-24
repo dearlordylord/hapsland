@@ -905,7 +905,8 @@ export const CanonicalEventSchema = Schema.Union([
     kind: Schema.Literal("retireFinishPermits"),
     partition: PositiveNat,
     lifetime: PositiveNat,
-    editsSettled: Schema.Boolean
+    editsSettled: Schema.Boolean,
+    startedBefore: Schema.optionalKey(Nat)
   }),
   Schema.Struct({
     kind: Schema.Literal("closePermitRound"),

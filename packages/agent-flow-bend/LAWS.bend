@@ -710,8 +710,9 @@ def stop_limits() -> Ledger.Limits:
 def stop_round(partition: Nat, id: Nat) -> Canonical.Round:
   Canonical.Round{partition, 1n, id, False{}, False{}, None{}, False{}, None{}}
 
-def stop_admission(partition: Nat, permits: List<&2, Admission.Permit>) -> Admission.AdmissionState:
-  Admission.AdmissionState{partition, 1n, 1n, True{}, 0n, 2n, permits}
+def stop_admission(partition: Nat, next_token: Nat,
+    permits: List<&2, Admission.Permit>) -> Admission.AdmissionState:
+  Admission.AdmissionState{partition, 1n, 1n, True{}, 0n, next_token, permits}
 
 def abandoned_permit() -> List<&2, Admission.Permit>:
   Admission.Permit{1n, 11n, 1n, 100n, 600000100n} <> Nil{}
@@ -719,10 +720,23 @@ def abandoned_permit() -> List<&2, Admission.Permit>:
 def in_flight_permit() -> List<&2, Admission.Permit>:
   Admission.Permit{1n, 21n, 1n, 100n, 600000100n} <> Nil{}
 
-def stop_state(main: List<&2, Admission.Permit>) -> Canonical.State:
+def next_turn_permit() -> List<&2, Admission.Permit>:
+  Admission.Permit{2n, 12n, 1n, 300n, 600000300n} <> Nil{}
+
+def both_turns_permits() -> List<&2, Admission.Permit>:
+  List.append(&2, Admission.Permit, abandoned_permit(), next_turn_permit())
+
+def interrupt_cutoff() -> Maybe<&2, Nat>:
+  Some{200n}
+
+def turn_state(next_token: Nat, main: List<&2, Admission.Permit>) -> Canonical.State:
   Canonical.State{Ledger.initial(stop_limits()), stop_round(1n, 1n) <> stop_round(2n, 2n) <> Nil{},
-    Nil{}, 3n, 1n, stop_admission(1n, main) <> stop_admission(2n, in_flight_permit()) <> Nil{},
+    Nil{}, 3n, 1n,
+    stop_admission(1n, next_token, main) <> stop_admission(2n, 2n, in_flight_permit()) <> Nil{},
     Dispatch.initial(), CollectionState.initial(), EditHistory.initial()}
+
+def stop_state(main: List<&2, Admission.Permit>) -> Canonical.State:
+  turn_state(2n, main)
 
 def advanced_state(step: Canonical.Step) -> Canonical.State:
   match step:
@@ -735,32 +749,97 @@ def state_pending_permits(+partition: Nat, state: Canonical.State) -> Nat:
       Canonical.pending_advicee_permits(partition, admissions)
 
 law stop_retires_abandoned_permits_for_settled_host:
-  {Canonical.step(stop_state(abandoned_permit()), Canonical.RetireFinishPermits{1n, 1n, True{}}) ==
-    Canonical.Advanced{stop_state(Nil{}),
-      Canonical.EventEstablished{Canonical.PermitsRetired{1n}} <> Nil{}} : Canonical.Step}
+  {
+    Canonical.step(
+      stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, None{}}
+    )
+    == Canonical.Advanced{
+      stop_state(Nil{}),
+      Canonical.EventEstablished{Canonical.PermitsRetired{1n}} <> Nil{}
+    }
+    : Canonical.Step
+  }
 
 law stop_keeps_permits_for_unsettled_host:
-  {Canonical.step(stop_state(abandoned_permit()), Canonical.RetireFinishPermits{1n, 1n, False{}}) ==
-    Canonical.Advanced{stop_state(abandoned_permit()),
-      Canonical.PolicyDecided{Canonical.PermitKept{}} <> Nil{}} : Canonical.Step}
+  {
+    Canonical.step(
+      stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, False{}, None{}}
+    )
+    == Canonical.Advanced{
+      stop_state(abandoned_permit()),
+      Canonical.PolicyDecided{Canonical.PermitKept{}} <> Nil{}
+    }
+    : Canonical.Step
+  }
 
 law stop_retirement_with_no_permits_is_unchanged:
-  {Canonical.step(stop_state(Nil{}), Canonical.RetireFinishPermits{1n, 1n, True{}}) ==
+  {Canonical.step(stop_state(Nil{}), Canonical.RetireFinishPermits{1n, 1n, True{}, None{}}) ==
     Canonical.Advanced{stop_state(Nil{}),
       Canonical.EventEstablished{Canonical.PermitsRetired{0n}} <> Nil{}} : Canonical.Step}
 
 law stop_retirement_rejects_other_lifetime:
-  {Canonical.step(stop_state(abandoned_permit()), Canonical.RetireFinishPermits{1n, 2n, True{}}) ==
-    Canonical.Rejected{stop_state(abandoned_permit()),
-      Canonical.PermitDenied{Admission.WrongLifetime{}}} : Canonical.Step}
+  {
+    Canonical.step(
+      stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 2n, True{}, None{}}
+    )
+    == Canonical.Rejected{
+      stop_state(abandoned_permit()),
+      Canonical.PermitDenied{Admission.WrongLifetime{}}
+    }
+    : Canonical.Step
+  }
 
 law finish_gate_has_no_retired_permit_to_wait_on:
   {state_pending_permits(1n, advanced_state(Canonical.step(stop_state(abandoned_permit()),
-      Canonical.RetireFinishPermits{1n, 1n, True{}}))) == 0n : Nat}
+      Canonical.RetireFinishPermits{1n, 1n, True{}, None{}}))) == 0n : Nat}
 
 law stop_keeps_permits_for_other_advicees:
   {state_pending_permits(2n, advanced_state(Canonical.step(stop_state(abandoned_permit()),
-      Canonical.RetireFinishPermits{1n, 1n, True{}}))) == 1n : Nat}
+      Canonical.RetireFinishPermits{1n, 1n, True{}, None{}}))) == 1n : Nat}
+
+law stop_retires_every_pending_permit:
+  {
+    Canonical.step(
+      turn_state(3n, both_turns_permits()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, None{}}
+    )
+    == Canonical.Advanced{
+      turn_state(3n, Nil{}),
+      Canonical.EventEstablished{Canonical.PermitsRetired{2n}} <> Nil{}
+    }
+    : Canonical.Step
+  }
+
+law interrupt_keeps_permit_started_after_cutoff:
+  {Canonical.step(turn_state(3n, next_turn_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, interrupt_cutoff()}) ==
+    Canonical.Advanced{turn_state(3n, next_turn_permit()),
+      Canonical.EventEstablished{Canonical.PermitsRetired{0n}} <> Nil{}} : Canonical.Step}
+
+law interrupt_keeps_permit_started_at_cutoff:
+  {Canonical.step(stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, Some{100n}}) ==
+    Canonical.Advanced{stop_state(abandoned_permit()),
+      Canonical.EventEstablished{Canonical.PermitsRetired{0n}} <> Nil{}} : Canonical.Step}
+
+law interrupt_retires_only_the_interrupted_turn:
+  {Canonical.step(turn_state(3n, both_turns_permits()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, interrupt_cutoff()}) ==
+    Canonical.Advanced{turn_state(3n, next_turn_permit()),
+      Canonical.EventEstablished{Canonical.PermitsRetired{1n}} <> Nil{}} : Canonical.Step}
+
+law interrupt_keeps_permits_for_other_advicees:
+  {state_pending_permits(2n, advanced_state(Canonical.step(stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, interrupt_cutoff()}))) == 1n : Nat}
+
+law interrupt_retirement_rejects_other_lifetime:
+  {Canonical.step(stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 2n, True{}, interrupt_cutoff()}) ==
+    Canonical.Rejected{stop_state(abandoned_permit()),
+      Canonical.PermitDenied{Admission.WrongLifetime{}}} : Canonical.Step}
 
 law pending_notice_blocks_cleanup:
   {Retention.cleanup_gate(Retention.CleanupFacts{True{}, True{}, True{}, False{},

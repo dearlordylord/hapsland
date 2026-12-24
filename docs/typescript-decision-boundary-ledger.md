@@ -366,7 +366,7 @@ Schema owner: [packages/canonical-policy/src/canonical/models.ts](../packages/ca
 | replaceCapacity | reservation, unitBytes |
 | reserveCapacity | bytes, partition, purpose |
 | resizeCapacity | bytes, purpose, reservation |
-| retireFinishPermits | editsSettled, lifetime, partition |
+| retireFinishPermits | editsSettled, lifetime, partition, startedBefore? |
 | retirePartition | lifetime, partition, round |
 | retireReview | lifetime, operation, partition, round |
 | reuseAttach | id |

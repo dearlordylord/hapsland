@@ -384,14 +384,39 @@ function $Admission_release(_state_0, _token_0) {
   return $Admission_release_found({$: "Admission.AdmissionState", "partition": __0, "lifetime": __1, "round": __2, "active": __3, "closed_at": __4, "next_token": __5, "permits": _permits_0}, _token_0, ($Admission_find_permit(_token_0, _permits_0)));
 }
 
-function $Admission_retire_pending(_state_0) {
+function $Admission_retires(_started_before_0, _started_0) {
+  if (_started_before_0.$ === "None") {
+    return true;
+  } else {
+    const _cutoff_0 = _started_before_0["value"];
+    return (_started_0 < _cutoff_0);
+  }
+}
+
+function $Admission_unretired(_started_before_0, _permits_0) {
+  if (_permits_0.$ === "Nil") {
+    return {$: "Nil"};
+  } else {
+    const _t_0 = _permits_0["head"];
+    const __0 = _t_0["token"];
+    const __1 = _t_0["tool"];
+    const __2 = _t_0["round"];
+    const _started_0 = _t_0["started"];
+    const __3 = _t_0["deadline"];
+    const _rest_0 = _permits_0["tail"];
+    return $List_filter_put({$: "Admission.Permit", "token": __0, "tool": __1, "round": __2, "started": _started_0, "deadline": __3}, ($Admission_unretired(_started_before_0, _rest_0)), ($Bool_not(($Admission_retires(_started_before_0, _started_0)))));
+  }
+}
+
+function $Admission_retire_pending(_state_0, _started_before_0) {
   const _partition_0 = _state_0["partition"];
   const _lifetime_0 = _state_0["lifetime"];
   const _round_0 = _state_0["round"];
   const _active_0 = _state_0["active"];
   const _closed_at_0 = _state_0["closed_at"];
   const _next_token_0 = _state_0["next_token"];
-  return {$: "Admission.AdmissionState", "partition": _partition_0, "lifetime": _lifetime_0, "round": _round_0, "active": _active_0, "closed_at": _closed_at_0, "next_token": _next_token_0, "permits": {$: "Nil"}};
+  const _permits_0 = _state_0["permits"];
+  return {$: "Admission.AdmissionState", "partition": _partition_0, "lifetime": _lifetime_0, "round": _round_0, "active": _active_0, "closed_at": _closed_at_0, "next_token": _next_token_0, "permits": ($Admission_unretired(_started_before_0, _permits_0))};
 }
 
 function $Admission_expire_due(_state_0, _token_0) {
