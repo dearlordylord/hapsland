@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { Effect } from "effect"
 import { join } from "node:path"
-import { rename } from "node:fs/promises"
+import { rename, rm } from "node:fs/promises"
 import { advicee, makeReviewGitFixture, put } from "@hapsland/build-tooling/test-support/test-fixtures"
 import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
 import { residentPaths } from "@hapsland/resident-transport/resident/paths"
@@ -60,13 +60,13 @@ describe("pre-edit registration timing", () => {
     const fixture = await resident()
     expect(await register(fixture, "short-host", 4_000, 5_000)).toEqual({
       status: "rejected-stale",
-      reason: "StaleInvocation"
+      reason: "LateInvocation"
     })
     expect(await register(fixture, "long-host", 4_000, 15_000)).toEqual({ status: "advanced" })
     expect(await register(fixture, "within-window", 11_900)).toEqual({ status: "advanced" })
     expect(await register(fixture, "after-window", 12_100)).toEqual({
       status: "rejected-stale",
-      reason: "StaleInvocation"
+      reason: "LateInvocation"
     })
   })
 
@@ -106,6 +106,13 @@ describe("pre-edit registration timing", () => {
     const fixture = await resident()
     await arrange(fixture)
     expect(await editPolicy(fixture, "edit")).toEqual({ status: "edit-policy-refused", reason })
+  })
+
+  it("names a root that stopped being the repository before registration root-changed", async () => {
+    const fixture = await resident()
+    await rm(join(fixture.root, ".git"), { recursive: true, force: true })
+    expect(await register(fixture, "edit", 100)).toEqual({ status: "rejected-stale" })
+    expect(await editPolicy(fixture, "edit")).toEqual({ status: "edit-policy-refused", reason: "root-changed" })
   })
 
   it("clears a remembered refusal when the identity registers again", async () => {

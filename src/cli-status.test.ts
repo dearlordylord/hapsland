@@ -111,21 +111,37 @@ it("is not ready when edits arrived whose pre-edit registration failed", async (
   const human = status(root, "human")
   expect(human.stdout).toContain("readiness: not-ready (")
   expect(human.stdout).toContain(
-    "pre-edit hook: 2 edits not reviewed (permit-late): the pre-edit hook registered too late because the host was slow; check machine load"
+    "pre-edit hook: 2 edits not reviewed (permit-late): the pre-edit hook reached the resident after its window " +
+      "(the host timeout less 3 s) because the host was slow; check machine load"
   )
 })
 
-it("points a missing pre-edit registration at outdated hooks before resident restarts", async () => {
+it.each([
+  [
+    "permit-missing",
+    "no pre-edit (PreToolUse) registration arrived; if `hapsland doctor` reports outdated hook definitions, " +
+      "run `hapsland update` and restart the agent; otherwise the pre-edit hook could not reach the resident " +
+      "before its answer deadline or could not resolve the edit's repository root, or the resident restarted " +
+      "between the two hooks"
+  ],
+  [
+    "permit-expired",
+    "the edit finished more than 10 minutes after its pre-edit hook started, usually because a permission prompt " +
+      "was left open"
+  ],
+  [
+    "permit-rejected",
+    "the resident refused the pre-edit registration: a pending-registration limit (`editPermitLimits`) was full, " +
+      "the hook started before the agent's last round closed or before the resident discarded its idle state, " +
+      "the clock reading was invalid, the tool call repeated a recent one, or the configuration was invalid"
+  ]
+] as const)("names the real causes of a %s refusal", async (reason, guidance) => {
   const root = await makeGitFixture()
   roots.push(root)
-  recordEdit(root, "missing", "permit-missing")
+  recordEdit(root, "refused", reason)
   const human = status(root, "human")
   expect(human.status, human.stderr).toBe(0)
-  expect(human.stdout).toContain(
-    "pre-edit hook: 1 edit not reviewed (permit-missing): no pre-edit (PreToolUse) registration arrived; " +
-      "if `hapsland doctor` reports outdated hook definitions, run `hapsland update` and restart the agent; " +
-      "otherwise the resident restarted or was still starting between the two hooks"
-  )
+  expect(human.stdout).toContain(`pre-edit hook: 1 edit not reviewed (${reason}): ${guidance}\n`)
 })
 
 it("stays ready when edits were observed and only the resident was unavailable", async () => {

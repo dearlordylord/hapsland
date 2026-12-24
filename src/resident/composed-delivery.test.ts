@@ -339,7 +339,7 @@ describe("shared Hapsland rounds", () => {
     const state = makeDeliveryFixture()
     expect(Effect.runSync(state.registerEditDecision("late-advicee", "edit", 100, HOST_TIMEOUT_MS, 2600))).toEqual({
       accepted: false,
-      reason: "StaleInvocation"
+      reason: "LateInvocation"
     })
     expect(Effect.runSync(state.canonical.knownPartitionId("late-advicee"))).toBeUndefined()
     expect(Effect.runSync(state.canonical.canonicalProjection()).admissions).toEqual([])
@@ -436,7 +436,7 @@ describe("shared Hapsland rounds", () => {
     ).toEqual({ accepted: true })
     expect(Effect.runSync(state.registerEditDecision("agent", "at-window", 100, HOST_TIMEOUT_MS, 2600))).toEqual({
       accepted: false,
-      reason: "StaleInvocation"
+      reason: "LateInvocation"
     })
     expect(
       Effect.runSync(
@@ -445,12 +445,12 @@ describe("shared Hapsland rounds", () => {
     ).toEqual({ accepted: false, reason: "InvalidClock" })
     expect(
       Effect.runSync(state.registerEditDecision("agent", "fractional-at-window", 100.0009, HOST_TIMEOUT_MS, 2600.0009))
-    ).toEqual({ accepted: false, reason: "StaleInvocation" })
+    ).toEqual({ accepted: false, reason: "LateInvocation" })
     expect(
       Effect.runSync(
         state.registerEditDecision("agent", "fractional-past-window", 100.0001, HOST_TIMEOUT_MS, 2600.0009)
       )
-    ).toEqual({ accepted: false, reason: "StaleInvocation" })
+    ).toEqual({ accepted: false, reason: "LateInvocation" })
   })
 
   it("reuses a pending permit and rejects a recently completed edit ID", () => {

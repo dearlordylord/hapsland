@@ -198,6 +198,13 @@ describe("inspection edit-policy diagnostics", () => {
       "selection · Pre-edit selection policy unavailable · Pre-edit hook registered too late (host was slow) [edit-policy-unavailable]"
     )
     expect(label("permit-missing")).toContain("No pre-edit (PreToolUse) registration for this edit")
+    expect(label("permit-expired")).toContain(
+      "Pre-edit registration expired before the edit finished (usually a long permission prompt)"
+    )
+    expect(label("permit-rejected")).toContain(
+      "Resident refused the pre-edit registration (pending limit, closed round, clock or repeated call)"
+    )
+    expect(label("root-changed")).toContain("Repository root changed after the pre-edit hook found it")
     expect(label("resident-unreachable")).toContain("did not answer in time")
   })
 })

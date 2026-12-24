@@ -242,7 +242,7 @@ export async function checkRuntimeClock() {
         startedAt: clock.startedAt
       })
       assert.equal(response.status, "rejected-stale")
-      assert.equal(response.reason, "StaleInvocation")
+      assert.equal(response.reason, "LateInvocation")
       late.push(response.reason)
     }
     console.log(

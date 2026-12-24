@@ -9,8 +9,9 @@ import {
 } from "@hapsland/review-definition/direct-event/model"
 import { advicee } from "@hapsland/build-tooling/test-support/test-fixtures"
 import { TYPE_INPUT_CONTRACT } from "@hapsland/review-definition/rules/targets"
-import { makeResidentState } from "@hapsland/resident-runtime/resident/capacity"
+import { makeResidentState, MAX_PARTITION_IDENTITIES } from "@hapsland/resident-runtime/resident/capacity"
 import { MAX_REGISTRATION_REFUSALS } from "@hapsland/resident-runtime/resident/composed-delivery"
+import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
 import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
 
 it.effect("bounds connection leases and fences foreign and duplicate release", () =>
@@ -243,6 +244,33 @@ describe("edit registration refusals", () => {
       yield* delivery.rejectEditRegistration("agent", "fresh")
       expect(yield* delivery.admitEdit("agent", "fresh", 302 + EDIT_PERMIT_EXPIRY_MS, true)).toBeDefined()
       expect(yield* delivery.editRegistrationRefusal("agent", "fresh")).toBeUndefined()
+    })
+  )
+
+  it.effect("refuses an edit whose hook started before the agent's round closed without calling it late", () =>
+    Effect.gen(function* () {
+      const delivery = (yield* makeResidentState()).delivery()
+      yield* delivery.admitEdit("agent", "reviewed", 0)
+      expect(yield* delivery.beginStop("agent", "stop")).toBe(true)
+      expect(yield* delivery.finishStop("agent", "stop", true, 100)).toBe(1)
+      expect((yield* delivery.registerEditDecision("agent", "during-stop", 99, HOST_TIMEOUT_MS, 110)).accepted).toBe(
+        false
+      )
+      expect(yield* delivery.editRegistrationRefusal("agent", "during-stop")).toBe("rejected")
+    })
+  )
+
+  it.effect("refuses an edit whose hook started before idle agent state was discarded without calling it late", () =>
+    Effect.gen(function* () {
+      const owner = yield* makeResidentState()
+      const startedAt = monotonicNow()
+      for (let index = 0; index <= MAX_PARTITION_IDENTITIES; index++) yield* owner.partitionId(`idle-${index}`)
+      const delivery = owner.delivery()
+      const agent = `idle-${MAX_PARTITION_IDENTITIES}`
+      expect(
+        (yield* delivery.registerEditDecision(agent, "edit", startedAt, HOST_TIMEOUT_MS, startedAt + 10)).accepted
+      ).toBe(false)
+      expect(yield* delivery.editRegistrationRefusal(agent, "edit")).toBe("rejected")
     })
   )
 
