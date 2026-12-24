@@ -11,6 +11,8 @@ type CommandHookDefinition = {
   readonly purpose: string
 }
 const PRE_EDIT_HOOK_TIMEOUT_SECONDS = 15
+/** How long a pre-edit registration keeps its edit reviewable; the resident and the Pi extension both use it. */
+export const EDIT_PERMIT_EXPIRY_MS = 600_000
 export const preEditHostTimeoutFlag = (timeoutMs: number) => `--pre-edit-host-timeout-ms=${timeoutMs}`
 const codexMatcher = "^(apply_patch|Edit|Write|Bash)$"
 const claudeMatcher = "Edit|Write"

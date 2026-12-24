@@ -1,12 +1,7 @@
 import type { CapacityLedger } from "../capacity/operations.ts"
 import { DEFAULT_VIRTUAL_ROUND_QUIET_MS } from "@hapsland/runtime-inputs/configuration/types"
-import {
-  type DeliveryDraft,
-  type VirtualRoundSettings,
-  type EditPermitLimits,
-  type PermitCommand,
-  EDIT_PERMIT_EXPIRY_MS
-} from "./model.ts"
+import { type DeliveryDraft, type VirtualRoundSettings, type EditPermitLimits, type PermitCommand } from "./model.ts"
+import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { type DeliveryPorts } from "./ports.ts"
 export const deliverySyntheticEdit = (
   state: DeliveryDraft,

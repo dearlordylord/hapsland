@@ -7,7 +7,6 @@ import type { ReviewSettingsSnapshot } from "@hapsland/review-definition/runtime
 
 /** Shared round and source-free handoff state for every agent runtime. */
 export const MAX_BACKGROUND_WAITERS = 64
-export const EDIT_PERMIT_EXPIRY_MS = 600_000
 export const MAX_REGISTRATION_REFUSALS = 256
 export type EditRegistrationRefusal = "late" | "expired" | "rejected"
 export const BACKGROUND_WAITER_EXPIRY_MS = 20_000

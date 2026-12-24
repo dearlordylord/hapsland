@@ -10,7 +10,8 @@ import {
 import { advicee } from "@hapsland/build-tooling/test-support/test-fixtures"
 import { TYPE_INPUT_CONTRACT } from "@hapsland/review-definition/rules/targets"
 import { makeResidentState } from "@hapsland/resident-runtime/resident/capacity"
-import { EDIT_PERMIT_EXPIRY_MS, MAX_REGISTRATION_REFUSALS } from "@hapsland/resident-runtime/resident/composed-delivery"
+import { MAX_REGISTRATION_REFUSALS } from "@hapsland/resident-runtime/resident/composed-delivery"
+import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
 
 it.effect("bounds connection leases and fences foreign and duplicate release", () =>
   Effect.gen(function* () {

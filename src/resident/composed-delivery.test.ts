@@ -4,9 +4,9 @@ import { it as effectIt } from "@effect/vitest"
 import { makeResidentState } from "@hapsland/resident-runtime/resident/capacity"
 import {
   BACKGROUND_WAITER_EXPIRY_MS,
-  EDIT_PERMIT_EXPIRY_MS,
   VIRTUAL_ROUND_QUIET_MS
 } from "@hapsland/resident-runtime/resident/composed-delivery"
+import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { monotonicNow, PRE_EDIT_HOST_MARGIN_MS } from "@hapsland/resident-transport/resident/hook-clock"
 import { DELIVERY_LEASE_MS } from "@hapsland/resident-transport/resident/protocol"
 

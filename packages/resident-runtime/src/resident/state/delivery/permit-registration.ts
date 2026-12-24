@@ -10,9 +10,9 @@ import {
   type EditPermitLimits,
   type AdmissionProjection,
   type PermitTransition,
-  EDIT_PERMIT_EXPIRY_MS,
   type EditDecision
 } from "./model.ts"
+import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { type DeliveryPorts } from "./ports.ts"
 
 export const deliveryPermitRegistration = (

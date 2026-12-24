@@ -1,4 +1,4 @@
-import { piHooks, piHookCommand } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { EDIT_PERMIT_EXPIRY_MS, piHooks, piHookCommand } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { spawn } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
 import { fileURLToPath } from "node:url"
@@ -143,7 +143,7 @@ export const createPiExtension =
         await send(id, "retire")
         return
       }
-      calls.set(key, { id, input: fingerprint, expires: Date.now() + 30_000 })
+      calls.set(key, { id, input: fingerprint, expires: Date.now() + EDIT_PERMIT_EXPIRY_MS })
       partitions.set(partition(id), id)
     }
     const acknowledgeOffer = async (
