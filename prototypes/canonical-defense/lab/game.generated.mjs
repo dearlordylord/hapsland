@@ -31533,16 +31533,6 @@ function $______packages_monkey_business_bend_NativeRun_after_snapshot(_state_0)
   return {$: "NativeRunTypes.RuntimeSnapshot", "core": _core_0, "items": _items_0, "next": _next_0, "count": nat_chk(_count_0 + 1), "seed": _seed_0, "environment": _environment_0, "valid": _valid_0, "jobs": _jobs_0, "host": _host_0};
 }
 
-function $______packages_monkey_business_bend_NativeRun_provided_job(_job_0) {
-  if (_job_0.$ === "Some") {
-    const _t_0 = _job_0["value"];
-    const _partition_0 = _t_0["partition"];
-    return {$: "Some", "value": _partition_0};
-  } else {
-    return {$: "None"};
-  }
-}
-
 function $______packages_monkey_business_bend_NativeRun_scope_commands(_outputs_0, _before_0, _after_0, _provided_0) {
   if (_outputs_0.$ === "Nil") {
     return {$: "Nil"};
@@ -33699,8 +33689,8 @@ function $______packages_monkey_business_bend_NativeRun_quiet_after_window(_wind
   }
 }
 
-function $______packages_monkey_business_bend_NativeRun_quiet_after_native(_state_0, _event_0, _job_0) {
-  return $______packages_monkey_business_bend_NativeRun_quiet_after_window(($______packages_monkey_business_bend_NativeRun_quiet_window(($______packages_monkey_business_bend_NativeRun_runtime(_state_0)))), _state_0, _event_0, ($______packages_monkey_business_bend_Engine_scope_event(($______packages_monkey_business_bend_NativeRun_core(_state_0)), ($______packages_monkey_business_bend_NativeRun_core(_state_0)), _event_0, ($______packages_monkey_business_bend_NativeRun_provided_job(_job_0)))));
+function $______packages_monkey_business_bend_NativeRun_quiet_after_native(_state_0, _event_0, _before_0) {
+  return $______packages_monkey_business_bend_NativeRun_quiet_after_window(($______packages_monkey_business_bend_NativeRun_quiet_window(($______packages_monkey_business_bend_NativeRun_runtime(_state_0)))), _state_0, _event_0, ($______packages_monkey_business_bend_Engine_scope_event(_before_0, ($______packages_monkey_business_bend_NativeRun_core(_state_0)), _event_0, {$: "None"})));
 }
 
 function $______packages_monkey_business_bend_NativeRun_finalized_payload(_state_0, _event_0, _accepted_0, _job_0, _source_0, _source_jobs_0) {
@@ -33901,9 +33891,10 @@ function $______packages_monkey_business_bend_NativeRun_product_jobs_box(_states
         const _t_1 = _values_0["head"];
         const _event_0 = _t_1["event"];
         const _before_0 = _t_1["before"];
+        const _runtime_before_0 = _t_1["runtime_before"];
         const _t_2 = _values_0["tail"];
         if (_t_2.$ === "Nil") {
-          return {$: "Con", "head": ($______packages_monkey_business_bend_NativeRun_quiet_after_native(($______packages_monkey_business_bend_NativeRun_event_jobs(_state_0, _event_0, _before_0)), _event_0, {$: "None"})), "tail": {$: "Nil"}};
+          return {$: "Con", "head": ($______packages_monkey_business_bend_NativeRun_quiet_after_native(($______packages_monkey_business_bend_NativeRun_event_jobs(_state_0, _event_0, _before_0)), _event_0, ($______packages_monkey_business_bend_NativeRun_snapshot_core(_runtime_before_0)))), "tail": {$: "Nil"}};
         } else {
           return {$: "Nil"};
         }
@@ -50491,7 +50482,6 @@ const TAB_0 = [0, 0, 0, 50, 40, 45, 50, 0];export default {
   "../../packages/monkey-business-bend/NativeRun:recorded_latest": run_lib((a0,a1) => run_loop($______packages_monkey_business_bend_NativeRun_recorded_latest(a0,a1)), 2),
   "../../packages/monkey-business-bend/NativeRun:recorded": run_lib((a0,a1) => run_loop($______packages_monkey_business_bend_NativeRun_recorded(a0,a1)), 2),
   "../../packages/monkey-business-bend/NativeRun:after_snapshot": run_lib((a0) => run_loop($______packages_monkey_business_bend_NativeRun_after_snapshot(a0)), 1),
-  "../../packages/monkey-business-bend/NativeRun:provided_job": run_lib((a0) => run_loop($______packages_monkey_business_bend_NativeRun_provided_job(a0)), 1),
   "../../packages/monkey-business-bend/NativeRun:scope_commands": run_lib((a0,a1,a2,a3) => run_loop($______packages_monkey_business_bend_NativeRun_scope_commands(a0,a1,a2,a3)), 4),
   "../../packages/monkey-business-bend/NativeRun:snapshot_core": run_lib((a0) => run_loop($______packages_monkey_business_bend_NativeRun_snapshot_core(a0)), 1),
   "../../packages/monkey-business-bend/NativeRun:scope_snapshot_commands": run_lib((a0,a1,a2,a3) => run_loop($______packages_monkey_business_bend_NativeRun_scope_snapshot_commands(a0,a1,a2,a3)), 4),
