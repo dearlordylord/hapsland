@@ -133,7 +133,8 @@ it.each([
     "permit-rejected",
     "the resident refused the pre-edit registration: a pending-registration limit (`editPermitLimits`) was full, " +
       "the hook started before the agent's last round closed or before the resident discarded its idle state, " +
-      "the clock reading was invalid, the tool call repeated a recent one, or the configuration was invalid"
+      "the clock reading was invalid, the tool call repeated a recent one, the configuration was invalid, " +
+      "or Git did not answer in time when the resident checked the repository root"
   ]
 ] as const)("names the real causes of a %s refusal", async (reason, guidance) => {
   const root = await makeGitFixture()

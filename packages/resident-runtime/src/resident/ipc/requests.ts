@@ -19,7 +19,7 @@ import { recordActivity } from "@hapsland/activity-observation/activity/status"
 import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
 import * as Option from "effect/Option"
 import * as Effect from "effect/Effect"
-import { discoverPhysicalWorkingTreeRoot } from "@hapsland/native-observation/repository/root"
+import { discoverPhysicalWorkingTreeRoot, gitDidNotAnswer } from "@hapsland/native-observation/repository/root"
 import { resolvedDirectFilePolicy } from "@hapsland/native-observation/direct-event/selection"
 import {
   settingsSource,
@@ -381,18 +381,26 @@ const residentHandleRelease = Effect.fn("ResidentRuntime.handle.release")(functi
   return residentResponse(yield* deps.releaseComposedSubmission(request.token))
 })
 
-const residentPreEditSnapshot = Effect.fn("ResidentRuntime.preEditSnapshot")(function* (
+type PreEditRoot =
+  | { readonly status: "current"; readonly snapshot: ReviewSettingsSnapshot }
+  | { readonly status: "changed" }
+  | { readonly status: "unchecked" }
+const residentPreEditRoot = Effect.fn("ResidentRuntime.preEditRoot")(function* (
   deps: Dependencies,
   root: string,
   settings: ReviewSettingsSnapshot
-) {
-  const discovered = yield* discoverPhysicalWorkingTreeRoot(root).pipe(Effect.option)
-  if (discovered._tag === "None" || discovered.value.root !== root) return undefined
+): Effect.fn.Return<PreEditRoot> {
+  const discovered = yield* discoverPhysicalWorkingTreeRoot(root).pipe(Effect.result)
+  if (discovered._tag === "Failure")
+    return gitDidNotAnswer(discovered.failure) ? { status: "unchecked" } : { status: "changed" }
+  if (discovered.success.root !== root) return { status: "changed" }
   const snapshot =
     settings.rootIdentity === undefined
-      ? Object.freeze({ ...settings, rootIdentity: Object.freeze({ ...discovered.value.rootIdentity }) })
+      ? Object.freeze({ ...settings, rootIdentity: Object.freeze({ ...discovered.success.rootIdentity }) })
       : settings
-  return deps.residentRootIdentityMatches(snapshot.rootIdentity, discovered.value.rootIdentity) ? snapshot : undefined
+  return deps.residentRootIdentityMatches(snapshot.rootIdentity, discovered.success.rootIdentity)
+    ? { status: "current", snapshot }
+    : { status: "changed" }
 })
 
 const residentRegistrationSettings = Effect.fn("ResidentRuntime.registrationSettings")(function* (
@@ -427,11 +435,16 @@ const residentRegisterEdit = Effect.fn("ResidentRuntime.registerEdit")(function*
     yield* deps.residentComposedDelivery.rejectEditRegistration(group, identity, "rejected")
     return residentResponse({ status: "rejected-stale", reason: "InvalidConfiguration" })
   }
-  const snapshot = yield* residentPreEditSnapshot(deps, request.root, capture)
-  if (snapshot === undefined) {
-    yield* deps.residentComposedDelivery.rejectEditRegistration(group, identity, "root-changed")
+  const preEditRoot = yield* residentPreEditRoot(deps, request.root, capture)
+  if (preEditRoot.status !== "current") {
+    yield* deps.residentComposedDelivery.rejectEditRegistration(
+      group,
+      identity,
+      preEditRoot.status === "changed" ? "root-changed" : "rejected"
+    )
     return residentResponse({ status: "rejected-stale" })
   }
+  const snapshot = preEditRoot.snapshot
   const decision = yield* deps.residentComposedDelivery.registerEditDecision(
     group,
     identity,
@@ -648,7 +661,7 @@ const residentHandleEditPolicy = Effect.fn("ResidentRuntime.handle.edit-policy")
     const refusal = yield* deps.residentComposedDelivery.editRegistrationRefusal(group, identity)
     return residentResponse({ status: "edit-policy-refused", reason: editPolicyRefusalReasons[refusal ?? "missing"] })
   }
-  if ((yield* residentPreEditSnapshot(deps, request.root, settings)) === undefined) {
+  if ((yield* residentPreEditRoot(deps, request.root, settings)).status !== "current") {
     yield* deps.residentComposedDelivery.retireEdit(group, identity)
     return residentResponse({ status: "edit-policy-refused", reason: "root-changed" })
   }

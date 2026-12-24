@@ -271,8 +271,8 @@ export const runHookProgram = async (options: HookArguments, startedAt: number):
     const noticeOutput = makeUpdateNoticeOutput(yield* HookOutput, granted, event)
     let output = yield* program.pipe(
       Effect.provideService(ResidentUpdateNotice, {
-        eligible: kind !== "stop",
-        record: kind === "stop" ? Effect.void : Ref.set(granted, true)
+        eligible: kind !== "stop" && kind !== "interrupt",
+        record: kind === "stop" || kind === "interrupt" ? Effect.void : Ref.set(granted, true)
       }),
       Effect.provideService(HookOutput, noticeOutput)
     )

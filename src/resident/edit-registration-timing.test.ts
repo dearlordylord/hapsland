@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest"
 import { Effect } from "effect"
 import { join } from "node:path"
-import { rename, rm } from "node:fs/promises"
+import { chmod, mkdtemp, rename, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { advicee, makeReviewGitFixture, put } from "@hapsland/build-tooling/test-support/test-fixtures"
 import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
 import { residentPaths } from "@hapsland/resident-transport/resident/paths"
@@ -113,6 +114,23 @@ describe("pre-edit registration timing", () => {
     await rm(join(fixture.root, ".git"), { recursive: true, force: true })
     expect(await register(fixture, "edit", 100)).toEqual({ status: "rejected-stale" })
     expect(await editPolicy(fixture, "edit")).toEqual({ status: "edit-policy-refused", reason: "root-changed" })
+  })
+
+  it("counts a root the resident could not check in time as a rejected registration", async () => {
+    const fixture = await resident()
+    expect(await register(fixture, "warm", 100)).toEqual({ status: "advanced" })
+    const slowGit = await mkdtemp(join(tmpdir(), "slow-git-"))
+    await writeFile(join(slowGit, "git"), "#!/bin/sh\nsleep 5\n")
+    await chmod(join(slowGit, "git"), 0o700)
+    const path = process.env.PATH ?? ""
+    process.env.PATH = `${slowGit}:${path}`
+    try {
+      expect(await register(fixture, "edit", 100)).toEqual({ status: "rejected-stale" })
+    } finally {
+      process.env.PATH = path
+      await rm(slowGit, { recursive: true, force: true })
+    }
+    expect(await editPolicy(fixture, "edit")).toEqual({ status: "edit-policy-refused", reason: "permit-rejected" })
   })
 
   it("clears a remembered refusal when the identity registers again", async () => {

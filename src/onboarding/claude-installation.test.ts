@@ -792,7 +792,7 @@ describe("Claude installation lifecycle", () => {
     expect(await hookDefinitions()).toMatchObject({ status: "ready" })
   })
 
-  it("keeps hook definitions ready when only the Claude version changes after install", async () => {
+  it("asks for an update only when a Claude upgrade changes which hooks it runs", async () => {
     const { home, claudeExecutable } = fixture("2.1.293 (Claude Code)")
     const request = { claudeHome: home, claudeExecutable }
     await runInstallation(
@@ -801,9 +801,22 @@ describe("Claude installation lifecycle", () => {
         proposalDigest: digestOf(await runPreview(previewClaudeInstallation(request)))
       })
     )
+    const hookDefinitions = async () =>
+      (await runPreview(diagnoseClaudeIntegration({ ...request, cwd: home }))).checks.find(
+        (check) => check.stage === "hook-definitions"
+      )
+    writeFileSync(claudeExecutable, "#!/bin/sh\nprintf '%s\\n' '2.1.300 (Claude Code)'\n")
+    expect(await hookDefinitions()).toMatchObject({ status: "ready" })
     writeFileSync(claudeExecutable, "#!/bin/sh\nprintf '%s\\n' '2.1.357 (Claude Code)'\n")
-    const diagnosis = await runPreview(diagnoseClaudeIntegration({ ...request, cwd: home }))
-    expect(diagnosis.checks.find((check) => check.stage === "hook-definitions")).toMatchObject({ status: "ready" })
+    expect(await hookDefinitions()).toMatchObject({
+      status: "missing",
+      observed: "installed Interrupt hooks predate this package"
+    })
+    const proposal = await runPreview(previewClaudeUpdate(request))
+    expect(
+      (await runInstallation(updateClaudeIntegration({ ...request, proposalDigest: digestOf(proposal) }))).status
+    ).toBe("complete")
+    expect(await hookDefinitions()).toMatchObject({ status: "ready" })
   })
 
   // Claude Code before 2.1.335 skips an unknown hook event and warns about it at every launch.

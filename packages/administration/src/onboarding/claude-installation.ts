@@ -1110,8 +1110,9 @@ const outdatedClaudeHooks = (settings: JsonObject, input: ClaudeInputs, current:
     composedMarker: COMPOSED_MARKER,
     ...(installedVersion === undefined ? {} : { versionFlag: `--claude-version=${installedVersion}` })
   }
+  const runningVersion = input.host.version === "unavailable" ? installedVersion : input.host.version
   const catalog = Object.fromEntries(
-    commandHookEvents("claude", installedVersion ?? "unavailable").map((event) => [
+    commandHookEvents("claude", runningVersion ?? "unavailable").map((event) => [
       event,
       commandHookGroup("claude", event, options)
     ])
