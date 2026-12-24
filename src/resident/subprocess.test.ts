@@ -535,7 +535,7 @@ describe("resident separate-process lifecycle", () => {
       `const paths=${JSON.stringify(residentPaths(runtime))};`,
       `const lifetime=${JSON.stringify(identities[0]!.lifetime)};`,
       "const observation=await Effect.runPromise(adaptCodexDirectEvent(event));",
-      "const registered=await runClient(residentRequest(paths,{requestRoute:'shared',operation:'register-edit',userConfigPath:dispatch.userConfigPath,lifetime,root:observation.root,advicee:observation.advicee,startedAt:monotonicNow()}));",
+      "const registered=await runClient(residentRequest(paths,{requestRoute:'shared',operation:'register-edit',userConfigPath:dispatch.userConfigPath,lifetime,root:observation.root,advicee:observation.advicee,hostTimeoutMs:15000,startedAt:monotonicNow()}));",
       "if(registered.status!=='advanced')throw new Error('edit permit was not registered');",
       "const socket=connect(socketPath);",
       "socket.once('connect',()=>socket.write(JSON.stringify({version:1,operation:'admit',lifetime,observation,controlledWriter:true,dispatch,composed:true})+'\\n'));"
