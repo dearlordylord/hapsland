@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { commandHooks } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { commandHookEvents, commandHooks } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { resolveBunRuntime } from "./pinned-bun.mjs"
 import { standaloneEnvironment } from "./test-harness/standalone-environment.mjs"
 import { offlineSetupAnswers } from "./test-harness/offline-setup-answers.mjs"
@@ -52,7 +52,8 @@ mkdirSync(repository)
 execFileSync("git", ["init", "--quiet", repository])
 const claudeHome = join(root, ".claude")
 const codexHome = join(root, ".codex")
-writeFileSync(join(root, "claude"), "#!/bin/sh\nprintf '2.1.218\\n'\n", { mode: 0o700 })
+const claudeVersion = "2.1.218"
+writeFileSync(join(root, "claude"), `#!/bin/sh\nprintf '${claudeVersion}\\n'\n`, { mode: 0o700 })
 writeFileSync(
   join(root, "codex"),
   "#!/bin/sh\nif [ \"$1\" = features ]; then printf 'hooks stable true\\n'; exit 0; fi\nprintf 'codex-cli 0.155.1\\n'\n",
@@ -76,7 +77,9 @@ for(const name of ['hapsland','hapsland-hook','hapsland-doctor','hapsland-parser
 )
 const assertDedicatedRegistrations = (home, file, retained) => {
   const settings = JSON.parse(readFileSync(join(home, file), "utf8"))
-  const definitions = Object.values(commandHooks[file === "settings.json" ? "claude" : "codex"])
+  const runtime = file === "settings.json" ? "claude" : "codex"
+  const events = commandHookEvents(runtime, runtime === "claude" ? claudeVersion : "0.155.1")
+  const definitions = Object.values(commandHooks[runtime]).filter((definition) => events.includes(definition.event))
   for (const event of new Set(definitions.map((definition) => definition.event))) {
     const handlers = settings.hooks?.[event]?.flatMap((group) => group.hooks ?? []) ?? []
     const expected = definitions.filter((definition) => definition.event === event)

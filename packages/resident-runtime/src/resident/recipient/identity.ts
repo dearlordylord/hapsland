@@ -33,9 +33,10 @@ const claudeVersionAtLeast = (version: string, minimum: ReadonlyArray<number>): 
 
 /**
  * Whether the agent runtime has run every edit tool this advicee started, with its synchronous
- * post-edit hook, before it invokes the advicee's finish hook. Claude Code runs Stop and
- * SubagentStop only after the agent's tool calls finish, and fires no hook when the user denies
- * a permission prompt, so a pending permit at that point belongs to an abandoned edit. A
+ * post-edit hook, before it invokes the advicee's finish or interrupt hook. Claude Code runs Stop
+ * and SubagentStop only after the agent's tool calls finish, and fires no Stop when the user
+ * denies a permission prompt; from 2.1.335 it fires Interrupt once an interrupt has ended the main
+ * turn and its tool calls. A pending permit at either point belongs to an abandoned edit. A
  * main-thread partition is the main agent alone only when subagent hooks carry `agent_id`.
  * Codex and Pi do not establish this ordering, so their finish gate keeps waiting on permits.
  */

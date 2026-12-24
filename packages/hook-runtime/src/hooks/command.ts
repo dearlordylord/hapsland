@@ -24,7 +24,8 @@ export const parseHookArguments = async (args: ReadonlyArray<string>): Promise<H
           "composed-before-edit-hook",
           "composed-background-hook",
           "composed-stop-hook",
-          "composed-prompt-hook"
+          "composed-prompt-hook",
+          "composed-interrupt-hook"
         ]
         if (!channels.some((channel) => values[channel] === true)) throw new Error("A hook channel is required.")
         invocation = values

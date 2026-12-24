@@ -39,6 +39,7 @@ const composedKind = (options: HookArguments): ComposedHookKind | undefined => {
   if (options["composed-background-hook"]) return "background"
   if (options["composed-stop-hook"]) return "stop"
   if (options["composed-prompt-hook"]) return "prompt"
+  if (options["composed-interrupt-hook"]) return "interrupt"
   return undefined
 }
 

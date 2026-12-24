@@ -957,6 +957,24 @@ export const retireComposedEditEffect = Effect.fn("ResidentClient.retireComposed
   return response.status === "advanced"
 })
 
+/** Retires every pending permit of the advicee whose turn an interrupt ended. */
+export const retireComposedFinishPermitsEffect = Effect.fn("ResidentClient.retireComposedFinishPermits")(function* (
+  root: string,
+  advicee: DirectAdvicee,
+  paths: ResidentPaths | undefined = undefined
+) {
+  paths ??= yield* resolveResidentPaths()
+  const owner = yield* inspectResidentEffect(paths)
+  const lifetime = inspectedLifetime(owner)
+  if (lifetime === undefined) return false
+  const response = yield* residentRequestEffect(
+    paths,
+    { requestRoute: "shared", operation: "retire-finish-permits", lifetime, root, advicee },
+    250
+  )
+  return response.status === "advanced"
+})
+
 export const registerComposedEditEffect = Effect.fn("ResidentClient.registerComposedEdit")(function* (
   root: string,
   advicee: DirectAdvicee,

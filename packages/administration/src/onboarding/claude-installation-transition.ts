@@ -21,7 +21,8 @@ export const ClaudeOwnedIdentity = Schema.Struct({
       stopDigest: Schema.String,
       promptDigest: Schema.String,
       subagentStopDigest: Schema.optionalKey(Schema.String),
-      preToolUseDigest: Schema.optionalKey(Schema.String)
+      preToolUseDigest: Schema.optionalKey(Schema.String),
+      interruptDigest: Schema.optionalKey(Schema.String)
     })
   )
 })
@@ -49,7 +50,14 @@ export const claudeTransitionHash = (value: unknown): string =>
   createHash("sha256")
     .update(value === undefined ? "<absent>" : canonicalJson(value))
     .digest("hex")
-export const CLAUDE_OWNED_EVENTS = ["PostToolUse", "PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit"] as const
+export const CLAUDE_OWNED_EVENTS = [
+  "PostToolUse",
+  "PreToolUse",
+  "Stop",
+  "SubagentStop",
+  "UserPromptSubmit",
+  "Interrupt"
+] as const
 export const CLAUDE_MARKERS = ["--review-tool-owned=claude-v1", "--review-tool-composed-owned=claude-v1"]
 const HookConfiguration = Schema.Record(Schema.String, Schema.Array(Schema.Unknown))
 export const claudeOwnedHooks = (settings: Record<string, unknown>, event: string): readonly unknown[] => {

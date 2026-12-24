@@ -30,7 +30,8 @@ import {
   markComposedUserPromptEffect,
   releaseComposedSubmissionEffect,
   resolveComposedRootEffect,
-  releaseComposedBackgroundEffect
+  releaseComposedBackgroundEffect,
+  retireComposedFinishPermitsEffect
 } from "@hapsland/resident-transport/resident/client"
 import { resolveResidentPaths } from "@hapsland/resident-transport/resident/paths"
 import { claudeStopHostOutput } from "@hapsland/delivery-output/direct-event/claude-output"
@@ -57,6 +58,7 @@ export class ComposedHookRuntime extends Context.Service<
       readonly markComposedUserPromptEffect: BoundClient<typeof markComposedUserPromptEffect>
       readonly releaseComposedSubmissionEffect: BoundClient<typeof releaseComposedSubmissionEffect>
       readonly releaseComposedBackgroundEffect: BoundClient<typeof releaseComposedBackgroundEffect>
+      readonly retireComposedFinishPermitsEffect: BoundClient<typeof retireComposedFinishPermitsEffect>
     }
   }
 >()("Hapsland/ComposedHookRuntime") {}
@@ -83,13 +85,14 @@ export const composedHookRuntimeLayer = Layer.effect(
         markComposedUserPromptEffect: (...args) =>
           markComposedUserPromptEffect(...args).pipe(Effect.provideService(ResidentStartup, startup)),
         releaseComposedSubmissionEffect,
-        releaseComposedBackgroundEffect
+        releaseComposedBackgroundEffect,
+        retireComposedFinishPermitsEffect
       }
     })
   })
 )
 
-export type ComposedHookKind = "background" | "stop" | "prompt" | "before-edit"
+export type ComposedHookKind = "background" | "stop" | "prompt" | "before-edit" | "interrupt"
 export type ComposedHookHost = "codex-cli" | "claude-code"
 
 const record = (value: unknown): Readonly<Record<string, unknown>> | undefined =>
@@ -127,6 +130,7 @@ const hookDuration = (kind: ComposedHookKind, hostTimeoutMs: number | undefined)
 const hookEventName = (kind: ComposedHookKind, event: Readonly<Record<string, unknown>>) => {
   if (kind === "before-edit") return "PreToolUse" as const
   if (kind === "background") return "PostToolUse" as const
+  if (kind === "interrupt") return "Interrupt" as const
   if (kind === "stop") return event.hook_event_name === "SubagentStop" ? ("SubagentStop" as const) : ("Stop" as const)
   return "UserPromptSubmit" as const
 }
@@ -170,7 +174,8 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
     makeResidentReviewExecutionContextEffect,
     markComposedUserPromptEffect,
     releaseComposedSubmissionEffect,
-    releaseComposedBackgroundEffect
+    releaseComposedBackgroundEffect,
+    retireComposedFinishPermitsEffect
   } = runtime.client
   const deadlineAt = runtime.startedAt + hookDuration(input.kind, input.hostTimeoutMs)
   const output = yield* HookOutput
@@ -216,6 +221,10 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
           input.userConfigPath ?? undefined
         ).pipe(Effect.catch(() => Effect.succeed(false)))
       }
+      return true
+    }
+    if (input.kind === "interrupt") {
+      yield* retireComposedFinishPermitsEffect(root, advicee, paths).pipe(Effect.catch(() => Effect.succeed(false)))
       return true
     }
     if (input.kind === "prompt") {

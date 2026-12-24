@@ -2,7 +2,7 @@ import { preparePackageInstall } from "./test-harness/package-install.mjs"
 import { resolveBunRuntime } from "./pinned-bun.mjs"
 import { executeNative } from "./native-process.mjs"
 import { nativePackageAssetsDigest } from "./native-package-assets.mjs"
-import { commandHooks, commandHookGroup } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { commandHookEvents, commandHooks, commandHookGroup } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { createHash } from "node:crypto"
 import { readFileSync, mkdirSync } from "node:fs"
 import { join, resolve } from "node:path"
@@ -33,16 +33,23 @@ export const validateClaudeArchiveProfile = ({
     )
 }
 
+/** The Claude Code version these archive runs install against. */
+const claudeVersion = "2.1.218"
+const installedEvents = commandHookEvents("claude", claudeVersion)
+const installedDefinitions = Object.entries(commandHooks.claude).filter(([, definition]) =>
+  installedEvents.includes(definition.event)
+)
+
 export const claudeRegisteredCommands = (settings, hookCommand) => {
   const result = {}
-  for (const [kind, definition] of Object.entries(commandHooks.claude)) {
+  for (const [kind, definition] of installedDefinitions) {
     const groups = settings.hooks?.[definition.event] ?? []
     const handlers = groups.flatMap((group) => group.hooks ?? [])
     const expected = commandHookGroup("claude", definition.event, {
       command: hookCommand,
       editMarker: "--review-tool-owned=claude-v1",
       composedMarker: "--review-tool-composed-owned=claude-v1",
-      versionFlag: "--claude-version=2.1.218"
+      versionFlag: `--claude-version=${claudeVersion}`
     }).hooks.find((handler) => definition.flags.every((flag) => handler.command.split(" ").includes(flag)))
     const selected = handlers.filter(
       (handler) =>
@@ -64,7 +71,7 @@ export const claudeRegisteredCommands = (settings, hookCommand) => {
   const count = Object.values(settings.hooks ?? {}).flatMap((groups) =>
     groups.flatMap((group) => group.hooks ?? [])
   ).length
-  if (count !== Object.keys(commandHooks.claude).length)
+  if (count !== installedDefinitions.length)
     throw new Error("Installed Claude registrations contain missing or unexpected handlers")
   return result
 }
