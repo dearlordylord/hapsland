@@ -14,6 +14,12 @@ import {
 } from "@hapsland/review-definition/runtime/review-settings"
 import { SHIPPED_DEFAULT_RULES } from "@hapsland/review-definition/rules/shipped"
 import {
+  EDIT_POLICY_REFUSAL_REASONS,
+  type EditPolicyRefusalReason
+} from "@hapsland/native-observation/direct-event/observation"
+import { PRE_EDIT_READINESS_REFUSALS } from "@hapsland/administration/status/pre-edit-readiness"
+import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import {
   DEFAULT_RULE_EXAMPLE_ID,
   CUSTOM_RULE_EXAMPLE_ID,
   CUSTOM_RULE_EXAMPLE_PATH,
@@ -39,8 +45,50 @@ export const recordingFieldName = (schema: Schema.Constraint, identifier: string
 }
 
 const number = (value: number): string => value.toLocaleString("en-US")
+const joinList = (items: ReadonlyArray<string>, conjunction: "and" | "or"): string =>
+  items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${conjunction} ${items.at(-1)}`
 const kib = (value: number): string => `${value / 1024} KiB`
 const mib = (value: number): string => `${value / (1024 * 1024)} MiB`
+
+const refusalCode = (reason: EditPolicyRefusalReason): string => {
+  if (!EDIT_POLICY_REFUSAL_REASONS.includes(reason)) throw new Error(`unknown edit-policy refusal reason: ${reason}`)
+  return `\`${reason}\``
+}
+
+const editPolicyRefusalMeanings: Readonly<Record<EditPolicyRefusalReason, string>> = {
+  "permit-missing":
+    "No pre-edit (PreToolUse) registration arrived for this edit: hooks installed before the current hook catalog; a pre-edit hook that could not reach the resident before its answer deadline, for example while the resident was still starting, and so sent nothing; a pre-edit hook that could not resolve the edit's repository root; or a resident restart between the two hooks",
+  "permit-late":
+    "The registration reached the resident after its pre-edit window closed; the host was slow to run the hook",
+  "permit-expired": `The edit finished more than ${EDIT_PERMIT_EXPIRY_MS / 60_000} minutes after its pre-edit hook started, usually because a permission prompt was left open. It does not indicate machine load`,
+  "permit-rejected":
+    "The resident refused the registration: a pending-registration limit (`editPermitLimits`) was full; the hook started before the agent's last round closed or before the resident discarded the agent's idle state; the clock reading was invalid; the tool call repeated a recent one; the configuration was invalid; or Git did not answer in time when the resident checked the repository root, at registration or when the post-edit hook read the policy",
+  "root-changed":
+    "The repository at the edit's root changed after the pre-edit hook found it. The resident detects this when it registers the edit or when the post-edit hook reads the policy",
+  "resident-unavailable": "No resident was listening when the edit finished",
+  "resident-unreachable":
+    "A resident was running but did not answer usably in time, for example while saturated. The read waits at most half of the post-edit hook's remaining time and leaves the rest for admission",
+  "resident-replaced": `The resident was being replaced during the read, or its hook contract differs from the installed hooks. A restart before the read shows as ${refusalCode("permit-missing")}`
+}
+
+const editPolicyRefusalText = (): string => {
+  const documented = Object.keys(editPolicyRefusalMeanings)
+  if (
+    documented.length !== EDIT_POLICY_REFUSAL_REASONS.length ||
+    documented.some((reason) => !EDIT_POLICY_REFUSAL_REASONS.some((known) => known === reason))
+  )
+    throw new Error("document each edit-policy refusal reason exactly once")
+  const unchanged = EDIT_POLICY_REFUSAL_REASONS.filter(
+    (reason) => !PRE_EDIT_READINESS_REFUSALS.some((degraded) => degraded === reason)
+  )
+  return [
+    "| Reason | Meaning |",
+    "| --- | --- |",
+    ...EDIT_POLICY_REFUSAL_REASONS.map((reason) => `| ${refusalCode(reason)} | ${editPolicyRefusalMeanings[reason]} |`),
+    "",
+    `\`readiness.preEditHook\` is \`unverified\` before any event, \`observed\` once events arrive, and \`degraded\` when any event in the session has reason ${joinList(PRE_EDIT_READINESS_REFUSALS.map(refusalCode), "or")}. A degraded hook makes readiness \`not-ready\`, and human output names each reason, its event count and the next step. For ${refusalCode("permit-missing")}, run \`hapsland doctor\` first: a \`hook-definitions\` check that is not ready means the installed hooks predate the package, and \`hapsland update\` followed by an agent restart repairs them. Otherwise the pre-edit hook did not register the edit in time, could not resolve its repository root, or the resident restarted between the hooks. \`hapsland doctor\` does not diagnose the other degraded reasons. The reasons ${joinList(unchanged.map(refusalCode), "and")} describe the repository or resident availability rather than the pre-edit hook, so they are counted but do not change readiness. The dashboard shows the same reason beside the diagnostic.`
+  ].join("\n")
+}
 
 /** Facts come from runtime owners; only presentation and explanatory prose live here. */
 export const documentationFacts = (schema: Schema.Constraint = ConfigurationDocument) => {
@@ -211,6 +259,7 @@ export const documentationFacts = (schema: Schema.Constraint = ConfigurationDocu
         `Project configuration overrides the user default in either direction. Set \`${analytics}: false\` in a project to stop future recording there; omission inherits the user default. User defaults follow the [configuration lookup](configuration.md).`
       ].join("\n")
     },
+    { path: "docs/status.md", name: "edit-policy-refusals", text: editPolicyRefusalText() },
     {
       path: "docs/status.md",
       name: "inspection-message-limit",

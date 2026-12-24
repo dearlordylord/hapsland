@@ -69,6 +69,8 @@ Each post-edit hook needs the policy its pre-edit hook registered. When none is
 available, the edit is recorded as `edit-policy-unavailable` with one reason, and
 `activity.editPolicyRefusals` counts affected events by that reason:
 
+<!-- edit-policy-refusals:start -->
+
 | Reason | Meaning |
 | --- | --- |
 | `permit-missing` | No pre-edit (PreToolUse) registration arrived for this edit: hooks installed before the current hook catalog; a pre-edit hook that could not reach the resident before its answer deadline, for example while the resident was still starting, and so sent nothing; a pre-edit hook that could not resolve the edit's repository root; or a resident restart between the two hooks |
@@ -80,17 +82,9 @@ available, the edit is recorded as `edit-policy-unavailable` with one reason, an
 | `resident-unreachable` | A resident was running but did not answer usably in time, for example while saturated. The read waits at most half of the post-edit hook's remaining time and leaves the rest for admission |
 | `resident-replaced` | The resident was being replaced during the read, or its hook contract differs from the installed hooks. A restart before the read shows as `permit-missing` |
 
-`readiness.preEditHook` is `unverified` before any event, `observed` once events
-arrive, and `degraded` when any event in the session has one of the four `permit-*`
-reasons. A degraded hook makes readiness `not-ready`, and human output names each
-reason, its event count and the next step. For `permit-missing`, run `hapsland doctor`
-first: a `hook-definitions` check that is not ready means the installed hooks
-predate the package, and `hapsland update` followed by an agent restart repairs
-them. Otherwise the pre-edit hook did not register the edit in time, could not
-resolve its repository root, or the resident restarted between the hooks. `hapsland doctor`
-does not diagnose `permit-late`, `permit-expired` or `permit-rejected`. The other reasons
-describe the repository or resident availability rather than the pre-edit hook, so they
-are counted but do not change readiness. The dashboard shows the same reason beside the diagnostic.
+`readiness.preEditHook` is `unverified` before any event, `observed` once events arrive, and `degraded` when any event in the session has reason `permit-missing`, `permit-late`, `permit-expired` or `permit-rejected`. A degraded hook makes readiness `not-ready`, and human output names each reason, its event count and the next step. For `permit-missing`, run `hapsland doctor` first: a `hook-definitions` check that is not ready means the installed hooks predate the package, and `hapsland update` followed by an agent restart repairs them. Otherwise the pre-edit hook did not register the edit in time, could not resolve its repository root, or the resident restarted between the hooks. `hapsland doctor` does not diagnose the other degraded reasons. The reasons `root-changed`, `resident-unavailable`, `resident-unreachable` and `resident-replaced` describe the repository or resident availability rather than the pre-edit hook, so they are counted but do not change readiness. The dashboard shows the same reason beside the diagnostic.
+
+<!-- edit-policy-refusals:end -->
 
 The pre-edit window and the hook's answer deadline both follow the installed host
 timeout; [TS-005a](typescript-decision-boundary-ledger.md#ts-005a--compare-the-pre-edit-window-in-bend)
