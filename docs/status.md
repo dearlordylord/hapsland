@@ -77,7 +77,7 @@ available, the edit is recorded as `edit-policy-unavailable` with one reason, an
 | `permit-rejected` | The resident refused the registration |
 | `root-changed` | The repository root changed between the two hooks |
 | `resident-unavailable` | No resident was running when the edit finished |
-| `resident-unreachable` | The resident did not answer in time |
+| `resident-unreachable` | The resident did not answer within half of the post-edit hook's remaining time; the rest is kept for the review request |
 | `resident-replaced` | The resident was replaced or updated between the two hooks |
 
 `readiness.preEditHook` is `unverified` before any event, `observed` once events

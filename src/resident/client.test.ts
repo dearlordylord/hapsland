@@ -32,6 +32,8 @@ import {
   validateEndpointMetadata
 } from "@hapsland/resident-transport/resident/paths"
 import type { DirectObservation } from "@hapsland/native-observation/direct-event/observation"
+import { hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
+import { EDIT_REQUEST_DEADLINE_MS } from "@hapsland/resident-transport/resident/protocol"
 
 const directories: Array<string> = []
 const servers: Array<Server> = []
@@ -772,7 +774,9 @@ describe("post-edit policy read names why no policy is available", () => {
     credentialEnvVar: "JEV_API_KEY",
     sessionAnalytics: false
   }
-  const readPolicy = async (editPolicyResponse: Record<string, unknown> | "silent" | "absent") => {
+  /** Timer callbacks on a loaded test host can run this late without changing the outcome. */
+  const SCHEDULING_SLACK_MS = 500
+  const readPolicy = async (editPolicyResponse: Record<string, unknown> | "silent" | "absent", answerAfterMs = 0) => {
     const directory = await mkdtemp(join(tmpdir(), "haps-edit-policy-"))
     directories.push(directory)
     await chmod(directory, 0o700)
@@ -790,37 +794,54 @@ describe("post-edit policy read names why no policy is available", () => {
               `${JSON.stringify({ version: 1, status: "ready", lifetime: "owned", pid: process.pid, build: "/fixture" })}\n`
             )
           else if (editPolicyResponse !== "silent")
-            socket.end(`${JSON.stringify({ version: 1, ...editPolicyResponse })}\n`)
+            setTimeout(() => socket.end(`${JSON.stringify({ version: 1, ...editPolicyResponse })}\n`), answerAfterMs)
         })
       })
       servers.push(server)
       await new Promise<void>((resolve) => server.listen(paths.socket, resolve))
       await chmod(paths.socket, 0o600)
     }
-    return runClient(readComposedEditPolicyEffect("/repo", fixtureAdvicee(), paths, ["/repo/edit.ts"]))
+    return runClient(
+      Effect.gen(function* () {
+        const deadlineAt = (yield* hookMonotonicMillis) + EDIT_REQUEST_DEADLINE_MS
+        const read = yield* readComposedEditPolicyEffect("/repo", fixtureAdvicee(), deadlineAt, paths, [
+          "/repo/edit.ts"
+        ])
+        return { read, leftMs: deadlineAt - (yield* hookMonotonicMillis) }
+      })
+    )
   }
 
   it("returns the registered policy", async () => {
-    expect(await readPolicy({ status: "edit-policy", policy })).toEqual({ status: "policy", policy })
+    expect((await readPolicy({ status: "edit-policy", policy })).read).toEqual({ status: "policy", policy })
+  })
+
+  it("waits for a loaded resident that answers after 600 ms", async () => {
+    expect((await readPolicy({ status: "edit-policy", policy }, 600)).read).toEqual({ status: "policy", policy })
+  })
+
+  it("gives up on a silent resident with half the hook budget left for admission", async () => {
+    const { read, leftMs } = await readPolicy("silent")
+    expect(read).toEqual({ status: "refused", reason: "resident-unreachable" })
+    expect(leftMs).toBeGreaterThan(EDIT_REQUEST_DEADLINE_MS / 2 - SCHEDULING_SLACK_MS)
   })
 
   it("reports another pinned root as a skip, not a refusal", async () => {
-    expect(await readPolicy({ status: "skipped-other-root" })).toEqual({ status: "skipped-other-root" })
+    expect((await readPolicy({ status: "skipped-other-root" })).read).toEqual({ status: "skipped-other-root" })
   })
 
   it.each(["permit-missing", "permit-late", "permit-expired", "permit-rejected", "root-changed"] as const)(
     "keeps the resident refusal reason %s",
     async (reason) => {
-      expect(await readPolicy({ status: "edit-policy-refused", reason })).toEqual({ status: "refused", reason })
+      expect((await readPolicy({ status: "edit-policy-refused", reason })).read).toEqual({ status: "refused", reason })
     }
   )
 
   it.each([
     ["no resident endpoint", "absent", "resident-unavailable"],
-    ["a resident that never answers", "silent", "resident-unreachable"],
     ["an obsolete resident lifetime", { status: "obsolete-lifetime" }, "resident-replaced"],
     ["an incompatible hook contract", { status: "update-required", warn: false }, "resident-replaced"]
   ] as const)("names %s", async (_case, response, reason) => {
-    expect(await readPolicy(response)).toEqual({ status: "refused", reason })
+    expect((await readPolicy(response)).read).toEqual({ status: "refused", reason })
   })
 })

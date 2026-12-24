@@ -371,17 +371,16 @@ export const ensureResidentEffect = Effect.fn("ResidentClient.ensureResident")(f
 
 /** Read-only bounded probe. Unlike ensureResident, this never launches or repairs a resident. */
 export const inspectResidentEffect = Effect.fn("ResidentClient.inspectResident")(function* (
-  paths: ResidentPaths | undefined = undefined
+  paths: ResidentPaths | undefined = undefined,
+  timeoutMs = Math.min(250, CLIENT_REQUEST_DEADLINE_MS)
 ): Effect.fn.Return<
   { readonly available: boolean; readonly lifetime?: string; readonly pid?: number; readonly build?: string },
   ResidentIpcError | ResidentEndpointError
 > {
   paths ??= yield* resolveResidentPaths()
-  const response = yield* residentRequestEffect(
-    paths,
-    { requestRoute: "shared", operation: "hello" },
-    Math.min(250, CLIENT_REQUEST_DEADLINE_MS)
-  ).pipe(Effect.catch(() => Effect.succeed(undefined)))
+  const response = yield* residentRequestEffect(paths, { requestRoute: "shared", operation: "hello" }, timeoutMs).pipe(
+    Effect.catch(() => Effect.succeed(undefined))
+  )
   return response?.status === "ready"
     ? { available: true, lifetime: response.lifetime, pid: response.pid, build: response.build }
     : { available: false }
@@ -441,18 +440,30 @@ const editPolicyRead = (response: ResidentResponse): EditPolicyRead<ResidentEdit
   }
 }
 
+/**
+ * The read and the admission after it are each one readiness check and one request to the same
+ * resident, so the read spends at most half of the time left before the hook's deadline.
+ */
 export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readComposedEditPolicy")(function* (
   root: string,
   advicee: DirectAdvicee,
+  deadlineAt: number,
   paths: ResidentPaths | undefined = undefined,
   targetPaths?: ReadonlyArray<string>
 ): Effect.fn.Return<EditPolicyRead<ResidentEditPolicy>> {
   const resolved = paths ?? (yield* resolveResidentPaths().pipe(Effect.catch(() => Effect.succeed(undefined))))
   if (resolved === undefined) return refusedEditPolicy("resident-unavailable")
+  const startedAt = yield* monotonicMillis
+  const readBy = startedAt + (deadlineAt - startedAt) / 2
+  const remaining = monotonicMillis.pipe(Effect.map((now) => readBy - now))
+  const helloMs = yield* remaining
+  if (helloMs <= 0) return refusedEditPolicy("resident-unreachable")
   const lifetime = inspectedLifetime(
-    yield* inspectResidentEffect(resolved).pipe(Effect.catch(() => Effect.succeed({ available: false })))
+    yield* inspectResidentEffect(resolved, helloMs).pipe(Effect.catch(() => Effect.succeed({ available: false })))
   )
   if (lifetime === undefined) return refusedEditPolicy("resident-unavailable")
+  const requestMs = yield* remaining
+  if (requestMs <= 0) return refusedEditPolicy("resident-unreachable")
   return yield* residentRequestEffect(
     resolved,
     {
@@ -463,7 +474,7 @@ export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readCompos
       advicee,
       ...(targetPaths === undefined ? {} : { targetPaths })
     },
-    250
+    requestMs
   ).pipe(
     Effect.map(editPolicyRead),
     Effect.catch((error) =>

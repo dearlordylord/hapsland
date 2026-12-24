@@ -107,7 +107,8 @@ const runClaudeNative = Effect.fn("Hook.runClaudeNative")(function* (
   options: HookArguments,
   context: HookContext,
   dispatch: DirectDispatch,
-  event: unknown
+  event: unknown,
+  deadline: number
 ) {
   const { statePath, activityPath, userConfigPath, controlled } = context
   if (!options["composed-edit-hook"]) return {}
@@ -122,7 +123,7 @@ const runClaudeNative = Effect.fn("Hook.runClaudeNative")(function* (
         metadata = value
       },
       capturePolicy: (root, advicee, path) =>
-        readComposedEditPolicyEffect(root, advicee, undefined, [path]).pipe(
+        readComposedEditPolicyEffect(root, advicee, deadline, undefined, [path]).pipe(
           Effect.map((read) => {
             if (read.status === "policy") editPolicy = read.policy
             return editFilePolicyRead(read)
@@ -151,7 +152,8 @@ const runNative = Effect.fn("Hook.runNative")(function* (
   options: HookArguments,
   codexVersion: CodexVersion,
   context: HookContext,
-  dispatch: DirectDispatch
+  dispatch: DirectDispatch,
+  deadline: number
 ) {
   const event = yield* Effect.try({
     try: () => JSON.parse(context.input) as unknown,
@@ -162,7 +164,7 @@ const runNative = Effect.fn("Hook.runNative")(function* (
     return yield* runPiHook(event, { ...hookRuntimeOptions(context), ...preEditHostTimeout(options) }).pipe(
       Effect.catch(() => Effect.succeed({ status: "unavailable" }))
     )
-  if (options["claude-hook"]) return yield* runClaudeNative(options, context, dispatch, event)
+  if (options["claude-hook"]) return yield* runClaudeNative(options, context, dispatch, event, deadline)
   if (options["codex-hook"]) {
     const direct = yield* dispatch.runDirectCodexHook(
       event,
@@ -259,7 +261,7 @@ export const runHookProgram = async (options: HookArguments, startedAt: number):
     if (retiredChannel(options, kind)) return {}
     const context = yield* readHookContext(options)
     if (kind !== undefined) return yield* runComposed(options, kind, codexVersion, context)
-    return yield* runNative(options, codexVersion, context, dispatch)
+    return yield* runNative(options, codexVersion, context, dispatch, deadline)
   }).pipe(Effect.catchCause(() => Effect.succeed(invalidInputOutput(options, kind))))
   const run = Effect.gen(function* () {
     const watchdog = yield* startWatchdog(options, startedAt)
