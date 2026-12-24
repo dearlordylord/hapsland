@@ -127,7 +127,7 @@ const fixture = async () => {
   return realpath(directory)
 }
 const record = (sequence: number, capturedAt = 100, lifetime = "first"): InspectionRecord => ({
-  version: 2,
+  version: 3,
   source: { id: inspectionSourceId("/private/resident.sock", lifetime), endpoint: "/private/resident.sock", lifetime },
   sequence,
   capturedAt,
@@ -168,7 +168,48 @@ it.each([1, undefined])(
   }
 )
 
-it.each([2, 3])("preserves malformed current or future version %s records and reports failure", async (version) => {
+it("serves the dashboard and prunes version 2 records whose edit-policy diagnostic has no reason", async () => {
+  const directory = await fixture()
+  const store = makeInspectionStorage(directory, { retentionMs: 1000, storageBytes: 1048576, now: () => 100 })
+  const previous = record(1)
+  const name = `${previous.source.id}-0000000000000001.json`
+  const encoded = JSON.stringify({
+    ...previous,
+    version: 2,
+    fact: {
+      kind: "edit-received",
+      candidates: [
+        {
+          position: 0,
+          operation: "update",
+          path: "value.ts",
+          selection: {
+            status: "unavailable",
+            diagnostic: { stage: "selection", code: "edit-policy-unavailable", args: {} }
+          }
+        }
+      ]
+    }
+  })
+  await writeFile(join(directory, name), encoded, { mode: 0o600 })
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const server = yield* makeInspectionHttpServer(store)
+        yield* Effect.promise(async () => {
+          const response = await fetch(`${server.url}snapshot`)
+          expect(response.status).toBe(200)
+          expect(((await response.json()) as { records: unknown[] }).records).toEqual([])
+        })
+      })
+    )
+  )
+  await publish(store, record(2))
+  expect((await Effect.runPromise(store.snapshot())).records.map((entry) => entry.sequence)).toEqual([2])
+  expect(await readdir(directory)).not.toContain(name)
+})
+
+it.each([3, 4])("preserves malformed current or future version %s records and reports failure", async (version) => {
   const directory = await fixture()
   const store = makeInspectionStorage(directory, { retentionMs: 1000, storageBytes: 1048576, now: () => 100 })
   const name = `${record(1).source.id}-0000000000000001.json`
@@ -515,7 +556,7 @@ describe("private inspection journal", () => {
     await publish(store, record(3, 101))
     const pruned = await Effect.runPromise(store.snapshot())
     expect(pruned.losses).toEqual([
-      { version: 2, sourceId: record(1).source.id, sequence: 1, capturedAt: 51, removedAt: 101, reason: "expired" }
+      { version: 3, sourceId: record(1).source.id, sequence: 1, capturedAt: 51, removedAt: 101, reason: "expired" }
     ])
     expect((await Effect.runPromise(store.snapshot())).records.map((entry) => entry.sequence)).toEqual([2, 3])
     expect((await readdir(directory)).filter((name) => name.endsWith(".json"))).toHaveLength(2)
