@@ -764,7 +764,7 @@ it("the original two-agent late-join case drains with the default history retent
   expect(run.projection.global.bytes).toBe(run.projection.reuse.cache.reduce((bytes, entry) => bytes + entry.bytes, 0))
   expect(run.observations).toHaveLength(1000)
   expect(restoreReplay(run.exportReplay()).observations).toEqual(run.observations)
-}, 30000)
+})
 it("unavailable owner results terminate joined work without leaving a fulfilled claim", () => {
   const run = complete({
     inputs: [0, 0].map((at) => ({ at, kind: "edit" as const, bytes: 10, unitBytes: [5], evaluationInputs: ["same"] })),
