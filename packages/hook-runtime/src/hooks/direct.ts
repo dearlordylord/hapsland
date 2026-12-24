@@ -12,12 +12,13 @@ import {
   isCodexNativeApplyPatch
 } from "@hapsland/native-observation/direct-event/adapter"
 import type {
+  EditPolicyRead,
   NativeEditMetadata,
   CodexAgentRuntimeVersion,
   DirectObservation
 } from "@hapsland/native-observation/direct-event/observation"
 import type { ClaudeHostOutput } from "@hapsland/delivery-output/direct-event/claude-output"
-import type { ResidentControlledOptions } from "@hapsland/resident-transport/resident/protocol"
+import type { ResidentControlledOptions, ResidentEditPolicy } from "@hapsland/resident-transport/resident/protocol"
 import { hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
 import { recordActivity } from "@hapsland/activity-observation/activity/status"
 import { recordDemoTraceEffect } from "@hapsland/activity-observation/activity/demo-trace"
@@ -28,6 +29,7 @@ import {
   ensureResidentEffect,
   makeResidentReviewExecutionContextEffect,
   readComposedEditPolicyEffect,
+  editFilePolicyRead,
   retireComposedEditEffect,
   type ResidentStartup,
   type CollectedAdvice
@@ -84,7 +86,7 @@ export const makeDirectHookDispatch = (options: DirectHookOptions) => {
       recordCodexHookActivity(observation, activityPath, lifetime, "unavailable")
       return
     }
-    yield* admitObservationEffect(observation, true, dispatch, undefined, isComposedEditHook).pipe(
+    yield* admitObservationEffect(observation, true, dispatch, directHookDeadline, undefined, isComposedEditHook).pipe(
       Effect.catch(() => {
         recordCodexHookActivity(observation, activityPath, lifetime, "unavailable")
         return Effect.void
@@ -117,7 +119,7 @@ export const makeDirectHookDispatch = (options: DirectHookOptions) => {
   }
   const resolveCodexDispatch = Effect.fn("CodexHook.resolveDispatch")(function* (
     projections: Map<string, NativeEditMetadata>,
-    policies: Map<string, import("@hapsland/resident-transport/resident/protocol").ResidentEditPolicy | undefined>,
+    policies: ReadonlyMap<string, ResidentEditPolicy>,
     options: CodexDispatchOptions
   ) {
     let dispatch: import("@hapsland/resident-transport/resident/protocol").ResidentReviewExecutionContext | undefined
@@ -157,43 +159,39 @@ export const makeDirectHookDispatch = (options: DirectHookOptions) => {
     options: CodexDispatchOptions
   ) {
     const projections = new Map<string, NativeEditMetadata>()
-    const policies = new Map<
-      string,
-      import("@hapsland/resident-transport/resident/protocol").ResidentEditPolicy | undefined
-    >()
+    const reads = new Map<string, EditPolicyRead<ResidentEditPolicy>>()
     for (let index = 0; index < observation.candidates.length; index += 1) {
       const single = candidateRootObservation(observation, index)
       if (single === undefined) continue
       if (!projections.has(single.root)) {
-        let admission: "skipped-other-root" | undefined
-        const policy = yield* readComposedEditPolicyEffect(
+        const read = yield* readComposedEditPolicyEffect(
           single.root,
           single.advicee,
+          directHookDeadline,
           undefined,
           observation.candidates.flatMap((candidate, position) =>
             observation.candidateRoots?.[position]?.root === single.root
               ? [resolve(observation.root, candidate.path)]
               : []
-          ),
-          (outcome) => {
-            if (outcome === "skipped-other-root") admission = outcome
-          }
-        ).pipe(Effect.catch(() => Effect.succeed(undefined)))
-        policies.set(single.root, policy)
+          )
+        )
+        reads.set(single.root, read)
         projections.set(single.root, {
           root: single.root,
           rootIdentity: single.rootIdentity,
           advicee: single.advicee,
           candidates: [],
-          ...(admission === undefined ? {} : { admission })
+          ...(read.status === "skipped-other-root" ? { admission: read.status } : {})
         })
       }
       const metadata = projections.get(single.root)!
       const candidate = single.candidates[0]!
-      const selection =
-        metadata.admission === "skipped-other-root"
-          ? { status: "not-evaluated" as const }
-          : yield* nativeSelection(single.root, candidate, policies.get(single.root)?.filePolicy, single.rootIdentity)
+      const selection = yield* nativeSelection(
+        single.root,
+        candidate,
+        editFilePolicyRead(reads.get(single.root)!),
+        single.rootIdentity
+      )
       projections.set(single.root, {
         ...metadata,
         candidates: [
@@ -208,6 +206,9 @@ export const makeDirectHookDispatch = (options: DirectHookOptions) => {
         ]
       })
     }
+    const policies = new Map(
+      [...reads].flatMap(([root, read]) => (read.status === "policy" ? [[root, read.policy] as const] : []))
+    )
     return yield* resolveCodexDispatch(projections, policies, options)
   })
   const codexObservationStage = (

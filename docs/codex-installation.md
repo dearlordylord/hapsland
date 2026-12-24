@@ -46,6 +46,13 @@ If setup or review is not working, diagnose it without changing files:
 hapsland doctor codex
 ```
 
+Its `hook-definitions` check compares the installed Hapsland hooks with the ones
+`hapsland update codex` would install, keeping the Codex version recorded in them. A package upgrade
+behind the stable hook launcher can leave older hooks in place, and those hooks
+cannot register edits for review. The check then reports `missing` and names the
+affected events. Run `hapsland update codex` and restart Codex. Until then, the
+hook before each edit adds an update notice to the agent's context.
+
 Run recovery or removal only for the action you intend:
 
 | Command | Action |

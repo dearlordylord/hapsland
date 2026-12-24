@@ -11,7 +11,15 @@ import { type OwnershipRecord, readOwnership } from "./ownership.ts"
 import type { buildInputs } from "./runtime-inputs.ts"
 import { resolveInputs, probeRuntime, compatibility } from "./runtime-inputs.ts"
 import { validateToml } from "./hooks-feature.ts"
-import { markerCount, postToolUseGroups, isOwnedPostGroup, withComposedGroups } from "./hooks.ts"
+import {
+  catalogGroupsAtCodexVersion,
+  installedCodexVersion,
+  markerCount,
+  postToolUseGroups,
+  isOwnedPostGroup,
+  withComposedGroups
+} from "./hooks.ts"
+import { outdatedHookEvents } from "../hook-reconciliation.ts"
 import { Effect } from "effect"
 import { readJournal } from "./journal.ts"
 import { validateJournalScope } from "./recovery/scope.ts"
@@ -32,10 +40,26 @@ const requireEnabledHooksFeature = (config: JsonObject) => {
     throw new Error("Codex hooks feature is missing or disabled")
 }
 
-const validateInspectedOwnership = (ownership: OwnershipRecord, inputs: ReturnType<typeof buildInputs>) => {
+const outdatedCodexHooks = (hooks: JsonObject, group: unknown, inputs: ReturnType<typeof buildInputs>): string[] =>
+  outdatedHookEvents(
+    hooks,
+    catalogGroupsAtCodexVersion(
+      inputs.executable,
+      inputs.entrypoint,
+      installedCodexVersion(group),
+      inputs.controlledReviewer,
+      inputs.binding?.command
+    ),
+    [OWNED_MARKER, COMPOSED_MARKER]
+  )
+
+const validateInspectedOwnership = (
+  ownership: OwnershipRecord,
+  inputs: ReturnType<typeof buildInputs>
+): string[] | undefined => {
   if (ownership.codexHome !== inputs.home) throw new Error("ownership record targets another Codex home")
   if (ownership.mcp !== undefined) inspectMcp(inputs, ownership)
-  if (!resolveIntegrationSelection(undefined, ownership.integrations).hooks) return
+  if (!resolveIntegrationSelection(undefined, ownership.integrations).hooks) return undefined
   const config = validateToml(snapshot(inputs.paths.config))
   requireEnabledHooksFeature(config)
   const hooks = parseJsonObject(snapshot(inputs.paths.hooks))
@@ -48,6 +72,7 @@ const validateInspectedOwnership = (ownership: OwnershipRecord, inputs: ReturnTy
   if (ownership.composedFingerprints !== undefined) {
     withComposedGroups(hooks, undefined, ownership.composedFingerprints)
   }
+  return outdatedCodexHooks(hooks, group, inputs)
 }
 
 export const inspectCodexInstallation = Effect.fn("CodexInstallation.inspect")(function* (
@@ -77,8 +102,9 @@ export const inspectCodexInstallation = Effect.fn("CodexInstallation.inspect")(f
     const integrations =
       ownership === undefined ? undefined : resolveIntegrationSelection(undefined, ownership.integrations)
     let installed = false
+    let outdatedHooks: string[] | undefined
     if (ownership !== undefined) {
-      validateInspectedOwnership(ownership, inputs)
+      outdatedHooks = validateInspectedOwnership(ownership, inputs)
       const pinnedInputs = { ...inputs }
       pinnedInputs.executable = ownership.executable
       pinnedInputs.entrypoint = commandEntrypoint(ownership)
@@ -94,6 +120,7 @@ export const inspectCodexInstallation = Effect.fn("CodexInstallation.inspect")(f
       installed,
       hooksReady: installed && integrations?.hooks === true,
       ...(integrations === undefined ? {} : { integrations }),
+      ...(outdatedHooks === undefined ? {} : { outdatedHooks }),
       host: { adapter: "codex", home: inputs.home }
     }
   } catch (cause) {

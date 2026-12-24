@@ -90,6 +90,14 @@ export const residentDelivery =
         (...args: Parameters<ComposedDelivery["registeredEditSettings"]>) =>
           deliveryRead((view) => view.registeredEditSettings(...args))
       ),
+      editRegistrationRefusal: Effect.fn("ComposedDelivery.editRegistrationRefusal")(
+        (...args: Parameters<ComposedDelivery["editRegistrationRefusal"]>) =>
+          deliveryRead((view) => view.editRegistrationRefusal(...args))
+      ),
+      rejectEditRegistration: Effect.fn("ComposedDelivery.rejectEditRegistration")(
+        (...args: Parameters<ComposedDelivery["rejectEditRegistration"]>) =>
+          deliveryCommitEffect((operations) => operations.rejectEditRegistration(...args))
+      ),
       registerEdit: Effect.fn("ComposedDelivery.registerEdit")(
         (...args: Parameters<ComposedDelivery["registerEdit"]>) =>
           deliveryCommitEffect((operations) => operations.registerEdit(...args))
@@ -118,6 +126,10 @@ export const residentDelivery =
       ),
       isActive: Effect.fn("ComposedDelivery.isActive")((...args: Parameters<ComposedDelivery["isActive"]>) =>
         deliveryCommitEffect((operations) => operations.isActive(...args))
+      ),
+      retireFinishPermits: Effect.fn("ComposedDelivery.retireFinishPermits")(
+        (...args: Parameters<ComposedDelivery["retireFinishPermits"]>) =>
+          deliveryCommitEffect((operations) => operations.retireFinishPermits(...args))
       ),
       beginStop: Effect.fn("ComposedDelivery.beginStop")((...args: Parameters<ComposedDelivery["beginStop"]>) =>
         deliveryCommitEffect((operations) => operations.beginStop(...args))

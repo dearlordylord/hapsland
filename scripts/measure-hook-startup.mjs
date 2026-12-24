@@ -169,7 +169,10 @@ const call = (fixture, operation, id) =>
   new Promise((done) => {
     const timeoutMs = Math.min(7_000, remainingMs())
     const start = performance.now()
-    const child = spawn(fixture.hook, ["--pi-hook"], { env: fixture.env, stdio: ["pipe", "pipe", "ignore"] })
+    const child = spawn(fixture.hook, ["--pi-hook", "--pre-edit-host-timeout-ms=7000"], {
+      env: fixture.env,
+      stdio: ["pipe", "pipe", "ignore"]
+    })
     let output = ""
     let timedOut = false
     let handlerReadyMs

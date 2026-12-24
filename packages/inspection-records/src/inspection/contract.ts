@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema"
 
 export const MAX_INSPECTION_MESSAGE_BYTES = 16 * 1024
 export const MAX_INSPECTION_INPUT_BYTES = 16 * 1024
-export const INSPECTION_VERSION = 2 as const
+export const INSPECTION_VERSION = 3 as const
 export const MAX_INSPECTION_RECORD_BYTES = 128 * 1024
 export const MAX_INSPECTION_QUEUE_BYTES = 4 * 1024 * 1024
 export const MAX_INSPECTION_QUEUE_ITEMS = 128
@@ -68,11 +68,28 @@ export const InspectionSelectionExclusion = Schema.Union([
     args: Schema.Struct({})
   })
 ])
-export const InspectionSelectionUnavailable = Schema.Struct({
-  stage: Schema.Literal("selection"),
-  code: Schema.Literals(["path-observation-unavailable", "edit-policy-unavailable"]),
-  args: Schema.Struct({})
-})
+export const InspectionEditPolicyRefusalReason = Schema.Literals([
+  "permit-missing",
+  "permit-late",
+  "permit-expired",
+  "permit-rejected",
+  "root-changed",
+  "resident-unavailable",
+  "resident-unreachable",
+  "resident-replaced"
+])
+export const InspectionSelectionUnavailable = Schema.Union([
+  Schema.Struct({
+    stage: Schema.Literal("selection"),
+    code: Schema.Literal("path-observation-unavailable"),
+    args: Schema.Struct({})
+  }),
+  Schema.Struct({
+    stage: Schema.Literal("selection"),
+    code: Schema.Literal("edit-policy-unavailable"),
+    args: Schema.Struct({ reason: InspectionEditPolicyRefusalReason })
+  })
+])
 // Accepted #252 interface; producers remain independent of the inspector.
 export const InspectionCaptureDiagnostic = Schema.Union([
   Schema.Struct({

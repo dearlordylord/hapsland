@@ -51,6 +51,7 @@ export type ResidentTransition = Extract<
       | "consumePermit"
       | "releasePermit"
       | "expirePermit"
+      | "retireFinishPermits"
       | "closePermitRound"
       | "forgetAdmission"
       | "openRound"

@@ -1,9 +1,4 @@
-import {
-  captureOptionsForTarget,
-  captureFilePolicy,
-  captureNativeTarget,
-  type DirectCaptureOptions
-} from "./capture-policy.ts"
+import { captureEditPolicy, captureNativeTarget, type DirectCaptureOptions } from "./capture-policy.ts"
 import { relative, resolve, sep } from "node:path"
 import * as Effect from "effect/Effect"
 import { discoverPhysicalWorkingTreeRoot, discoverToolTargetRoot } from "../repository/root.ts"
@@ -99,29 +94,24 @@ export const adaptPiDirectEvent = Effect.fn("DirectEvent.adaptPiDirectEvent")(fu
   const cwd = identified.event.cwd as string
   const root = yield* discoverToolTargetRoot(cwd, input.path).pipe(Effect.option)
   if (root._tag === "None") return undefined
-  const selectedOptions = yield* captureOptionsForTarget(
-    options,
-    root.value.root,
-    identified.advicee,
-    root.value.absolutePath
-  )
+  const policy = yield* captureEditPolicy(options, root.value.root, identified.advicee, root.value.absolutePath)
   const relativePath = relative(root.value.root, root.value.absolutePath).replaceAll(sep, "/")
-  const filePolicy = yield* captureFilePolicy(root.value.root, selectedOptions, options.userConfigPath)
   const selection = yield* nativeSelection(
     root.value.root,
     { operation: "update", path: relativePath },
-    filePolicy,
+    policy,
     root.value.rootIdentity
   )
   const metadata: NativeEditMetadata = {
     root: root.value.root,
     rootIdentity: root.value.rootIdentity,
     advicee: identified.advicee,
-    candidates: [{ position: 0, operation: "update", path: relativePath, selection }]
+    candidates: [{ position: 0, operation: "update", path: relativePath, selection }],
+    ...(policy.status === "skipped-other-root" ? { admission: policy.status } : {})
   }
   options.observeNative?.(metadata)
-  if (selection.status !== "selected" || selectedOptions === undefined) return undefined
-  const source = yield* captureNativeTarget(metadata, relativePath, root.value.absolutePath, selectedOptions, options)
+  if (selection.status !== "selected") return undefined
+  const source = yield* captureNativeTarget(metadata, relativePath, root.value.absolutePath, options)
   if (source === undefined) return undefined
 
   const evidence = ascii(source.text)

@@ -123,7 +123,7 @@ const claude = () => run(dispatcher().runDirectBoundedHook(observation, undefine
 beforeEach(() => {
   vi.clearAllMocks()
   ports.identity.mockReturnValue(Effect.succeed(undefined))
-  ports.policy.mockReturnValue(Effect.succeed({ filePolicy: {} }))
+  ports.policy.mockReturnValue(Effect.succeed({ status: "policy", policy: { filePolicy: {} } }))
   ports.retire.mockReturnValue(Effect.succeed(true))
   ports.eligible.mockReturnValue(Effect.succeed({ status: "selected" }))
   ports.record.mockReturnValue(Effect.void)
@@ -155,6 +155,7 @@ it("admits the exact controlled Codex observation while keeping native output qu
     expect.objectContaining(observation),
     true,
     { captured: true, sourceContexts: [{ root: "/fixture", credential: undefined, sessionAnalytics: false }] },
+    4_000,
     undefined,
     true
   )
@@ -239,4 +240,35 @@ it("records a demo edit only for the actual session.ts candidate", async () => {
   )
   await codex()
   expect(ports.trace).toHaveBeenCalledWith("/trace", observation.root, observation.advicee, { kind: "edit" })
+})
+it.each([
+  ["a post-edit hook without any pre-edit registration", "permit-missing"],
+  ["a pre-edit registration that arrived late", "permit-late"]
+] as const)("records why Codex had no edit policy: %s", async (_case, reason) => {
+  const { nativeSelection } = await vi.importActual<
+    typeof import("@hapsland/native-observation/direct-event/selection")
+  >("@hapsland/native-observation/direct-event/selection")
+  ports.eligible.mockImplementation(nativeSelection)
+  ports.policy.mockReturnValue(Effect.succeed({ status: "refused", reason }))
+  expect(await codex()).toEqual({ handled: true, output: {} })
+  expect(ports.dispatch).not.toHaveBeenCalled()
+  expect(ports.admit).not.toHaveBeenCalled()
+  expect(ports.record).toHaveBeenCalledWith(
+    [
+      expect.objectContaining({
+        root: "/fixture",
+        candidates: [
+          expect.objectContaining({
+            path: "count.ts",
+            selection: {
+              status: "unavailable",
+              diagnostic: { stage: "selection", code: "edit-policy-unavailable", args: { reason } }
+            }
+          })
+        ]
+      })
+    ],
+    "/user",
+    "/activity"
+  )
 })

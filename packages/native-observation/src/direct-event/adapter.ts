@@ -1,9 +1,4 @@
-import {
-  captureOptionsForTarget,
-  captureFilePolicy,
-  captureNativeTarget,
-  type DirectCaptureOptions
-} from "./capture-policy.ts"
+import { captureEditPolicy, captureNativeTarget, type DirectCaptureOptions } from "./capture-policy.ts"
 import {
   discoverPhysicalWorkingTreeRoot,
   discoverToolTargetRoot,
@@ -292,7 +287,7 @@ export const adaptCodexReply = Effect.fn("DirectEvent.adaptCodexReply")(function
   if (root._tag === "None") return undefined
   return Object.freeze({ root: root.value.root, advicee: codexAdvicee(event, agentRuntimeVersion) })
 })
-type ComposedEventName = "PreToolUse" | "PostToolUse" | "Stop" | "SubagentStop" | "UserPromptSubmit"
+type ComposedEventName = "PreToolUse" | "PostToolUse" | "Stop" | "SubagentStop" | "UserPromptSubmit" | "Interrupt"
 type ComposedHost = "codex-cli" | "claude-code"
 const composedToolMatches = (event: EventRecord, agentRuntime: ComposedHost): boolean => {
   if (!nonEmpty(event.tool_use_id)) return false
@@ -614,28 +609,28 @@ export const adaptClaudeDirectEvent = Effect.fn("DirectEvent.adaptClaudeDirectEv
   const root = yield* discoverToolTargetRoot(event.cwd, path).pipe(Effect.option)
   if (root._tag === "None") return undefined
   const relativePath = relative(root.value.root, root.value.absolutePath).replaceAll(sep, "/")
-  const selectedOptions = yield* captureOptionsForTarget(
+  const policy = yield* captureEditPolicy(
     options,
     root.value.root,
     claudeAdvicee(event, claudeVersion),
     root.value.absolutePath
   )
-  const filePolicy = yield* captureFilePolicy(root.value.root, selectedOptions, options.userConfigPath)
   const selection = yield* nativeSelection(
     root.value.root,
     { operation: "update", path: relativePath },
-    filePolicy,
+    policy,
     root.value.rootIdentity
   )
   const metadata: NativeEditMetadata = {
     root: root.value.root,
     rootIdentity: root.value.rootIdentity,
     advicee: claudeAdvicee(event, claudeVersion),
-    candidates: [{ position: 0, operation: claudeEditOperation(event, response), path: relativePath, selection }]
+    candidates: [{ position: 0, operation: claudeEditOperation(event, response), path: relativePath, selection }],
+    ...(policy.status === "skipped-other-root" ? { admission: policy.status } : {})
   }
   options.observeNative?.(metadata)
-  if (selection.status !== "selected" || selectedOptions === undefined) return undefined
-  const content = yield* captureNativeTarget(metadata, relativePath, root.value.absolutePath, selectedOptions, options)
+  if (selection.status !== "selected") return undefined
+  const content = yield* captureNativeTarget(metadata, relativePath, root.value.absolutePath, options)
   if (content === undefined) return undefined
 
   const change = verifiedClaudeChange(event, input, response, path, relativePath, content.text)

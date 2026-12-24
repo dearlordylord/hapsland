@@ -79,6 +79,14 @@ explicit set of edit partitions, with exact dispatch cancellation IDs and a
 decision fence. The wait gives unfinished reviews a chance to become advice
 before the safe deadline; the cutoff requests cancellation of remaining work only when a finish
 decision is made, as specified in the [accepted advicee contract](../../docs/advicing-target-contract.md).
+The wait also covers the advicee's pending pre-edit permits, which the resident
+reports in `extra_pending`. When the host has run every edit the advicee started
+before its finish hook, `RetireFinishPermits` first retires that advicee's permits,
+which can then only belong to abandoned edits. Claude Code's `Interrupt` hook sends
+the same event when an interrupt ends the main turn without a finish hook. It names
+the interrupt hook's start as `started_before`, so only permits from pre-edit hooks
+that started earlier are retired and the next turn's registrations stay; see
+[TS-005e](../../docs/typescript-decision-boundary-ledger.md#ts-005e--retire-abandoned-permits-at-a-settled-hosts-finish-or-interrupt-hook).
 `DeliveryState.bend` retains the exact selected Stop output
 slot, authorization phase, terminal result, and continuation count.
 `SubmissionState.bend` retains per finding leases and per output token batches;

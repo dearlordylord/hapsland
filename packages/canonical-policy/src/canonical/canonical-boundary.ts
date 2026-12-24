@@ -124,7 +124,8 @@ const encodeFacts = (facts: ProspectiveFacts): unknown => {
   return {
     $: "Admission.ProspectiveFacts",
     clock_valid: facts.clockValid,
-    hook_window: facts.hookWindow,
+    host_timeout: facts.hostTimeout,
+    host_margin: facts.hostMargin,
     started_upper: facts.startedUpper,
     now_lower: facts.nowLower,
     advicee_permit_limit: facts.adviceePermitLimit,
@@ -257,6 +258,14 @@ const encodeExpirePermit = (event: Extract<CanonicalEvent, { kind: "expirePermit
     ...identity(event),
     token: event.token,
     deadline_reached: event.deadlineReached
+  }
+}
+const encodeRetireFinishPermits = (event: Extract<CanonicalEvent, { kind: "retireFinishPermits" }>): unknown => {
+  return {
+    $: "Canonical.RetireFinishPermits",
+    ...identity(event),
+    edits_settled: event.editsSettled,
+    started_before: event.startedBefore === undefined ? { $: "None" } : { $: "Some", value: event.startedBefore }
   }
 }
 const encodeClosePermitRound = (event: Extract<CanonicalEvent, { kind: "closePermitRound" }>): unknown => {
@@ -1157,6 +1166,7 @@ const eventEncoders: { [Kind in keyof EventByKind]: (event: EventByKind[Kind]) =
   consumePermit: encodeConsumePermit,
   releasePermit: encodeReleasePermit,
   expirePermit: encodeExpirePermit,
+  retireFinishPermits: encodeRetireFinishPermits,
   closePermitRound: encodeClosePermitRound,
   forgetAdmission: encodeForgetAdmission,
   openRound: encodeOpenRound,
@@ -1469,6 +1479,9 @@ const decodePermitReleased = (value: unknown): DecodedOutputFields => {
 const decodePermitExpired = (value: unknown): DecodedOutputFields => {
   decodeCanonicalConstructor(value, "Canonical.PermitExpired")
   return { kind: "permitExpired" }
+}
+const decodePermitsRetired = (value: unknown): DecodedOutputFields => {
+  return { kind: "permitsRetired", count: nat(decodeCanonicalConstructor(value, "Canonical.PermitsRetired").count) }
 }
 const decodePermitKept = (value: unknown): DecodedOutputFields => {
   decodeCanonicalConstructor(value, "Canonical.PermitKept")
@@ -2070,6 +2083,7 @@ const outputDecoders: Readonly<Record<string, (value: unknown) => DecodedOutputF
   "Canonical.PermitConsumed": decodePermitConsumed,
   "Canonical.PermitReleased": decodePermitReleased,
   "Canonical.PermitExpired": decodePermitExpired,
+  "Canonical.PermitsRetired": decodePermitsRetired,
   "Canonical.PermitKept": decodePermitKept,
   "Canonical.PermitRoundClosed": decodePermitRoundClosed,
   "Canonical.RoundStarted": decodeRoundStarted,

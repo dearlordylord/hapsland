@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { commandHooks, commandHookGroup } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { commandHookEvents, commandHookGroup } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import {
   validateClaudeArchiveProfile,
   claudeRegisteredCommands,
@@ -12,10 +12,10 @@ const hook = "/tmp/installed-package/dist/bin/linux-arm64/hapsland-hook"
 const settings = (command = `'${hook}'`) => ({
   userSetting: "preserved",
   hooks: Object.fromEntries(
-    Object.values(commandHooks.claude).map((definition) => [
-      definition.event,
+    commandHookEvents("claude", "2.1.218").map((event) => [
+      event,
       [
-        commandHookGroup("claude", definition.event, {
+        commandHookGroup("claude", event, {
           command,
           editMarker: "--review-tool-owned=claude-v1",
           composedMarker: "--review-tool-composed-owned=claude-v1",

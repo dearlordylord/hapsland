@@ -65,7 +65,8 @@ export type ReuseMemberState = typeof ReuseMemberStateSchema.Type
 
 export const ProspectiveFactsSchema = Schema.Struct({
   clockValid: Schema.Boolean,
-  hookWindow: PositiveNat,
+  hostTimeout: PositiveNat,
+  hostMargin: Nat,
   startedUpper: Nat,
   nowLower: Nat,
   adviceePermitLimit: PositiveNat,
@@ -336,6 +337,7 @@ export const CanonicalDomainEventSchema = Schema.suspend(() =>
       category: Schema.Literal("event"),
       kind: Schema.Union([Schema.Literal("permitReleased"), Schema.Literal("permitExpired")])
     }),
+    Schema.Struct({ category: Schema.Literal("event"), kind: Schema.Literal("permitsRetired"), count: Nat }),
     Schema.Struct({ category: Schema.Literal("event"), kind: Schema.Literal("permitRoundClosed"), round: Nat }),
     Schema.Struct({ category: Schema.Literal("event"), kind: Schema.Literal("roundStarted"), id: Nat }),
     Schema.Struct({ category: Schema.Literal("event"), kind: Schema.Literal("observationAdmitted"), id: Nat }),
@@ -898,6 +900,13 @@ export const CanonicalEventSchema = Schema.Union([
     lifetime: PositiveNat,
     token: PositiveNat,
     deadlineReached: Schema.Boolean
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("retireFinishPermits"),
+    partition: PositiveNat,
+    lifetime: PositiveNat,
+    editsSettled: Schema.Boolean,
+    startedBefore: Schema.optionalKey(Nat)
   }),
   Schema.Struct({
     kind: Schema.Literal("closePermitRound"),

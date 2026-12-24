@@ -4,7 +4,12 @@ import { Deferred, Effect, Fiber } from "effect"
 import { ComposedHookRuntime, runComposedHookEffect } from "@hapsland/hook-runtime/resident/composed-hook"
 import { HookOutput } from "@hapsland/hook-runtime/resident/hook-output"
 import type { DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
-import { ResidentIpcError, type AdviceeCollectionOutcome } from "@hapsland/resident-transport/resident/client"
+import { adaptComposedHookIdentity } from "@hapsland/native-observation/direct-event/adapter"
+import {
+  ResidentIpcError,
+  ResidentUpdateNotice,
+  type AdviceeCollectionOutcome
+} from "@hapsland/resident-transport/resident/client"
 import { residentPaths } from "@hapsland/resident-transport/resident/paths"
 import { hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
 import * as TestClock from "effect/testing/TestClock"
@@ -55,6 +60,7 @@ const runtime = (
       markComposedUserPromptEffect: unused,
       releaseComposedSubmissionEffect: unused,
       releaseComposedBackgroundEffect: unused,
+      retireComposedFinishPermitsEffect: unused,
       ...client
     }
   })
@@ -356,16 +362,16 @@ it.effect("marks prompt identity without starting collection, including unavaila
   }).pipe(Effect.scoped)
 )
 
-it.effect("registers before-edit evidence without collecting advice", () =>
+it.effect("registers before-edit evidence with the installed host timeout without collecting advice", () =>
   Effect.gen(function* () {
     const calls: string[] = []
-    yield* runComposedHookEffect({ ...input("stop"), kind: "before-edit" }).pipe(
+    yield* runComposedHookEffect({ ...input("stop"), kind: "before-edit", hostTimeoutMs: 15_000 }).pipe(
       Effect.provideService(
         ComposedHookRuntime,
         runtime({
-          registerComposedEditEffect: () =>
+          registerComposedEditEffect: (_root, _advicee, _startedAt, hostTimeoutMs) =>
             Effect.sync(() => {
-              calls.push("register")
+              calls.push(`register:${hostTimeoutMs}`)
               return true
             })
         })
@@ -382,7 +388,43 @@ it.effect("registers before-edit evidence without collecting advice", () =>
         })
       )
     )
-    expect(calls).toEqual(["register", "quiet"])
+    expect(calls).toEqual(["register:15000", "quiet"])
+  })
+)
+
+it.effect("grants the hook update notice instead of registering a before-edit hook without its host timeout", () =>
+  Effect.gen(function* () {
+    const calls: string[] = []
+    yield* runComposedHookEffect({ ...input("stop"), kind: "before-edit" }).pipe(
+      Effect.provideService(
+        ComposedHookRuntime,
+        runtime({
+          registerComposedEditEffect: () =>
+            Effect.sync(() => {
+              calls.push("register")
+              return true
+            })
+        })
+      ),
+      Effect.provideService(ResidentUpdateNotice, {
+        eligible: true,
+        record: Effect.sync(() => {
+          calls.push("notice")
+        })
+      }),
+      Effect.provideService(
+        HookOutput,
+        HookOutput.of({
+          writeEncoded: unused,
+          write: (value) =>
+            Effect.sync(() => {
+              calls.push(`write:${JSON.stringify(value)}`)
+              return "written" as const
+            })
+        })
+      )
+    )
+    expect(calls).toEqual(["notice", "write:{}"])
   })
 )
 
@@ -421,5 +463,91 @@ it.effect("closes an empty or unavailable Stop opportunity without attempting su
       )
       expect(calls).toEqual(["begin-stop", "finish-stop", "quiet"])
     }
+  })
+)
+
+const interruptHook = (reason: string) =>
+  Effect.gen(function* () {
+    const cwd = mkdtempSync(join(tmpdir(), "interrupt hook "))
+    const calls: string[] = []
+    const retired: Array<{ readonly root: string; readonly advicee: DirectAdvicee; readonly startedAt: number }> = []
+    yield* runComposedHookEffect({
+      kind: "interrupt",
+      agentRuntime: "claude-code",
+      claudeVersion: "2.1.357",
+      // The field set Claude Code 2.1.357 sends when the user denies an edit at its permission prompt.
+      event: {
+        hook_event_name: "Interrupt",
+        session_id: "session",
+        cwd,
+        transcript_path: join(cwd, "transcript.jsonl"),
+        prompt_id: "prompt",
+        permission_mode: "default",
+        source: "user",
+        reason,
+        via: "terminal"
+      },
+      statePath: "/fixture/state",
+      activityPath: "/fixture/activity"
+    }).pipe(
+      Effect.provideService(ComposedHookRuntime, {
+        ...runtime({
+          retireComposedFinishPermitsEffect: (root, advicee, startedAt) =>
+            Effect.sync(() => {
+              calls.push("retire")
+              retired.push({ root, advicee, startedAt })
+              return true
+            })
+        }),
+        startedAt: 1_234.5,
+        identity: adaptComposedHookIdentity
+      }),
+      Effect.provideService(
+        HookOutput,
+        HookOutput.of({
+          writeEncoded: unused,
+          write: (value) =>
+            Effect.sync(() => {
+              calls.push(`write:${JSON.stringify(value)}`)
+              return "written" as const
+            })
+        })
+      ),
+      Effect.ensuring(Effect.sync(() => rmSync(cwd, { recursive: true, force: true })))
+    )
+    return { cwd, calls, retired }
+  })
+
+it.effect.each(["permission_denied", "stop"])(
+  "retires the main thread's permits started before an Interrupt with reason %s without opening Stop",
+  (reason) =>
+    Effect.gen(function* () {
+      const { cwd, calls, retired } = yield* interruptHook(reason)
+      expect(calls).toEqual(["retire", "write:{}"])
+      expect(retired).toEqual([
+        {
+          root: cwd,
+          advicee: {
+            agentRuntime: "claude-code",
+            agentRuntimeVersion: "2.1.357",
+            sessionId: "session",
+            turnId: null,
+            toolUseId: "delivery-opportunity",
+            subagentId: null
+          },
+          startedAt: 1_234.5
+        }
+      ])
+    })
+)
+
+// Claude Code 2.1.357 documents Interrupt reasons stop, permission_denied, rewind and other.
+// Only permission_denied and stop were observed to end a turn whose edits had all settled, so
+// a permit left at another reason may belong to an edit still running. It waits for Stop,
+// round closure or expiry instead.
+it.effect.each(["rewind", "other"])("retires nothing at an Interrupt with reason %s", (reason) =>
+  Effect.gen(function* () {
+    const { calls } = yield* interruptHook(reason)
+    expect(calls).toEqual(["write:{}"])
   })
 )

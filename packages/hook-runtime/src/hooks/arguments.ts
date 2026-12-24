@@ -1,6 +1,7 @@
 import * as Flag from "effect/cli/Flag"
 import type * as Command from "effect/cli/Command"
 import { switchFlag, valueFlag } from "@hapsland/runtime-environment/runtime/argument-flags"
+import { MAX_HOST_TIMEOUT_MS } from "@hapsland/resident-transport/resident/protocol"
 
 export const hookArgumentFlags = {
   "codex-hook": switchFlag("codex-hook"),
@@ -12,12 +13,22 @@ export const hookArgumentFlags = {
   "composed-background-hook": switchFlag("composed-background-hook"),
   "composed-stop-hook": switchFlag("composed-stop-hook"),
   "composed-prompt-hook": switchFlag("composed-prompt-hook"),
+  "composed-interrupt-hook": switchFlag("composed-interrupt-hook"),
   "controlled-reviewer": switchFlag("controlled-reviewer"),
   "controlled-writer": switchFlag("controlled-writer"),
   "review-tool-owned": valueFlag("review-tool-owned").pipe(Flag.withHidden),
   "review-tool-composed-owned": valueFlag("review-tool-composed-owned").pipe(Flag.withHidden),
   "claude-version": valueFlag("claude-version").pipe(Flag.withHidden),
   "codex-version": valueFlag("codex-version").pipe(Flag.withHidden),
+  "pre-edit-host-timeout-ms": Flag.Int("pre-edit-host-timeout-ms").pipe(
+    Flag.filter(
+      (value) => value > 0 && value <= MAX_HOST_TIMEOUT_MS,
+      () => "a positive host timeout in milliseconds"
+    ),
+    Flag.atMost(1),
+    Flag.map((values) => values[0]),
+    Flag.withHidden
+  ),
   "composed-host": Flag.Literals("composed-host", ["claude-code", "codex-cli"]).pipe(
     Flag.atMost(1),
     Flag.map((values) => values[0]),
@@ -44,6 +55,7 @@ export const validateHookArguments = (values: HookArguments, operations: Readonl
     "composed-background-hook",
     "composed-stop-hook",
     "composed-prompt-hook",
+    "composed-interrupt-hook",
     "composed-edit-hook"
   ].filter((key) => values[key as keyof HookArguments] === true)
   validateHookChannels(hooks, composed, operations)

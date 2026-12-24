@@ -17,6 +17,7 @@ import { hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-
 import type { ResidentEditPolicy } from "@hapsland/resident-transport/resident/protocol"
 import {
   readComposedEditPolicyEffect,
+  editFilePolicyRead,
   residentStartupLayer,
   ResidentUpdateNotice
 } from "@hapsland/resident-transport/resident/client"
@@ -38,6 +39,7 @@ const composedKind = (options: HookArguments): ComposedHookKind | undefined => {
   if (options["composed-background-hook"]) return "background"
   if (options["composed-stop-hook"]) return "stop"
   if (options["composed-prompt-hook"]) return "prompt"
+  if (options["composed-interrupt-hook"]) return "interrupt"
   return undefined
 }
 
@@ -73,6 +75,9 @@ const hookRuntimeOptions = ({ statePath, activityPath, userConfigPath, controlle
   ...(controlled === undefined ? {} : { controlled })
 })
 
+const preEditHostTimeout = (options: HookArguments) =>
+  options["pre-edit-host-timeout-ms"] === undefined ? {} : { hostTimeoutMs: options["pre-edit-host-timeout-ms"] }
+
 const runComposed = Effect.fn("Hook.runComposed")(function* (
   options: HookArguments,
   kind: ComposedHookKind,
@@ -91,6 +96,7 @@ const runComposed = Effect.fn("Hook.runComposed")(function* (
     event,
     codexVersion,
     ...(options["claude-version"] === undefined ? {} : { claudeVersion: options["claude-version"] }),
+    ...preEditHostTimeout(options),
     ...hookRuntimeOptions(context)
   })
 })
@@ -102,38 +108,26 @@ const runClaudeNative = Effect.fn("Hook.runClaudeNative")(function* (
   options: HookArguments,
   context: HookContext,
   dispatch: DirectDispatch,
-  event: unknown
+  event: unknown,
+  deadline: number
 ) {
   const { statePath, activityPath, userConfigPath, controlled } = context
   if (!options["composed-edit-hook"]) return {}
   let editPolicy: ResidentEditPolicy | undefined
   let metadata: NativeEditMetadata | undefined
-  let skippedOtherRoot = false
   const callerCwd = hookCallerCwd(event)
   const observation = yield* adaptClaudeDirectEvent(
     event,
     {
       ...(userConfigPath === undefined ? {} : { userConfigPath }),
       observeNative: (value) => {
-        metadata = skippedOtherRoot
-          ? {
-              ...value,
-              admission: "skipped-other-root",
-              candidates: value.candidates.map((candidate) => ({
-                ...candidate,
-                selection: { status: "not-evaluated" }
-              }))
-            }
-          : value
+        metadata = value
       },
       capturePolicy: (root, advicee, path) =>
-        readComposedEditPolicyEffect(root, advicee, undefined, [path], (outcome) => {
-          skippedOtherRoot = outcome === "skipped-other-root"
-        }).pipe(
-          Effect.catch(() => Effect.succeed(undefined)),
-          Effect.map((policy) => {
-            editPolicy = policy
-            return policy?.filePolicy
+        readComposedEditPolicyEffect(root, advicee, deadline, undefined, [path]).pipe(
+          Effect.map((read) => {
+            if (read.status === "policy") editPolicy = read.policy
+            return editFilePolicyRead(read)
           })
         )
     },
@@ -159,7 +153,8 @@ const runNative = Effect.fn("Hook.runNative")(function* (
   options: HookArguments,
   codexVersion: CodexVersion,
   context: HookContext,
-  dispatch: DirectDispatch
+  dispatch: DirectDispatch,
+  deadline: number
 ) {
   const event = yield* Effect.try({
     try: () => JSON.parse(context.input) as unknown,
@@ -167,10 +162,10 @@ const runNative = Effect.fn("Hook.runNative")(function* (
   })
   const { statePath, activityPath, userConfigPath, controlled } = context
   if (options["pi-hook"])
-    return yield* runPiHook(event, hookRuntimeOptions(context)).pipe(
+    return yield* runPiHook(event, { ...hookRuntimeOptions(context), ...preEditHostTimeout(options) }).pipe(
       Effect.catch(() => Effect.succeed({ status: "unavailable" }))
     )
-  if (options["claude-hook"]) return yield* runClaudeNative(options, context, dispatch, event)
+  if (options["claude-hook"]) return yield* runClaudeNative(options, context, dispatch, event, deadline)
   if (options["codex-hook"]) {
     const direct = yield* dispatch.runDirectCodexHook(
       event,
@@ -267,7 +262,7 @@ export const runHookProgram = async (options: HookArguments, startedAt: number):
     if (retiredChannel(options, kind)) return {}
     const context = yield* readHookContext(options)
     if (kind !== undefined) return yield* runComposed(options, kind, codexVersion, context)
-    return yield* runNative(options, codexVersion, context, dispatch)
+    return yield* runNative(options, codexVersion, context, dispatch, deadline)
   }).pipe(Effect.catchCause(() => Effect.succeed(invalidInputOutput(options, kind))))
   const run = Effect.gen(function* () {
     const watchdog = yield* startWatchdog(options, startedAt)
@@ -276,8 +271,8 @@ export const runHookProgram = async (options: HookArguments, startedAt: number):
     const noticeOutput = makeUpdateNoticeOutput(yield* HookOutput, granted, event)
     let output = yield* program.pipe(
       Effect.provideService(ResidentUpdateNotice, {
-        eligible: kind !== "stop",
-        record: kind === "stop" ? Effect.void : Ref.set(granted, true)
+        eligible: kind !== "stop" && kind !== "interrupt",
+        record: kind === "stop" || kind === "interrupt" ? Effect.void : Ref.set(granted, true)
       }),
       Effect.provideService(HookOutput, noticeOutput)
     )

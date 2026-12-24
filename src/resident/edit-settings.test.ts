@@ -64,6 +64,7 @@ const register = async (server: ResidentRuntime, observation: DirectObservation,
           root: observation.root,
           advicee: observation.advicee,
           userConfigPath,
+          hostTimeoutMs: 15_000,
           startedAt: monotonicNow()
         })
       )

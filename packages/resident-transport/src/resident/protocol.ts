@@ -2,6 +2,7 @@ import type { DirectFilePolicy } from "@hapsland/native-observation/direct-event
 import type { CodexDirectEventOutput } from "@hapsland/delivery-output/direct-event/output"
 import {
   InspectionCaptureDiagnostic,
+  type InspectionEditPolicyRefusalReason,
   InspectionNativeCandidate,
   InspectionRecordingRoot
 } from "@hapsland/inspection-records/inspection/contract"
@@ -9,6 +10,9 @@ import { ROUND_CLOSE_REASONS, type RoundCloseReason } from "@hapsland/activity-o
 import {
   isCodexAgentRuntimeVersion,
   isClaudeAgentRuntimeVersion,
+  RESIDENT_EDIT_POLICY_REFUSAL_REASONS,
+  type EditPolicyRefusalReason,
+  type ResidentEditPolicyRefusalReason,
   type NativeEditMetadata,
   type DirectObservation,
   type DirectAdvicee
@@ -22,6 +26,8 @@ import type { ClaudeHostOutput } from "@hapsland/delivery-output/direct-event/cl
 export const MAX_IPC_FRAME_BYTES = 262_144
 export const MAX_IPC_CONNECTIONS = 32
 export const CLIENT_REQUEST_DEADLINE_MS = 4_000
+/** Upper bound on a declared host hook timeout; Claude's documented default is 600 s. */
+export const MAX_HOST_TIMEOUT_MS = 600_000
 export const STARTUP_READINESS_DEADLINE_MS = 10_000
 export const DELIVERY_LEASE_MS = 5_000
 export type CollectionMode = "ordinary" | "turn-end"
@@ -131,13 +137,29 @@ export type ResidentRequest = (
     }
   | {
       readonly requestRoute: "shared"
-      readonly operation: "register-edit" | "retire-edit"
+      readonly operation: "register-edit"
       readonly lifetime: string
       readonly root: string
       readonly advicee: DirectAdvicee
       readonly startedAt: number
+      readonly hostTimeoutMs: number
       readonly activityPath?: string
       readonly userConfigPath?: string
+    }
+  | {
+      readonly requestRoute: "shared"
+      readonly operation: "retire-edit"
+      readonly lifetime: string
+      readonly root: string
+      readonly advicee: DirectAdvicee
+    }
+  | {
+      readonly requestRoute: "shared"
+      readonly operation: "retire-finish-permits"
+      readonly lifetime: string
+      readonly root: string
+      readonly advicee: DirectAdvicee
+      readonly startedAt: number
     }
   | {
       readonly requestRoute: "shared"
@@ -202,6 +224,7 @@ export type ResidentResponse =
   | { readonly status: "update-required"; readonly warn: boolean }
   | { readonly status: "replacing" }
   | { readonly status: "edit-policy"; readonly policy: ResidentEditPolicy }
+  | { readonly status: "edit-policy-refused"; readonly reason: ResidentEditPolicyRefusalReason }
   | { readonly status: "recipient-root"; readonly root: string | null }
   | {
       readonly requestRoute: "edit"
@@ -374,6 +397,10 @@ const RootIdentity = Schema.Struct({
   gitDevice: BoundedString,
   gitInode: BoundedString
 })
+type SameLiterals<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never
+const editPolicyReasonParity: SameLiterals<typeof InspectionEditPolicyRefusalReason.Type, EditPolicyRefusalReason> =
+  true
+void editPolicyReasonParity
 const NativeMetadata = Schema.Struct({
   root: AbsolutePath,
   rootIdentity: RootIdentity,
@@ -514,6 +541,7 @@ const collection = {
   composed: Schema.Literal(true)
 }
 
+const HookStartedAt = Schema.Finite.check(Schema.isGreaterThan(0))
 const ResidentRequestSchema = Schema.Union([
   Schema.Struct({
     ...lifetime,
@@ -552,11 +580,14 @@ const ResidentRequestSchema = Schema.Union([
   }),
   Schema.Struct({
     ...owner,
-    operation: Schema.Literals(["register-edit", "retire-edit"]),
-    startedAt: Schema.Finite.check(Schema.isGreaterThan(0)),
+    operation: Schema.Literal("register-edit"),
+    startedAt: HookStartedAt,
+    hostTimeoutMs: Schema.Int.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(MAX_HOST_TIMEOUT_MS)),
     activityPath: Schema.optionalKey(AbsolutePath),
     userConfigPath: Schema.optionalKey(AbsolutePath)
   }),
+  Schema.Struct({ ...owner, operation: Schema.Literal("retire-edit") }),
+  Schema.Struct({ ...owner, operation: Schema.Literal("retire-finish-permits"), startedAt: HookStartedAt }),
   Schema.Struct({
     ...owner,
     operation: Schema.Literals(["claim-background", "release-background"]),
@@ -618,6 +649,10 @@ const ResidentResponseSchema = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("edit-policy"),
     policy: Schema.Struct({ filePolicy: FilePolicy, credentialEnvVar: BoundedString, sessionAnalytics: Schema.Boolean })
+  }),
+  Schema.Struct({
+    status: Schema.Literal("edit-policy-refused"),
+    reason: Schema.Literals(RESIDENT_EDIT_POLICY_REFUSAL_REASONS)
   }),
   Schema.Struct({ status: Schema.Literal("recipient-root"), root: Schema.NullOr(AbsolutePath) }),
   Schema.Struct({

@@ -24,8 +24,9 @@ export const dispatchClaudeInstallation = Effect.fn("Cli.dispatchClaudeInstallat
     updateClaudeIntegration,
     uninstallClaudeIntegration
   } = yield* Effect.promise(() => import("../claude-installation.ts"))
+  if (operation.operation === "doctor")
+    return yield* diagnoseClaudeIntegration({ ...claudeInstallationRequest(operation), cwd: operation.cwd })
   const claudeInstallationHandlers = {
-    doctor: diagnoseClaudeIntegration,
     "install-preview": previewClaudeInstallation,
     install: installClaudeIntegration,
     "update-preview": previewClaudeUpdate,

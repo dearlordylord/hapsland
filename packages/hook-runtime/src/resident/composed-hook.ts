@@ -1,8 +1,13 @@
 import type { RoundCloseReason } from "@hapsland/activity-observation/activity/status"
-import { hookProcessStartedAt, hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
+import {
+  hookProcessStartedAt,
+  hookMonotonicMillis,
+  preEditHookDeadlineMs
+} from "@hapsland/resident-transport/resident/hook-clock"
 import { createHash, randomUUID } from "node:crypto"
 import { stat } from "node:fs/promises"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Context from "effect/Context"
 import * as Layer from "effect/Layer"
@@ -15,6 +20,7 @@ import {
   type AdviceeCollectionOutcome,
   recordAdviceSubmissionAndFinalizeEffect,
   ResidentStartup,
+  ResidentUpdateNotice,
   registerComposedEditEffect,
   composedStopBoundaryEffect,
   beginComposedSubmissionEffect,
@@ -24,7 +30,8 @@ import {
   markComposedUserPromptEffect,
   releaseComposedSubmissionEffect,
   resolveComposedRootEffect,
-  releaseComposedBackgroundEffect
+  releaseComposedBackgroundEffect,
+  retireComposedFinishPermitsEffect
 } from "@hapsland/resident-transport/resident/client"
 import { resolveResidentPaths } from "@hapsland/resident-transport/resident/paths"
 import { claudeStopHostOutput } from "@hapsland/delivery-output/direct-event/claude-output"
@@ -51,6 +58,7 @@ export class ComposedHookRuntime extends Context.Service<
       readonly markComposedUserPromptEffect: BoundClient<typeof markComposedUserPromptEffect>
       readonly releaseComposedSubmissionEffect: BoundClient<typeof releaseComposedSubmissionEffect>
       readonly releaseComposedBackgroundEffect: BoundClient<typeof releaseComposedBackgroundEffect>
+      readonly retireComposedFinishPermitsEffect: BoundClient<typeof retireComposedFinishPermitsEffect>
     }
   }
 >()("Hapsland/ComposedHookRuntime") {}
@@ -77,13 +85,14 @@ export const composedHookRuntimeLayer = Layer.effect(
         markComposedUserPromptEffect: (...args) =>
           markComposedUserPromptEffect(...args).pipe(Effect.provideService(ResidentStartup, startup)),
         releaseComposedSubmissionEffect,
-        releaseComposedBackgroundEffect
+        releaseComposedBackgroundEffect,
+        retireComposedFinishPermitsEffect
       }
     })
   })
 )
 
-export type ComposedHookKind = "background" | "stop" | "prompt" | "before-edit"
+export type ComposedHookKind = "background" | "stop" | "prompt" | "before-edit" | "interrupt"
 export type ComposedHookHost = "codex-cli" | "claude-code"
 
 const record = (value: unknown): Readonly<Record<string, unknown>> | undefined =>
@@ -113,13 +122,15 @@ const promptMarker = Effect.fn("ComposedHook.promptMarker")(function* (
   return yield* claudePromptMarker(event)
 })
 const admissionGrace = (agentRuntime: ComposedHookHost): number => (agentRuntime === "claude-code" ? 5_000 : 2_000)
-const hookDuration = (kind: ComposedHookKind): number => {
+const hookDuration = (kind: ComposedHookKind, hostTimeoutMs: number | undefined): number => {
   if (kind === "background") return 20_000
+  if (kind === "before-edit" && hostTimeoutMs !== undefined) return preEditHookDeadlineMs(hostTimeoutMs)
   return kind === "stop" ? 4_200 : 2_500
 }
 const hookEventName = (kind: ComposedHookKind, event: Readonly<Record<string, unknown>>) => {
   if (kind === "before-edit") return "PreToolUse" as const
   if (kind === "background") return "PostToolUse" as const
+  if (kind === "interrupt") return "Interrupt" as const
   if (kind === "stop") return event.hook_event_name === "SubagentStop" ? ("SubagentStop" as const) : ("Stop" as const)
   return "UserPromptSubmit" as const
 }
@@ -134,12 +145,21 @@ const submissionOutput = (
   return advice.findingCount > 0 ? { decision: "block", reason: message } : { systemMessage: message }
 }
 
+// The Interrupt reasons after which Claude Code 2.1.357 was observed to have settled the turn's edits.
+const settledInterruptReasons: ReadonlySet<unknown> = new Set(["permission_denied", "stop"])
+
+const noticeHooksWithoutHostTimeoutAreOutdated = Effect.gen(function* () {
+  const notice = yield* Effect.serviceOption(ResidentUpdateNotice)
+  if (Option.isSome(notice) && notice.value.eligible) yield* notice.value.record
+})
+
 export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (input: {
   readonly kind: ComposedHookKind
   readonly agentRuntime: ComposedHookHost
   readonly event: unknown
   readonly codexVersion?: CodexAgentRuntimeVersion
   readonly claudeVersion?: string
+  readonly hostTimeoutMs?: number
   readonly statePath: string
   readonly activityPath: string
   readonly userConfigPath?: string
@@ -157,9 +177,10 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
     makeResidentReviewExecutionContextEffect,
     markComposedUserPromptEffect,
     releaseComposedSubmissionEffect,
-    releaseComposedBackgroundEffect
+    releaseComposedBackgroundEffect,
+    retireComposedFinishPermitsEffect
   } = runtime.client
-  const deadlineAt = runtime.startedAt + hookDuration(input.kind)
+  const deadlineAt = runtime.startedAt + hookDuration(input.kind, input.hostTimeoutMs)
   const output = yield* HookOutput
   const writeJson = output.write
   let beforeQuiet = () => Effect.void
@@ -169,6 +190,7 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
       if (input.kind !== "background") yield* writeJson({}, deadlineAt)
     })
   if (input.agentRuntime === "claude-code" && input.kind === "background") return
+  if (input.kind === "interrupt" && !settledInterruptReasons.has(record(input.event)?.reason)) return yield* quiet()
   const resolveIdentity = Effect.fn("ComposedHook.resolveIdentity")(function* () {
     const event = record(input.event)
     if (event === undefined) return undefined
@@ -187,16 +209,28 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
 
   const handleNotification = Effect.fn("ComposedHook.handleNotification")(function* () {
     if (input.kind === "before-edit") {
+      const hostTimeoutMs = input.hostTimeoutMs
+      if (hostTimeoutMs === undefined) {
+        yield* noticeHooksWithoutHostTimeoutAreOutdated
+        return true
+      }
       for (const targetRoot of context.editRoots ?? [root]) {
         yield* registerComposedEditEffect(
           targetRoot,
           advicee,
           runtime.startedAt,
+          hostTimeoutMs,
           paths,
           input.activityPath,
           input.userConfigPath ?? undefined
         ).pipe(Effect.catch(() => Effect.succeed(false)))
       }
+      return true
+    }
+    if (input.kind === "interrupt") {
+      yield* retireComposedFinishPermitsEffect(root, advicee, runtime.startedAt, paths).pipe(
+        Effect.catch(() => Effect.succeed(false))
+      )
       return true
     }
     if (input.kind === "prompt") {

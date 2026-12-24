@@ -8,7 +8,7 @@ import { matchesAnyGlob } from "@hapsland/runtime-inputs/matcher/glob"
 import { admitCandidateFile, selectFile } from "@hapsland/runtime-inputs/configuration/decision"
 import { protectedPathReason } from "../policy/file-policy.ts"
 import { rootLanguageForPath } from "./languages/path-language.ts"
-import type { NativeSelection, PhysicalRootIdentity } from "./observation.ts"
+import type { EditPolicyRead, NativeSelection, PhysicalRootIdentity } from "./observation.ts"
 
 export type DirectFilePolicy = {
   /** The already-resolved, highest-precedence include list. Empty selects nothing. */
@@ -282,11 +282,16 @@ export const contextDirectFilePolicy = (policy: DirectFilePolicy): DirectFilePol
 export const nativeSelection = Effect.fn("DirectEvent.nativeSelection")(function* (
   root: string,
   candidate: { readonly operation: string; readonly path: string },
-  policy: DirectFilePolicy | undefined,
+  read: EditPolicyRead<DirectFilePolicy>,
   rootIdentity: PhysicalRootIdentity
 ): Effect.fn.Return<NativeSelection> {
-  if (policy === undefined)
-    return { status: "unavailable", diagnostic: { stage: "selection", code: "edit-policy-unavailable", args: {} } }
+  if (read.status === "skipped-other-root") return { status: "not-evaluated" }
+  if (read.status === "refused")
+    return {
+      status: "unavailable",
+      diagnostic: { stage: "selection", code: "edit-policy-unavailable", args: { reason: read.reason } }
+    }
+  const policy = read.policy
   if (candidate.operation !== "add" && candidate.operation !== "update")
     return { status: "excluded", diagnostic: { stage: "selection", code: "unsupported-operation", args: {} } }
   const decision = yield* inspectNamedPath(root, candidate.path, policy, rootIdentity)

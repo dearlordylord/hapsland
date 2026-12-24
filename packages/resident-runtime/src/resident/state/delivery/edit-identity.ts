@@ -1,4 +1,9 @@
-import { type RepeatEditDiagnostic, type DeliveryDraft } from "./model.ts"
+import {
+  type RepeatEditDiagnostic,
+  type DeliveryDraft,
+  type EditRegistrationRefusal,
+  MAX_REGISTRATION_REFUSALS
+} from "./model.ts"
 import { createHash } from "node:crypto"
 import type { CapacityLedger } from "../capacity/operations.ts"
 import type { CompletedEditReason } from "@hapsland/canonical-policy/canonical/adapter"
@@ -56,8 +61,23 @@ export const deliveryEditIdentity = (
     state.toolIds.delete(digest)
   }
 
+  function recordRefusal(key: string, refusal: EditRegistrationRefusal): void {
+    state.registrationRefusals.delete(key)
+    state.registrationRefusals.set(key, refusal)
+    for (const oldest of state.registrationRefusals.keys()) {
+      if (state.registrationRefusals.size <= MAX_REGISTRATION_REFUSALS) break
+      state.registrationRefusals.delete(oldest)
+    }
+  }
+
+  function forgetRefusal(key: string): void {
+    state.registrationRefusals.delete(key)
+  }
+
   function finishPermit(key: string, reason: CompletedEditReason): void {
     state.permits.delete(key)
+    if (reason === "expired") recordRefusal(key, "expired")
+    else forgetRefusal(key)
     const tool = state.toolIds.get(editDigest(key))
     if (tool === undefined) throw new Error("missing completed edit identity")
     const result = canonicalOwner.transition({ kind: "rememberCompletedEdit", tool, reason })
@@ -84,5 +104,5 @@ export const deliveryEditIdentity = (
     }
     return id
   }
-  return { repeatPending, checkCompleted, dropTool, finishPermit, toolId }
+  return { repeatPending, checkCompleted, dropTool, finishPermit, recordRefusal, forgetRefusal, toolId }
 }

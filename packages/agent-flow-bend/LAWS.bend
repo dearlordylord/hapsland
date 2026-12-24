@@ -250,7 +250,7 @@ law canonical_permit_issue_is_partitioned_and_round_bound:
         300n,
         110n,
         0n,
-        Admission.ProspectiveFacts{True{}, 2500n, 100n, 110n, 32n, 4096n}
+        Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 110n, 32n, 4096n}
       }
     )
     == Canonical.Advanced{
@@ -339,7 +339,7 @@ law canonical_forget_pending_admission_rejects:
 law canonical_eviction_floor_rejects_old_edit_without_state_change:
   {Canonical.step(Canonical.initial(Ledger.Limits{3n, 100n, 2n, 60n}),
     Canonical.IssuePermit{1n, 1n, 11n, 100n, 300n, 110n, 100n,
-      Admission.ProspectiveFacts{True{}, 2500n, 100n, 110n,
+      Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 110n,
         32n, 4096n}}) ==
     Canonical.Rejected{Canonical.initial(Ledger.Limits{3n, 100n, 2n, 60n}),
       Canonical.PermitDenied{Admission.StaleInvocation{}}} : Canonical.Step}
@@ -650,6 +650,196 @@ law pending_edit_permit_blocks_idle_cleanup:
 
 law empty_round_and_permit_state_allows_idle_cleanup:
   {Retention.cleanup_live_state(True{}, True{}) == True{} : Bool}
+
+def awaiting_permission_permit() -> Admission.AdmissionState:
+  Admission.AdmissionState{1n, 1n, 0n, False{}, 0n, 2n,
+    Admission.Permit{1n, 11n, 1n, 100n, 600000100n} <> Nil{}}
+
+def idle_cleanup_facts() -> Retention.CleanupFacts:
+  Retention.CleanupFacts{True{}, True{}, True{}, True{}, True{}, True{}, True{},
+    True{}, True{}}
+
+def idle_with_pending_permit() -> Canonical.State:
+  Canonical.State{Ledger.initial(Ledger.Limits{3n, 100n, 2n, 60n}), Nil{}, Nil{}, 1n, 1n,
+    awaiting_permission_permit() <> Nil{}, Dispatch.initial(), CollectionState.initial(),
+    EditHistory.initial()}
+
+def idle_after_permit_sweep() -> Canonical.State:
+  Canonical.State{Ledger.initial(Ledger.Limits{3n, 100n, 2n, 60n}), Nil{}, Nil{}, 1n, 1n,
+    Admission.AdmissionState{1n, 1n, 0n, False{}, 0n, 2n, Nil{}} <> Nil{},
+    Dispatch.initial(), CollectionState.initial(), EditHistory.initial()}
+
+def step_outputs(step: Canonical.Step) -> List<&2, Canonical.Output>:
+  match step:
+    case Canonical.Advanced{_, outputs}: outputs
+    case Canonical.Rejected{_, _}: Nil{}
+
+law unexpired_permit_blocks_cleanup_check:
+  {Canonical.step(idle_with_pending_permit(), Canonical.CleanupCheck{idle_cleanup_facts()}) ==
+    Canonical.Advanced{idle_with_pending_permit(),
+      Canonical.PolicyDecided{Canonical.CleanupBusy{}} <> Nil{}} : Canonical.Step}
+
+law unexpired_permit_blocks_cleanup_commit:
+  {Canonical.step(idle_with_pending_permit(), Canonical.CleanupCommit{}) ==
+    Canonical.Advanced{idle_with_pending_permit(),
+      Canonical.PolicyDecided{Canonical.CleanupBusy{}} <> Nil{}} : Canonical.Step}
+
+law cleanup_sweep_keeps_unexpired_permit:
+  {Canonical.step(idle_with_pending_permit(), Canonical.ExpirePermit{1n, 1n, 1n, False{}}) ==
+    Canonical.Advanced{idle_with_pending_permit(),
+      Canonical.PolicyDecided{Canonical.PermitKept{}} <> Nil{}} : Canonical.Step}
+
+law cleanup_sweep_removes_expired_permit:
+  {Canonical.step(idle_with_pending_permit(), Canonical.ExpirePermit{1n, 1n, 1n, True{}}) ==
+    Canonical.Advanced{idle_after_permit_sweep(),
+      Canonical.EventEstablished{Canonical.PermitExpired{}} <> Nil{}} : Canonical.Step}
+
+law swept_permit_allows_cleanup_check:
+  {Canonical.step(idle_after_permit_sweep(), Canonical.CleanupCheck{idle_cleanup_facts()}) ==
+    Canonical.Advanced{idle_after_permit_sweep(),
+      Canonical.PolicyDecided{Canonical.CleanupReady{}} <> Nil{}} : Canonical.Step}
+
+law swept_permit_allows_cleanup_commit:
+  {step_outputs(Canonical.step(idle_after_permit_sweep(), Canonical.CleanupCommit{})) ==
+    Canonical.EventEstablished{Canonical.CleanupCommitted{}} <> Nil{}
+    : List<&2, Canonical.Output>}
+
+def stop_limits() -> Ledger.Limits:
+  Ledger.Limits{3n, 100n, 2n, 60n}
+
+def stop_round(partition: Nat, id: Nat) -> Canonical.Round:
+  Canonical.Round{partition, 1n, id, False{}, False{}, None{}, False{}, None{}}
+
+def stop_admission(partition: Nat, next_token: Nat,
+    permits: List<&2, Admission.Permit>) -> Admission.AdmissionState:
+  Admission.AdmissionState{partition, 1n, 1n, True{}, 0n, next_token, permits}
+
+def abandoned_permit() -> List<&2, Admission.Permit>:
+  Admission.Permit{1n, 11n, 1n, 100n, 600000100n} <> Nil{}
+
+def in_flight_permit() -> List<&2, Admission.Permit>:
+  Admission.Permit{1n, 21n, 1n, 100n, 600000100n} <> Nil{}
+
+def next_turn_permit() -> List<&2, Admission.Permit>:
+  Admission.Permit{2n, 12n, 1n, 300n, 600000300n} <> Nil{}
+
+def both_turns_permits() -> List<&2, Admission.Permit>:
+  List.append(&2, Admission.Permit, abandoned_permit(), next_turn_permit())
+
+def interrupt_cutoff() -> Maybe<&2, Nat>:
+  Some{200n}
+
+def turn_state(next_token: Nat, main: List<&2, Admission.Permit>) -> Canonical.State:
+  Canonical.State{Ledger.initial(stop_limits()), stop_round(1n, 1n) <> stop_round(2n, 2n) <> Nil{},
+    Nil{}, 3n, 1n,
+    stop_admission(1n, next_token, main) <> stop_admission(2n, 2n, in_flight_permit()) <> Nil{},
+    Dispatch.initial(), CollectionState.initial(), EditHistory.initial()}
+
+def stop_state(main: List<&2, Admission.Permit>) -> Canonical.State:
+  turn_state(2n, main)
+
+def advanced_state(step: Canonical.Step) -> Canonical.State:
+  match step:
+    case Canonical.Advanced{state, _}: state
+    case Canonical.Rejected{state, _}: state
+
+def state_pending_permits(+partition: Nat, state: Canonical.State) -> Nat:
+  match state:
+    case Canonical.State{_, _, _, _, _, admissions, _, _, _}:
+      Canonical.pending_advicee_permits(partition, admissions)
+
+law stop_retires_abandoned_permits_for_settled_host:
+  {
+    Canonical.step(
+      stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, None{}}
+    )
+    == Canonical.Advanced{
+      stop_state(Nil{}),
+      Canonical.EventEstablished{Canonical.PermitsRetired{1n}} <> Nil{}
+    }
+    : Canonical.Step
+  }
+
+law stop_keeps_permits_for_unsettled_host:
+  {
+    Canonical.step(
+      stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, False{}, None{}}
+    )
+    == Canonical.Advanced{
+      stop_state(abandoned_permit()),
+      Canonical.PolicyDecided{Canonical.PermitKept{}} <> Nil{}
+    }
+    : Canonical.Step
+  }
+
+law stop_retirement_with_no_permits_is_unchanged:
+  {Canonical.step(stop_state(Nil{}), Canonical.RetireFinishPermits{1n, 1n, True{}, None{}}) ==
+    Canonical.Advanced{stop_state(Nil{}),
+      Canonical.EventEstablished{Canonical.PermitsRetired{0n}} <> Nil{}} : Canonical.Step}
+
+law stop_retirement_rejects_other_lifetime:
+  {
+    Canonical.step(
+      stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 2n, True{}, None{}}
+    )
+    == Canonical.Rejected{
+      stop_state(abandoned_permit()),
+      Canonical.PermitDenied{Admission.WrongLifetime{}}
+    }
+    : Canonical.Step
+  }
+
+law finish_gate_has_no_retired_permit_to_wait_on:
+  {state_pending_permits(1n, advanced_state(Canonical.step(stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, None{}}))) == 0n : Nat}
+
+law stop_keeps_permits_for_other_advicees:
+  {state_pending_permits(2n, advanced_state(Canonical.step(stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, None{}}))) == 1n : Nat}
+
+law stop_retires_every_pending_permit:
+  {
+    Canonical.step(
+      turn_state(3n, both_turns_permits()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, None{}}
+    )
+    == Canonical.Advanced{
+      turn_state(3n, Nil{}),
+      Canonical.EventEstablished{Canonical.PermitsRetired{2n}} <> Nil{}
+    }
+    : Canonical.Step
+  }
+
+law interrupt_keeps_permit_started_after_cutoff:
+  {Canonical.step(turn_state(3n, next_turn_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, interrupt_cutoff()}) ==
+    Canonical.Advanced{turn_state(3n, next_turn_permit()),
+      Canonical.EventEstablished{Canonical.PermitsRetired{0n}} <> Nil{}} : Canonical.Step}
+
+law interrupt_keeps_permit_started_at_cutoff:
+  {Canonical.step(stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, Some{100n}}) ==
+    Canonical.Advanced{stop_state(abandoned_permit()),
+      Canonical.EventEstablished{Canonical.PermitsRetired{0n}} <> Nil{}} : Canonical.Step}
+
+law interrupt_retires_only_the_interrupted_turn:
+  {Canonical.step(turn_state(3n, both_turns_permits()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, interrupt_cutoff()}) ==
+    Canonical.Advanced{turn_state(3n, next_turn_permit()),
+      Canonical.EventEstablished{Canonical.PermitsRetired{1n}} <> Nil{}} : Canonical.Step}
+
+law interrupt_keeps_permits_for_other_advicees:
+  {state_pending_permits(2n, advanced_state(Canonical.step(stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, interrupt_cutoff()}))) == 1n : Nat}
+
+law interrupt_retirement_rejects_other_lifetime:
+  {Canonical.step(stop_state(abandoned_permit()),
+      Canonical.RetireFinishPermits{1n, 2n, True{}, interrupt_cutoff()}) ==
+    Canonical.Rejected{stop_state(abandoned_permit()),
+      Canonical.PermitDenied{Admission.WrongLifetime{}}} : Canonical.Step}
 
 law pending_notice_blocks_cleanup:
   {Retention.cleanup_gate(Retention.CleanupFacts{True{}, True{}, True{}, False{},
@@ -1151,7 +1341,7 @@ law oversized_notice_stops_codex_prefix:
     Handoff.StopNotices{} : Handoff.NoticeOffer}
 
 def permit_facts() -> Admission.ProspectiveFacts:
-  Admission.ProspectiveFacts{True{}, 2500n, 100n, 110n,
+  Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 110n,
     32n, 4096n}
 
 law prospective_gate_rejects_late_hook_clock:
@@ -1167,12 +1357,78 @@ law prospective_gate_rejects_at_hook_window_boundary:
     Admission.PermitLate{} : Admission.ProspectiveDecision}
 
 law prospective_gate_uses_supplied_hook_window:
-  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 100n, 100n, 199n,
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 200n, 100n, 100n, 199n,
       32n, 4096n}, 100n, 199n) ==
     Admission.PermitAllowed{} : Admission.ProspectiveDecision}
 
+law pre_edit_window_subtracts_host_margin:
+  {Admission.pre_edit_window(15000n, 3000n) == 12000n : Nat}
+
+law pre_edit_window_closes_when_margin_covers_host_timeout:
+  {Admission.pre_edit_window(3000n, 3000n) == 0n : Nat}
+
+law prospective_gate_rejects_when_margin_covers_host_timeout:
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 3000n, 3000n, 100n, 100n,
+      32n, 4096n}, 100n, 100n) ==
+    Admission.PermitLate{} : Admission.ProspectiveDecision}
+
+law prospective_gate_accepts_before_host_timeout_less_margin:
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 15000n, 3000n, 100n, 12099n,
+      32n, 4096n}, 100n, 12099n) ==
+    Admission.PermitAllowed{} : Admission.ProspectiveDecision}
+
+law prospective_gate_rejects_at_host_timeout_less_margin:
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 15000n, 3000n, 100n, 12100n,
+      32n, 4096n}, 100n, 12100n) ==
+    Admission.PermitLate{} : Admission.ProspectiveDecision}
+
+law short_host_timeout_rejects_slow_registration:
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 4100n,
+      32n, 4096n}, 100n, 4100n) ==
+    Admission.PermitLate{} : Admission.ProspectiveDecision}
+
+law long_host_timeout_admits_slow_registration:
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 15000n, 3000n, 100n, 4100n,
+      32n, 4096n}, 100n, 4100n) ==
+    Admission.PermitAllowed{} : Admission.ProspectiveDecision}
+
+law canonical_registration_after_window_is_late_invocation:
+  {Canonical.step(Canonical.initial(Ledger.Limits{3n, 100n, 2n, 60n}),
+    Canonical.IssuePermit{1n, 1n, 11n, 100n, 600100n, 2600n, 0n,
+      Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 2600n, 32n, 4096n}}) ==
+    Canonical.Rejected{Canonical.initial(Ledger.Limits{3n, 100n, 2n, 60n}),
+      Canonical.PermitDenied{Admission.LateInvocation{}}} : Canonical.Step}
+
+law canonical_registration_under_eviction_floor_is_stale_invocation:
+  {Canonical.step(Canonical.initial(Ledger.Limits{3n, 100n, 2n, 60n}),
+    Canonical.IssuePermit{1n, 1n, 11n, 100n, 600100n, 110n, 105n, permit_facts()}) ==
+    Canonical.Rejected{Canonical.initial(Ledger.Limits{3n, 100n, 2n, 60n}),
+      Canonical.PermitDenied{Admission.StaleInvocation{}}} : Canonical.Step}
+
+def round_closed_at_200() -> Canonical.State:
+  Canonical.State{Ledger.initial(Ledger.Limits{3n, 100n, 2n, 60n}), Nil{}, Nil{}, 1n, 1n,
+    Admission.AdmissionState{1n, 1n, 1n, False{}, 200n, 2n, Nil{}} <> Nil{},
+    Dispatch.initial(), CollectionState.initial(), EditHistory.initial()}
+
+law canonical_registration_before_round_closure_is_stale_invocation:
+  {Canonical.step(round_closed_at_200(),
+    Canonical.IssuePermit{1n, 1n, 11n, 150n, 600150n, 210n, 0n,
+      Admission.ProspectiveFacts{True{}, 5000n, 2500n, 150n, 210n, 32n, 4096n}}) ==
+    Canonical.Rejected{round_closed_at_200(),
+      Canonical.PermitDenied{Admission.StaleInvocation{}}} : Canonical.Step}
+
+law permit_survives_permission_prompt:
+  {Admission.consume(awaiting_permission_permit(), 1n, 11n, 60000100n) ==
+    Admission.Accepted{Admission.AdmissionState{1n, 1n, 1n, True{}, 0n, 2n, Nil{}},
+      Some{1n}, Some{1n}} : Admission.AdmissionResult}
+
+law permit_after_deadline_is_expired:
+  {Admission.consume(awaiting_permission_permit(), 1n, 11n, 600000101n) ==
+    Admission.Rejected{awaiting_permission_permit(), Admission.Expired{}}
+    : Admission.AdmissionResult}
+
 law prospective_gate_rejects_reversed_clock:
-  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 2500n, 200n, 100n,
+  {Admission.prospective_gate(Admission.ProspectiveFacts{True{}, 5000n, 2500n, 200n, 100n,
       32n, 4096n}, 200n, 100n) ==
     Admission.PermitInvalidClock{} : Admission.ProspectiveDecision}
 

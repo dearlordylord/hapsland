@@ -65,6 +65,45 @@ for the same hashed unit remain idempotent. Submission does not prove that the m
 `modelReaction` remains `unavailable` until separate host evidence
 exists. Missing instrumentation and silence are never reported as `clear`.
 
+Each post-edit hook needs the policy its pre-edit hook registered. When none is
+available, the edit is recorded as `edit-policy-unavailable` with one reason, and
+`activity.editPolicyRefusals` counts affected events by that reason:
+
+| Reason | Meaning |
+| --- | --- |
+| `permit-missing` | No pre-edit (PreToolUse) registration arrived for this edit: hooks installed before the current hook catalog; a pre-edit hook that could not reach the resident before its answer deadline, for example while the resident was still starting, and so sent nothing; a pre-edit hook that could not resolve the edit's repository root; or a resident restart between the two hooks |
+| `permit-late` | The registration reached the resident after its pre-edit window closed; the host was slow to run the hook |
+| `permit-expired` | The edit finished more than 10 minutes after its pre-edit hook started, usually because a permission prompt was left open. It does not indicate machine load |
+| `permit-rejected` | The resident refused the registration: a pending-registration limit (`editPermitLimits`) was full; the hook started before the agent's last round closed or before the resident discarded the agent's idle state; the clock reading was invalid; the tool call repeated a recent one; the configuration was invalid; or Git did not answer in time when the resident checked the repository root |
+| `root-changed` | The repository at the edit's root changed after the pre-edit hook found it. The resident detects this when it registers the edit or when the post-edit hook reads the policy |
+| `resident-unavailable` | No resident was listening when the edit finished |
+| `resident-unreachable` | A resident was running but did not answer usably in time, for example while saturated. The read waits at most half of the post-edit hook's remaining time and leaves the rest for admission |
+| `resident-replaced` | The resident was being replaced during the read, or its hook contract differs from the installed hooks. A restart before the read shows as `permit-missing` |
+
+`readiness.preEditHook` is `unverified` before any event, `observed` once events
+arrive, and `degraded` when any event in the session has one of the four `permit-*`
+reasons. A degraded hook makes readiness `not-ready`, and human output names each
+reason, its event count and the next step. For `permit-missing`, run `hapsland doctor`
+first: a `hook-definitions` check that is not ready means the installed hooks
+predate the package, and `hapsland update` followed by an agent restart repairs
+them. Otherwise the pre-edit hook did not register the edit in time, could not
+resolve its repository root, or the resident restarted between the hooks. `hapsland doctor`
+does not diagnose `permit-late`, `permit-expired` or `permit-rejected`. The other reasons
+describe the repository or resident availability rather than the pre-edit hook, so they
+are counted but do not change readiness. The dashboard shows the same reason beside the diagnostic.
+
+The pre-edit window and the hook's answer deadline both follow the installed host
+timeout; [TS-005a](typescript-decision-boundary-ledger.md#ts-005a--compare-the-pre-edit-window-in-bend)
+gives their values.
+
+A registration whose edit never runs, because you denied the edit or pressed Esc
+at Claude Code's permission prompt, is not a refusal and has no reason. While it
+remains, each later post-edit hook of the same agent waits its whole collection
+time before it returns. Claude Code 2.1.335 and later retire it through the
+installed `Interrupt` hook. Earlier Claude Code versions retire it at the next
+Stop hook. Codex CLI and Pi report no denied prompt, so Hapsland cannot retire
+the registration early for them.
+
 ## Preview the message sent to the agent
 
 Run `hapsland --feedback-preview` to display the shared feedback heading,
@@ -216,7 +255,7 @@ explicit missing result; the dashboard removes edits no longer retained while
 keeping the selected edit open across ordinary live updates.
 
 Inspection records and loss markers use their own persisted format version,
-currently `2`. Incompatible schema changes increment that version independently
+currently `3`. Incompatible schema changes increment that version independently
 of configuration, rules, and HTTP API versions. Readers ignore records from
 older versions or without a version field without changing files; the next journal write removes them under
 the exclusive journal lock. Old history is discarded rather than migrated.

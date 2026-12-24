@@ -30,7 +30,8 @@ export type ReplayStep = Readonly<{
 const showcaseScope = { partition: 1, lifetime: 1, round: 1 } as const
 const showcasePermitFacts = {
   clockValid: true,
-  hookWindow: 2_500,
+  hostTimeout: 5000,
+  hostMargin: 2500,
   adviceePermitLimit: 32,
   residentPermitLimit: 4_096
 } as const

@@ -659,6 +659,7 @@ export const callbackNativeDescriptors = {
       { tag: "Canonical.PermitConsumed", fields: [["round", "nat"]] },
       { tag: "Canonical.PermitReleased", fields: [] },
       { tag: "Canonical.PermitExpired", fields: [] },
+      { tag: "Canonical.PermitsRetired", fields: [["count", "nat"]] },
       { tag: "Canonical.PermitRoundClosed", fields: [["round", "nat"]] },
       { tag: "Canonical.RoundStarted", fields: [["id", "nat"]] },
       { tag: "Canonical.ObservationAdmitted", fields: [["id", "nat"]] },
@@ -1046,7 +1047,8 @@ export const callbackNativeDescriptors = {
       { tag: "Admission.OldRound", fields: [] },
       { tag: "Admission.InvalidClock", fields: [] },
       { tag: "Admission.RoundAlreadyClosed", fields: [] },
-      { tag: "Admission.LifetimeNotFresh", fields: [] }
+      { tag: "Admission.LifetimeNotFresh", fields: [] },
+      { tag: "Admission.LateInvocation", fields: [] }
     ]
   },
   canonical_reason: {
@@ -1090,7 +1092,8 @@ export const callbackNativeDescriptors = {
         tag: "Admission.ProspectiveFacts",
         fields: [
           ["clock_valid", "bool"],
-          ["hook_window", "nat"],
+          ["host_timeout", "nat"],
+          ["host_margin", "nat"],
           ["started_upper", "nat"],
           ["now_lower", "nat"],
           ["advicee_permit_limit", "nat"],
@@ -1301,6 +1304,15 @@ export const callbackNativeDescriptors = {
           ["lifetime", "nat"],
           ["token", "nat"],
           ["deadline_reached", "bool"]
+        ]
+      },
+      {
+        tag: "Canonical.RetireFinishPermits",
+        fields: [
+          ["partition", "nat"],
+          ["lifetime", "nat"],
+          ["edits_settled", "bool"],
+          ["started_before", "maybe_nat"]
         ]
       },
       {
@@ -5718,11 +5730,11 @@ export const callbackNativeDescriptors = {
 export const callbackNativeOwnerSources = [
   {
     path: "packages/agent-flow-bend/Admission.bend",
-    sha256: "3ebfc1d119c030ea2e64eaa4c76d999e1b021bc3079df5bc2db4cadc9294f1b6"
+    sha256: "f41144106021381804a19f2e5b7cf9b3f5dc2045b70c8f6cf88701097c0705d8"
   },
   {
     path: "packages/agent-flow-bend/Canonical.bend",
-    sha256: "dcd29ef70b18196a0481a5b78295884ff0b48288f929ebb7e027600ddeef9f76"
+    sha256: "0ba4d733a4f1b85f0913bed897d7bc82fec49d6625b83d5e84b79a54fa7e42af"
   },
   {
     path: "packages/agent-flow-bend/CollectionState.bend",

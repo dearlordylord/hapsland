@@ -103,6 +103,7 @@ it.effect("incompatible callers have independent ten-minute warning budgets acro
             lifetime: runtime.lifetime,
             root: "/unused",
             advicee: advicee({ sessionId, subagentId }),
+            hostTimeoutMs: 15_000,
             startedAt: 1
           })
         )
@@ -154,6 +155,7 @@ it.effect("warning capacity suppresses new recipients without evicting live budg
           hookContract: 2,
           root: "/unused",
           advicee: advicee({ sessionId: String(index) }),
+          hostTimeoutMs: 15_000,
           startedAt: 1
         })
       const grants = yield* Effect.all(
@@ -172,6 +174,7 @@ it.effect("warning capacity suppresses new recipients without evicting live budg
           hookContract: 2,
           root: "/unused",
           advicee: advicee({ sessionId: "0" }),
+          hostTimeoutMs: 15_000,
           startedAt: 1
         })
       ).toEqual({ status: "update-required", warn: true })

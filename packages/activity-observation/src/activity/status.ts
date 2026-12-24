@@ -2,7 +2,11 @@ import { activitySessionKey, activityRepositoryKey, pruneActivityStore } from ".
 import { createHash, randomUUID } from "node:crypto"
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
+import {
+  EDIT_POLICY_REFUSAL_REASONS,
+  type DirectAdvicee,
+  type EditPolicyRefusalReason
+} from "@hapsland/native-observation/direct-event/observation"
 
 export const MAX_ACTIVITY_EVENTS_PER_SESSION = 256
 export const MAX_ACTIVITY_MARKERS_PER_EVENT = 72
@@ -25,6 +29,7 @@ type ActivityMarker = BaseMarker & {
   readonly findings: number
   readonly unitKey?: string
   readonly expectedUnitKeys?: ReadonlyArray<string>
+  readonly editPolicyRefusal?: EditPolicyRefusalReason
 }
 type SubmissionMarker = BaseMarker & { readonly kind: "submission"; readonly findings: number }
 export const ROUND_CLOSE_REASONS = [
@@ -69,6 +74,7 @@ export type ActivityStatus = {
   readonly source: "resident-v1"
   readonly boundedToEvents: number
   readonly counts: Readonly<Record<ActivityKind, number>>
+  readonly editPolicyRefusals: Readonly<Partial<Record<EditPolicyRefusalReason, number>>>
   readonly findings: number
   readonly children: ReadonlyArray<{
     readonly identity: "root" | "child"
@@ -112,7 +118,9 @@ const validActivityFields = (item: Readonly<Record<string, unknown>>) =>
   item.kind === "activity" &&
   ["pending", "skipped", "clear", "findings", "unavailable", "incomplete"].includes(String(item.stage)) &&
   (item.unitKey === undefined || digest(item.unitKey)) &&
-  validExpectedUnits(item.expectedUnitKeys)
+  validExpectedUnits(item.expectedUnitKeys) &&
+  (item.editPolicyRefusal === undefined ||
+    EDIT_POLICY_REFUSAL_REASONS.some((reason) => reason === item.editPolicyRefusal))
 const validDiscarded = (discarded: unknown) =>
   typeof discarded === "object" &&
   discarded !== null &&
@@ -228,6 +236,7 @@ type RecordActivityOptions = {
   readonly submittedFindings?: number
   readonly unitIdentity?: string
   readonly expectedUnitIdentities?: ReadonlyArray<string>
+  readonly editPolicyRefusal?: EditPolicyRefusalReason
   readonly now?: number
 }
 
@@ -242,7 +251,8 @@ const activityMarker = (options: RecordActivityOptions, base: BaseMarker): Marke
         ...(options.unitIdentity === undefined ? {} : { unitKey: unitKey(options.unitIdentity) }),
         ...(options.expectedUnitIdentities === undefined
           ? {}
-          : { expectedUnitKeys: [...new Set(options.expectedUnitIdentities.map(unitKey))].slice(0, 64) })
+          : { expectedUnitKeys: [...new Set(options.expectedUnitIdentities.map(unitKey))].slice(0, 64) }),
+        ...(options.editPolicyRefusal === undefined ? {} : { editPolicyRefusal: options.editPolicyRefusal })
       }
 }
 
@@ -371,6 +381,12 @@ const reduceEvent = (
   return { kind: selected?.stage ?? "skipped", findings }
 }
 
+const eventEditPolicyRefusal = (markers: ReadonlyArray<ActivityMarker>) =>
+  markers
+    .filter((marker) => marker.editPolicyRefusal !== undefined)
+    .sort((left, right) => left.observedAt - right.observedAt)
+    .at(-1)?.editPolicyRefusal
+
 const overallKind = (counts: Readonly<Record<ActivityKind, number>>): ActivityKind => {
   for (const kind of [
     "restarted/lost",
@@ -393,6 +409,7 @@ const emptyActivity = (limitation?: ActivityStatus["limitation"]): ActivityStatu
   source: "resident-v1",
   boundedToEvents: MAX_ACTIVITY_EVENTS_PER_SESSION,
   counts: emptyCounts(),
+  editPolicyRefusals: {},
   findings: 0,
   children: [],
   submission: { status: "none", findings: 0 },
@@ -475,6 +492,7 @@ const activitySummary = (
   index: ActivityIndex,
   markers: ReadonlyArray<Marker>,
   counts: Record<ActivityKind, number>,
+  editPolicyRefusals: ActivityStatus["editPolicyRefusals"],
   findings: number,
   limitation: ActivityStatus["limitation"]
 ): ActivityStatus => {
@@ -488,6 +506,7 @@ const activitySummary = (
     source: "resident-v1",
     boundedToEvents: MAX_ACTIVITY_EVENTS_PER_SESSION,
     counts,
+    editPolicyRefusals,
     findings,
     children: [...children.entries()]
       .map(([key, eventKeys]) => ({
@@ -517,13 +536,16 @@ export const readActivity = (options: {
     return result.status === "missing" ? emptyActivity() : emptyActivity("activity-state-unreadable")
   const index = indexActivity(result.markers)
   const counts = emptyCounts()
+  const editPolicyRefusals: Partial<Record<EditPolicyRefusalReason, number>> = {}
   let findings = 0
   for (const group of index.events.values()) {
     const event = reduceEvent(group, options.resident)
     counts[event.kind] += 1
     findings += event.findings
+    const refusal = eventEditPolicyRefusal(group)
+    if (refusal !== undefined) editPolicyRefusals[refusal] = (editPolicyRefusals[refusal] ?? 0) + 1
   }
-  return activitySummary(index, result.markers, counts, findings, result.limitation)
+  return activitySummary(index, result.markers, counts, editPolicyRefusals, findings, result.limitation)
 }
 
 export const formatActivityHuman = (sessionId: string, activity: ActivityStatus): string => {
@@ -536,6 +558,13 @@ export const formatActivityHuman = (sessionId: string, activity: ActivityStatus)
         .map(([kind, value]) => `${kind}=${value}`)
         .join(", ") || "none"
     }`,
+    ...(Object.keys(activity.editPolicyRefusals).length === 0
+      ? []
+      : [
+          `edit-policy-unavailable: ${Object.entries(activity.editPolicyRefusals)
+            .map(([reason, events]) => `${reason}=${events}`)
+            .join(", ")}`
+        ]),
     `findings: ${activity.findings}`,
     `submission: ${activity.submission.status} (findings=${activity.submission.findings})`,
     "model-reaction: unavailable (host model reaction is not instrumented)"

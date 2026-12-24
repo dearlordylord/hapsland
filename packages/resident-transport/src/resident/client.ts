@@ -4,6 +4,7 @@ import type { CodexDirectEventOutput } from "@hapsland/delivery-output/direct-ev
 import { selectedResidentCommand, readResidentTarget } from "@hapsland/runtime-environment/runtime/resident-selection"
 import { effectiveSessionAnalytics } from "@hapsland/runtime-inputs/configuration/resolve"
 import type { RoundCloseReason } from "@hapsland/activity-observation/activity/status"
+import { preEditHookDeadlineMs } from "./hook-clock.ts"
 import { spawn, type ChildProcess } from "node:child_process"
 import * as Effect from "effect/Effect"
 import * as Cause from "effect/Cause"
@@ -19,10 +20,16 @@ import * as Schema from "effect/Schema"
 import { Socket } from "node:net"
 import { resolve } from "node:path"
 import { closeSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import type { DirectObservation, DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
+import type {
+  DirectObservation,
+  DirectAdvicee,
+  EditPolicyRead,
+  EditPolicyRefusalReason
+} from "@hapsland/native-observation/direct-event/observation"
 
 import { ReviewConfigError } from "@hapsland/runtime-inputs/runtime/review-settings-error"
 import { loadConfiguration } from "@hapsland/runtime-inputs/configuration/load"
+import type { DirectFilePolicy } from "@hapsland/native-observation/direct-event/selection"
 import {
   type ResidentControlledOptions,
   CLIENT_REQUEST_DEADLINE_MS,
@@ -50,7 +57,8 @@ import {
 const monotonicMillis = Clock.monotonicTimeNanos.pipe(Effect.map((now) => Number(now) / 1_000_000))
 
 export class ResidentIpcError extends Schema.TaggedError<ResidentIpcError>()("ResidentIpcError", {
-  message: Schema.String
+  message: Schema.String,
+  reason: Schema.optionalKey(Schema.Literals(["update-required", "not-listening"]))
 }) {}
 
 const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* (
@@ -67,6 +75,7 @@ const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* 
     (socket) =>
       Effect.callback<ResidentResponse, ResidentIpcError>((resume) => {
         let settled = false
+        let connected = false
         let bytes = 0
         let encoded = ""
         const finish = (result: Effect.Effect<ResidentResponse, ResidentIpcError>) => {
@@ -74,7 +83,10 @@ const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* 
           settled = true
           resume(result)
         }
-        socket.once("connect", () => socket.write(frame))
+        socket.once("connect", () => {
+          connected = true
+          socket.write(frame)
+        })
         socket.on("data", (chunk: Buffer) => {
           bytes += chunk.byteLength
           if (bytes > MAX_IPC_FRAME_BYTES) {
@@ -93,7 +105,16 @@ const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* 
             finish(Effect.fail(new ResidentIpcError({ message: "resident response was invalid" })))
           }
         })
-        socket.once("error", () => finish(Effect.fail(new ResidentIpcError({ message: "resident IPC unavailable" }))))
+        socket.once("error", () =>
+          finish(
+            Effect.fail(
+              new ResidentIpcError({
+                message: "resident IPC unavailable",
+                ...(connected ? {} : { reason: "not-listening" as const })
+              })
+            )
+          )
+        )
         socket.once("close", () =>
           finish(Effect.fail(new ResidentIpcError({ message: "resident response closed before acknowledgement" })))
         )
@@ -103,7 +124,7 @@ const requestConnected = Effect.fn("ResidentClient.requestConnected")(function* 
         try {
           socket.connect(paths.socket)
         } catch {
-          finish(Effect.fail(new ResidentIpcError({ message: "resident IPC unavailable" })))
+          finish(Effect.fail(new ResidentIpcError({ message: "resident IPC unavailable", reason: "not-listening" })))
         }
         return Effect.sync(() => {
           settled = true
@@ -148,7 +169,10 @@ export const residentRequestEffect = Effect.fn("ResidentClient.request")(functio
   if (response.status === "update-required") {
     if (response.warn && Option.isSome(eligibleNotice)) yield* eligibleNotice.value.record
     return yield* Effect.fail(
-      new ResidentIpcError({ message: "resident hook contract incompatible; update this runtime's hooks" })
+      new ResidentIpcError({
+        message: "resident hook contract incompatible; update this runtime's hooks",
+        reason: "update-required"
+      })
     )
   }
   return response
@@ -413,33 +437,74 @@ const nullableResolvedPath = (path: string | undefined) => (path === undefined ?
 const dispatchUsesCredential = (controlled: ReturnType<typeof controlledDispatchOptions>) =>
   controlled === null || controlled.requireCredential === true
 
+const refusedEditPolicy = (reason: EditPolicyRefusalReason) => ({ status: "refused", reason }) as const
+const neverConnected = (error: ResidentIpcError | ResidentEndpointError) =>
+  error._tag === "ResidentEndpointError" || error.reason === "not-listening"
+const failedEditPolicyRequest = (error: ResidentIpcError | ResidentEndpointError) => {
+  if (neverConnected(error)) return refusedEditPolicy("resident-unavailable")
+  if (error._tag === "ResidentIpcError" && error.reason === "update-required")
+    return refusedEditPolicy("resident-replaced")
+  return refusedEditPolicy("resident-unreachable")
+}
+const editPolicyRead = (response: ResidentResponse): EditPolicyRead<ResidentEditPolicy> => {
+  switch (response.status) {
+    case "edit-policy":
+      return { status: "policy", policy: response.policy }
+    case "edit-policy-refused":
+      return refusedEditPolicy(response.reason)
+    case "skipped-other-root":
+      return { status: "skipped-other-root" }
+    case "obsolete-lifetime":
+    case "replacing":
+      return refusedEditPolicy("resident-replaced")
+    default:
+      return refusedEditPolicy("resident-unreachable")
+  }
+}
+
+const readByLeavingHalfForAdmission = (startedAt: number, deadlineAt: number) =>
+  startedAt + (deadlineAt - startedAt) / 2
+
 export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readComposedEditPolicy")(function* (
   root: string,
   advicee: DirectAdvicee,
+  deadlineAt: number,
   paths: ResidentPaths | undefined = undefined,
-  targetPaths?: ReadonlyArray<string>,
-  onRefusal?: (outcome: "skipped-other-root" | "unavailable") => void
-) {
-  paths ??= yield* resolveResidentPaths()
-  const owner = yield* inspectResidentEffect(paths)
-  const lifetime = inspectedLifetime(owner)
-  if (lifetime === undefined) return undefined
-  const response = yield* residentRequestEffect(
-    paths,
+  targetPaths?: ReadonlyArray<string>
+): Effect.fn.Return<EditPolicyRead<ResidentEditPolicy>> {
+  const resolved = paths ?? (yield* resolveResidentPaths().pipe(Effect.catch(() => Effect.succeed(undefined))))
+  if (resolved === undefined) return refusedEditPolicy("resident-unavailable")
+  const startedAt = yield* monotonicMillis
+  const readBy = readByLeavingHalfForAdmission(startedAt, deadlineAt)
+  const remaining = monotonicMillis.pipe(Effect.map((now) => readBy - now))
+  const helloMs = yield* remaining
+  if (helloMs <= 0) return refusedEditPolicy("resident-unreachable")
+  const hello = yield* residentRequestEffect(resolved, { requestRoute: "shared", operation: "hello" }, helloMs).pipe(
+    Effect.map((response) => (response.status === "ready" ? response : editPolicyRead(response))),
+    Effect.catch((error) => Effect.succeed(failedEditPolicyRequest(error)))
+  )
+  if (hello.status !== "ready") return hello
+  const requestMs = yield* remaining
+  if (requestMs <= 0) return refusedEditPolicy("resident-unreachable")
+  return yield* residentRequestEffect(
+    resolved,
     {
       requestRoute: "shared",
       operation: "edit-policy",
-      lifetime,
+      lifetime: hello.lifetime,
       root,
       advicee,
       ...(targetPaths === undefined ? {} : { targetPaths })
     },
-    250
+    requestMs
+  ).pipe(
+    Effect.map(editPolicyRead),
+    Effect.catch((error) => Effect.succeed(failedEditPolicyRequest(error)))
   )
-  if (response.status === "edit-policy") return response.policy
-  onRefusal?.(response.status === "skipped-other-root" ? "skipped-other-root" : "unavailable")
-  return undefined
 })
+
+export const editFilePolicyRead = (read: EditPolicyRead<ResidentEditPolicy>): EditPolicyRead<DirectFilePolicy> =>
+  read.status === "policy" ? { status: "policy", policy: read.policy.filePolicy } : read
 
 export const makeResidentReviewExecutionContextEffect = Effect.fn("ResidentClient.makeResidentReviewExecutionContext")(
   function* (
@@ -511,22 +576,34 @@ export const admitObservationEffect = Effect.fn("ResidentClient.admitObservation
   observation: DirectObservation,
   controlledWriter: boolean,
   dispatch: ResidentReviewExecutionContext,
+  deadlineAt: number,
   paths: ResidentPaths | undefined = undefined,
   composed = true
 ) {
   paths ??= yield* resolveResidentPaths()
   if (!composed) return { status: "unsupported" } as const
-  const owner = yield* ensureResidentEffect(paths)
+  const remaining = monotonicMillis.pipe(Effect.map((now) => deadlineAt - now))
+  const owner = yield* ensureResidentEffect(
+    paths,
+    Math.max(1, Math.min(STARTUP_READINESS_DEADLINE_MS, yield* remaining))
+  )
   if (!controlledWriter) return { status: "empty" } as const
-  return yield* residentRequestEffect(paths, {
-    requestRoute: "shared",
-    operation: "admit",
-    lifetime: owner.lifetime,
-    observation,
-    controlledWriter: true,
-    composed: true,
-    dispatch
-  })
+  const requestMs = yield* remaining
+  if (requestMs <= 0)
+    return yield* Effect.fail(new ResidentIpcError({ message: "resident admission deadline exceeded" }))
+  return yield* residentRequestEffect(
+    paths,
+    {
+      requestRoute: "shared",
+      operation: "admit",
+      lifetime: owner.lifetime,
+      observation,
+      controlledWriter: true,
+      composed: true,
+      dispatch
+    },
+    Math.min(CLIENT_REQUEST_DEADLINE_MS, requestMs)
+  )
 })
 
 export type CollectionOutcome =
@@ -874,7 +951,26 @@ export const retireComposedEditEffect = Effect.fn("ResidentClient.retireComposed
   if (lifetime === undefined) return false
   const response = yield* residentRequestEffect(
     paths,
-    { requestRoute: "shared", operation: "retire-edit", lifetime, root, advicee, startedAt: 1 },
+    { requestRoute: "shared", operation: "retire-edit", lifetime, root, advicee },
+    250
+  )
+  return response.status === "advanced"
+})
+
+/** Retires the advicee's pending permits whose hooks started before the interrupt hook's startedAt. */
+export const retireComposedFinishPermitsEffect = Effect.fn("ResidentClient.retireComposedFinishPermits")(function* (
+  root: string,
+  advicee: DirectAdvicee,
+  startedAt: number,
+  paths: ResidentPaths | undefined = undefined
+) {
+  paths ??= yield* resolveResidentPaths()
+  const owner = yield* inspectResidentEffect(paths)
+  const lifetime = inspectedLifetime(owner)
+  if (lifetime === undefined) return false
+  const response = yield* residentRequestEffect(
+    paths,
+    { requestRoute: "shared", operation: "retire-finish-permits", lifetime, root, advicee, startedAt },
     250
   )
   return response.status === "advanced"
@@ -884,22 +980,34 @@ export const registerComposedEditEffect = Effect.fn("ResidentClient.registerComp
   root: string,
   advicee: DirectAdvicee,
   startedAt: number,
+  hostTimeoutMs: number,
   paths: ResidentPaths | undefined = undefined,
   activityPath?: string,
   userConfigPath?: string
 ): Effect.fn.Return<boolean, ResidentIpcError | ResidentEndpointError, ResidentStartup> {
   paths ??= yield* resolveResidentPaths()
-  const owner = yield* ensureResidentEffect(paths, 1_500)
-  const response = yield* residentRequestEffect(paths, {
-    requestRoute: "shared",
-    operation: "register-edit",
-    lifetime: owner.lifetime,
-    root,
-    advicee,
-    startedAt,
-    ...(activityPath === undefined ? {} : { activityPath }),
-    ...(userConfigPath === undefined ? {} : { userConfigPath })
-  })
+  const answerBy = startedAt + preEditHookDeadlineMs(hostTimeoutMs)
+  const remaining = monotonicMillis.pipe(Effect.map((now) => answerBy - now))
+  const readinessMs = yield* remaining
+  if (readinessMs <= 0) return false
+  const owner = yield* ensureResidentEffect(paths, readinessMs)
+  const requestMs = yield* remaining
+  if (requestMs <= 0) return false
+  const response = yield* residentRequestEffect(
+    paths,
+    {
+      requestRoute: "shared",
+      operation: "register-edit",
+      lifetime: owner.lifetime,
+      root,
+      advicee,
+      startedAt,
+      hostTimeoutMs,
+      ...(activityPath === undefined ? {} : { activityPath }),
+      ...(userConfigPath === undefined ? {} : { userConfigPath })
+    },
+    requestMs
+  )
   return response.status === "advanced"
 })
 

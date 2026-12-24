@@ -8,7 +8,8 @@ export const hookFlags = Object.freeze([
   "--composed-before-edit-hook",
   "--composed-background-hook",
   "--composed-stop-hook",
-  "--composed-prompt-hook"
+  "--composed-prompt-hook",
+  "--composed-interrupt-hook"
 ] as const)
 const hookFlagSet = new Set<string>(hookFlags)
 export const isHookInvocation = (args: ReadonlyArray<string>) =>

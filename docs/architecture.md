@@ -137,16 +137,17 @@ Generated from [the hook catalog](../packages/runtime-environment/src/runtime/ho
 
 | Runtime | Event | Selection | Mode | Limit | Purpose |
 | --- | --- | --- | --- | --- | --- |
-| Codex CLI | `PreToolUse` | `^(apply_patch\|Edit\|Write\|Bash)$` | Sync command | 5 s | Register an edit attempt before the tool runs |
+| Codex CLI | `PreToolUse` | `^(apply_patch\|Edit\|Write\|Bash)$` | Sync command | 15 s | Register an edit attempt before the tool runs |
 | Codex CLI | `PostToolUse` | `^(apply_patch\|Edit\|Write\|Bash)$` | Sync command | 10 s | Report the edit and collect ready advice |
 | Codex CLI | `PostToolUse` | `^(apply_patch\|Edit\|Write\|Bash)$` | Async command | 25 s | Deliver advice that finishes after the edit response |
 | Codex CLI | `Stop` | All | Sync command | 5 s | Collect admitted review results before the agent finishes |
 | Codex CLI | `SubagentStop` | All | Sync command | 5 s | Collect admitted review results before a subagent finishes |
-| Claude Code | `PreToolUse` | `Edit\|Write` | Sync command | 5 s | Register an edit attempt before the tool runs |
+| Claude Code | `PreToolUse` | `Edit\|Write` | Sync command | 15 s | Register an edit attempt before the tool runs |
 | Claude Code | `PostToolUse` | `Edit\|Write` | Sync command | 5 s | Report the edit and collect ready advice |
 | Claude Code | `Stop` | All | Sync command | 5 s | Collect admitted review results before the agent finishes |
 | Claude Code | `SubagentStop` | All | Sync command | 5 s | Collect admitted review results before a subagent finishes |
 | Claude Code | `UserPromptSubmit` | All | Sync command | 4 s | Notify Hapsland of the user prompt; does not open a review round |
+| Claude Code | `Interrupt` | All | Sync command | 5 s | Retire edit attempts that an interrupted turn abandoned (2.1.335 and later) |
 | Pi | `agent_start` | All | Extension callback | No IPC | Remember the agent identity for cleanup |
 | Pi | `tool_call` | `edit` | Extension callback | 7 s per IPC call | Register an edit attempt |
 | Pi | `tool_result` | `edit` | Extension callback | 7 s per IPC call | Report the edit and offer ready advice in the tool result |

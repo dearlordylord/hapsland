@@ -124,6 +124,7 @@ describe("security sink prototype", () => {
         lifetime: owner.lifetime,
         root,
         advicee: observation.advicee,
+        hostTimeoutMs: 15_000,
         startedAt: monotonicNow()
       })
     )

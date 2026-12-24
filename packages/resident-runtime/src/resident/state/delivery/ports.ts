@@ -5,7 +5,8 @@ import {
   type PermitTransition,
   type StopRecord,
   type DeliverySurface,
-  type Submission
+  type Submission,
+  type EditRegistrationRefusal
 } from "./model.ts"
 
 export type DeliveryPorts = {
@@ -23,6 +24,8 @@ export type DeliveryPorts = {
   expirePermits: (now?: number) => void
   repeatPending: (key: string) => void
   checkCompleted: (key: string) => boolean
+  recordRefusal: (key: string, refusal: EditRegistrationRefusal) => void
+  forgetRefusal: (key: string) => void
   toolId: (key: string) => number
   releaseAdmissionPermit: (partition: string, token: number) => void
   nextAdmissionRound: (admission: AdmissionProjection | undefined) => number

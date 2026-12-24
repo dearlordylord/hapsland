@@ -70,6 +70,7 @@ describe("target-root virtual rounds", () => {
               lifetime: server.lifetime,
               root,
               advicee: before.advicee,
+              hostTimeoutMs: 15_000,
               startedAt: monotonicNow(),
               userConfigPath: user
             })
@@ -230,6 +231,7 @@ describe("target-root virtual rounds", () => {
             lifetime: server.lifetime,
             root: b,
             advicee: before.advicee,
+            hostTimeoutMs: 15_000,
             startedAt: monotonicNow(),
             userConfigPath: user
           })
@@ -350,6 +352,7 @@ describe("target-root virtual rounds", () => {
             lifetime: server.lifetime,
             root: b,
             advicee,
+            hostTimeoutMs: 15_000,
             startedAt: monotonicNow(),
             userConfigPath: user
           })
@@ -371,7 +374,12 @@ describe("target-root virtual rounds", () => {
           Effect.catch(() => Effect.succeed(undefined)),
           Effect.map((response) => {
             capturedPolicy = response?.status === "edit-policy" ? response.policy : undefined
-            return capturedPolicy?.filePolicy
+            if (capturedPolicy !== undefined) return { status: "policy", policy: capturedPolicy.filePolicy } as const
+            if (response?.status === "skipped-other-root") return { status: "skipped-other-root" } as const
+            return {
+              status: "refused",
+              reason: response?.status === "edit-policy-refused" ? response.reason : "resident-unreachable"
+            } as const
           })
         )
     const observation = await Effect.runPromise(
@@ -541,6 +549,7 @@ describe("target-root virtual rounds", () => {
               root,
               advicee: before.advicee,
               userConfigPath: user,
+              hostTimeoutMs: 15_000,
               startedAt: monotonicNow()
             })
           )
@@ -618,6 +627,7 @@ describe("target-root virtual rounds", () => {
           root: c,
           advicee: { ...cEdit.advicee, toolUseId: tool },
           userConfigPath: user,
+          hostTimeoutMs: 15_000,
           startedAt
         })
       )

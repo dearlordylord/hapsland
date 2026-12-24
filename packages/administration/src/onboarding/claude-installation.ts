@@ -1,5 +1,5 @@
 import { standaloneHookBinding, bindingDigest, sameStandaloneImplementation } from "./hook-binding.ts"
-import { commandHookGroup } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { commandHookEvents, commandHookGroup } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import {
   packageCommand,
   commandEntrypoint,
@@ -31,6 +31,7 @@ import {
 
 import { withInstallationLock } from "./installation-lock.ts"
 import { IntegrationSelection, resolveIntegrationSelection } from "./integration-selection.ts"
+import { diagnoseClaudeHookScope } from "./claude-hook-scope.ts"
 import {
   assertClaudeSkillDirectories,
   planClaudeMcp,
@@ -39,6 +40,7 @@ import {
 } from "./claude-mcp.ts"
 import {
   canonicalJson as canonical,
+  outdatedHookEvents,
   reconcileOwnedEvent,
   removeMarkedHandlers,
   retainedHookSubset
@@ -64,6 +66,12 @@ export interface ClaudeInstallationRequest {
   readonly proposalDigest?: string
   readonly reinstall?: boolean
   readonly integrations?: IntegrationSelection
+}
+
+export interface ClaudeDoctorRequest extends ClaudeInstallationRequest {
+  readonly cwd: string
+  /** Replaces the platform managed-settings directory. */
+  readonly managedSettingsDirectory?: string
 }
 
 const object = (value: unknown): value is JsonObject =>
@@ -166,9 +174,10 @@ const withGroups = (settings: JsonObject, next: ReadonlyArray<unknown>): JsonObj
   return result
 }
 
+type ComposedEvent = Exclude<(typeof CLAUDE_OWNED_EVENTS)[number], "PostToolUse">
 const withComposedGroup = (
   settings: JsonObject,
-  event: "PreToolUse" | "Stop" | "SubagentStop" | "UserPromptSubmit",
+  event: ComposedEvent,
   next: unknown | undefined,
   expectedDigest: string | undefined,
   restoreMissing = false,
@@ -224,17 +233,22 @@ const inputs = (
   const subagentStopGroup = commandHookGroup("claude", "SubagentStop", options)
   const preGroup = commandHookGroup("claude", "PreToolUse", options)
   const promptGroup = commandHookGroup("claude", "UserPromptSubmit", options)
+  const interruptGroup = commandHookEvents("claude", host(observed).version).includes("Interrupt")
+    ? commandHookGroup("claude", "Interrupt", options)
+    : undefined
   return {
     home,
     runtime,
     entrypoint,
     binding,
     command,
+    hookCommand: options.command,
     group,
     preGroup,
     stopGroup,
     subagentStopGroup,
     promptGroup,
+    interruptGroup,
     paths: paths(home, selectedHome !== undefined),
     host: host(observed),
     runtimeObserved
@@ -317,8 +331,8 @@ const readPlanRecord = (request: ClaudeInstallationRequest, input: ClaudeInputs)
   return record
 }
 const assertNoComposedRecord = (settings: JsonObject): void => {
-  for (const event of ["PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit"] as const)
-    withComposedGroup(settings, event, undefined, undefined)
+  for (const event of CLAUDE_OWNED_EVENTS)
+    if (event !== "PostToolUse") withComposedGroup(settings, event, undefined, undefined)
 }
 const currentHookMatches = (record: OwnedRecord, current: OwnedHookGroup): boolean =>
   digest(canonical(current.group)) === record.hookDigest ||
@@ -390,6 +404,12 @@ const composedPlanEvents = (kind: Kind, input: ClaudeInputs, record: OwnedRecord
       next: nextComposedGroup(kind, input.promptGroup),
       fingerprint: composed.promptDigest,
       expected: expected.UserPromptSubmit
+    },
+    {
+      event: "Interrupt" as const,
+      next: nextComposedGroup(kind, input.interruptGroup),
+      fingerprint: composed.interruptDigest,
+      expected: expected.Interrupt
     }
   ]
 }
@@ -431,13 +451,15 @@ const installationOwnedRecord = (
           PreToolUse: input.preGroup,
           Stop: input.stopGroup,
           SubagentStop: input.subagentStopGroup,
-          UserPromptSubmit: input.promptGroup
+          UserPromptSubmit: input.promptGroup,
+          ...(input.interruptGroup === undefined ? {} : { Interrupt: input.interruptGroup })
         },
         composed: {
           preToolUseDigest: digest(canonical(input.preGroup)),
           stopDigest: digest(canonical(input.stopGroup)),
           promptDigest: digest(canonical(input.promptGroup)),
-          subagentStopDigest: digest(canonical(input.subagentStopGroup))
+          subagentStopDigest: digest(canonical(input.subagentStopGroup)),
+          ...(input.interruptGroup === undefined ? {} : { interruptDigest: digest(canonical(input.interruptGroup)) })
         }
       }
     : {})
@@ -855,7 +877,7 @@ const preview = (kind: Kind, request: ClaudeInstallationRequest, input: ReturnTy
             next.beforeSettings,
             next.afterSettings,
             input.paths.settings,
-            "owned PostToolUse, PreToolUse, Stop, SubagentStop and UserPromptSubmit hooks"
+            "owned PostToolUse, PreToolUse, Stop, SubagentStop, UserPromptSubmit and, from Claude Code 2.1.335, Interrupt hooks"
           ),
           ...proposalFileChange(next.beforeRecord, next.afterRecord, input.paths.ownership, "Claude ownership record"),
           ...proposalFileChange(
@@ -1066,10 +1088,11 @@ const assertInspectionOwnership = (
   record: OwnedRecord | undefined,
   current: OwnedHookGroup | undefined,
   input: ClaudeInputs
-): void => {
+): OwnedHookGroup => {
   if (record === undefined || current === undefined) throw new Error("owned Claude hook and ownership record disagree")
   if (record.home !== input.home || digest(canonical(current.group)) !== record.hookDigest)
     throw new Error("owned Claude hook and ownership record disagree")
+  return current
 }
 const inspectComposedOwnership = (settings: JsonObject, record: OwnedRecord | undefined): void => {
   if (record?.composed === undefined) return
@@ -1077,6 +1100,24 @@ const inspectComposedOwnership = (settings: JsonObject, record: OwnedRecord | un
   withComposedGroup(settings, "Stop", undefined, record.composed.stopDigest)
   withComposedGroup(settings, "SubagentStop", undefined, record.composed.subagentStopDigest)
   withComposedGroup(settings, "UserPromptSubmit", undefined, record.composed.promptDigest)
+  withComposedGroup(settings, "Interrupt", undefined, record.composed.interruptDigest)
+}
+const outdatedClaudeHooks = (settings: JsonObject, input: ClaudeInputs, current: OwnedHookGroup): string[] => {
+  const installedVersion = /--claude-version=([^\s'"\\]+)/.exec(JSON.stringify(current.group))?.[1]
+  const options = {
+    command: input.hookCommand,
+    editMarker: MARKER,
+    composedMarker: COMPOSED_MARKER,
+    ...(installedVersion === undefined ? {} : { versionFlag: `--claude-version=${installedVersion}` })
+  }
+  const runningVersion = input.host.version === "unavailable" ? installedVersion : input.host.version
+  const catalog = Object.fromEntries(
+    commandHookEvents("claude", runningVersion ?? "unavailable").map((event) => [
+      event,
+      commandHookGroup("claude", event, options)
+    ])
+  )
+  return outdatedHookEvents(settings, catalog, [MARKER, COMPOSED_MARKER])
 }
 const inspect = (request: ClaudeInstallationRequest, input: ReturnType<typeof inputs>) => {
   try {
@@ -1087,9 +1128,11 @@ const inspect = (request: ClaudeInstallationRequest, input: ReturnType<typeof in
     if (record === undefined) assertNoComposedRecord(settings)
     if (record === undefined && current === undefined)
       return { version: 1 as const, operation: "inspect-installation", status: "ready" as const, installed: false }
+    let outdatedHooks: string[] | undefined
     if (integrations.hooks) {
-      assertInspectionOwnership(record, current, input)
+      const installed = assertInspectionOwnership(record, current, input)
       inspectComposedOwnership(settings, record)
+      outdatedHooks = outdatedClaudeHooks(settings, input, installed)
     }
     if (integrations.mcp) {
       assertClaudeSkillDirectories(input.home, input.paths.skill)
@@ -1112,7 +1155,8 @@ const inspect = (request: ClaudeInstallationRequest, input: ReturnType<typeof in
       operation: "inspect-installation",
       status: "ready" as const,
       installed: true,
-      integrations
+      integrations,
+      ...(outdatedHooks === undefined ? {} : { outdatedHooks })
     }
   } catch (cause) {
     return resultError("inspect-installation", cause, request.claudeHome)
@@ -1125,12 +1169,32 @@ export const inspectClaudeInstallation = Effect.fn("ClaudeInstallation.inspect")
   return inspect(request, yield* resolveInputs(request))
 })
 
+const hookDefinitionsCheck = (outdated: readonly string[]) =>
+  outdated.length === 0
+    ? { stage: "hook-definitions", status: "ready", observed: "installed hooks match this package" }
+    : {
+        stage: "hook-definitions",
+        status: "missing",
+        observed: `installed ${outdated.join(", ")} hooks predate this package`,
+        action: "run hapsland update claude, then restart Claude Code"
+      }
 export const diagnoseClaudeIntegration = Effect.fn("ClaudeInstallation.diagnose")(function* (
-  request: ClaudeInstallationRequest
+  request: ClaudeDoctorRequest
 ) {
   const input = yield* resolveInputs(request)
   const compatibility = ready(input)
   const inspection = inspect(request, input)
+  const hookScope =
+    "integrations" in inspection && !inspection.integrations.hooks
+      ? []
+      : [
+          yield* diagnoseClaudeHookScope({
+            cwd: request.cwd,
+            userSettings: input.paths.settings,
+            ownedMarkers: [MARKER, COMPOSED_MARKER],
+            managedSettingsDirectory: request.managedSettingsDirectory
+          })
+        ]
   const checks = [
     { stage: "host", status: compatibility.host.supported ? "ready" : "unsupported", observed: compatibility.host },
     {
@@ -1143,6 +1207,10 @@ export const diagnoseClaudeIntegration = Effect.fn("ClaudeInstallation.diagnose"
       status: inspection.status === "conflict" ? "conflict" : inspection.installed ? "ready" : "missing",
       observed: inspection
     },
+    ...hookScope,
+    ...("outdatedHooks" in inspection && inspection.outdatedHooks !== undefined
+      ? [hookDefinitionsCheck(inspection.outdatedHooks)]
+      : []),
     {
       stage: "native-trust",
       status: "unknown",

@@ -704,6 +704,7 @@ it.each([
         lifetime: resident.lifetime,
         root,
         advicee: advicee({ agentRuntimeVersion: "0.160.1" }),
+        hostTimeoutMs: 15_000,
         startedAt: monotonicNow(),
         userConfigPath: join(root, "absent-user")
       })

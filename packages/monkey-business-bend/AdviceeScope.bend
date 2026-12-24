@@ -167,6 +167,7 @@ def event_reference(value: Canonical.CanonicalEvent) -> Reference:
     case Canonical.ConsumePermit{partition, _, _, _, _}: Direct{partition}
     case Canonical.ReleasePermit{partition, _, _}: Direct{partition}
     case Canonical.ExpirePermit{partition, _, _, _}: Direct{partition}
+    case Canonical.RetireFinishPermits{partition, _, _, _}: Direct{partition}
     case Canonical.ClosePermitRound{partition, _, _, _}: Direct{partition}
     case Canonical.ForgetAdmission{partition, _}: Direct{partition}
     case Canonical.OpenRound{partition, _}: Direct{partition}
@@ -325,6 +326,7 @@ def command_reference(value: Canonical.Output) -> Reference:
     case Canonical.EventEstablished{Canonical.PermitConsumed{_}}: Context{}
     case Canonical.EventEstablished{Canonical.PermitReleased{}}: Context{}
     case Canonical.EventEstablished{Canonical.PermitExpired{}}: Context{}
+    case Canonical.EventEstablished{Canonical.PermitsRetired{_}}: Context{}
     case Canonical.PolicyDecided{Canonical.PermitKept{}}: Context{}
     case Canonical.EventEstablished{Canonical.PermitRoundClosed{_}}: Context{}
     case Canonical.EventEstablished{Canonical.RoundStarted{id}}: Round{id}

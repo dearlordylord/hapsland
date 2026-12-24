@@ -15,7 +15,14 @@ for (const path of residentRuntimeSourceFiles(root)) {
   )
 }
 const delivery = readResidentStateSource(root, "delivery")
-for (const kind of ["issuePermit", "consumePermit", "releasePermit", "expirePermit", "closePermitRound"]) {
+for (const kind of [
+  "issuePermit",
+  "consumePermit",
+  "releasePermit",
+  "expirePermit",
+  "retireFinishPermits",
+  "closePermitRound"
+]) {
   assert.match(delivery, new RegExp(`kind: "${kind}"`), `resident lacks ${kind} transition`)
 }
 assert.match(

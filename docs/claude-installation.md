@@ -52,6 +52,30 @@ If setup or review is not working, diagnose it without changing files:
 hapsland doctor claude
 ```
 
+Run it from the project where review is not working. Its `hook-scope` check reads
+`.claude/settings.json` in that directory, `.claude/settings.local.json` there and
+at the main checkout root, the selected profile's `settings.json`, and the
+platform's `managed-settings.json` with its `managed-settings.d/` files. It
+reports `conflict`, with the file and key, in these cases:
+
+- `disableAllHooks` is `true` after Claude Code's settings precedence applies.
+- Managed settings set `allowManagedHooksOnly` to `true`.
+- Project or local settings hold a copy of a Hapsland hook. Remove that copy.
+
+Otherwise the check is `unknown` and lists the files it read and those it could
+not read. It does not read plugin, `--settings`, server-managed or MDM settings.
+To confirm that the hook before an edit runs, make an edit and run
+`hapsland status`.
+
+The doctor's `hook-definitions` check compares the installed Hapsland hooks with
+the ones `hapsland update claude` would install, keeping the Claude Code version
+recorded in them. It expects an `Interrupt` hook only when that version is 2.1.335
+or later. A package
+upgrade behind the stable hook launcher can leave older hooks in place, and those
+hooks cannot register edits for review. The check then reports `missing` and names
+the affected events. Run `hapsland update claude` and restart Claude Code. Until
+then, the hook before each edit adds an update notice to the agent's context.
+
 Choose a recovery or removal command based on the problem:
 
 | Command | Action |
@@ -130,6 +154,16 @@ subagent finishes. The edit hook can return advice while Claude is working; the
 Stop hook can deliver advice that becomes ready later. Claude has no background
 collector for post-edit advice.
 
+The hook before an edit registers it, and the edit hooks after it wait for every
+registered edit of the same agent. When you deny an edit or press Esc at its
+permission prompt, the edit never runs and Claude Code runs no Stop hook. Claude
+Code 2.1.335 and later run an `Interrupt` hook instead, which Hapsland installs to
+retire the registration so that later edits do not wait for it. Earlier versions
+skip an unknown hook event and warn about it at every launch, so Hapsland installs
+no `Interrupt` hook for them. There the registration lasts until the next Stop
+hook, and each later edit hook waits its full collection time. After you upgrade
+Claude Code to 2.1.335 or later, run `hapsland update claude` to add the hook.
+
 The edit hook allows five seconds, with about 3.9 seconds reserved for collecting
 review results. A review may take longer, so an edit does not always receive
 immediate advice.
@@ -173,8 +207,8 @@ printf '%s\n' '{"version":1,"operation":"uninstall","host":"claude","proposalDig
 
 The installer also verifies that the packaged Hapsland command uses Bun
 `1.3.14`. Installation adds synchronous `PreToolUse` and `PostToolUse` hooks;
-the latter matches `Edit|Write`. Prompt, Stop, and SubagentStop hooks share the
-same resident review state.
+the latter matches `Edit|Write`. Prompt, Stop, SubagentStop and, from Claude Code
+2.1.335, Interrupt hooks share the same resident review state.
 
 If the settings change between preview and apply, the proposal digest will no
 longer match. Request a fresh preview before trying again.

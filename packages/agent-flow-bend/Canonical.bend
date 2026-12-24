@@ -87,6 +87,8 @@ type CanonicalEvent is Data:
   ConsumePermit{partition: Nat, lifetime: Nat, token: Nat, tool: Nat, now: Nat}
   ReleasePermit{partition: Nat, lifetime: Nat, token: Nat}
   ExpirePermit{partition: Nat, lifetime: Nat, token: Nat, deadline_reached: Bool}
+  RetireFinishPermits{partition: Nat, lifetime: Nat, edits_settled: Bool,
+    started_before: Maybe<&2, Nat>}
   ClosePermitRound{partition: Nat, lifetime: Nat, round: Nat, at: Nat}
   ForgetAdmission{partition: Nat, lifetime: Nat}
   OpenRound{partition: Nat, lifetime: Nat}
@@ -298,6 +300,7 @@ type DomainEvent is Data:
   PermitConsumed{round: Nat}
   PermitReleased{}
   PermitExpired{}
+  PermitsRetired{count: Nat}
   PermitRoundClosed{round: Nat}
   RoundStarted{id: Nat}
   ObservationAdmitted{id: Nat}
@@ -782,7 +785,7 @@ def issue_permit_gate(+state: State, +partition: Nat, +lifetime: Nat,
     case Admission.PermitDenied{}:
       Rejected{state, ProspectiveDenied{}}
     case Admission.PermitLate{}:
-      Rejected{state, PermitDenied{Admission.StaleInvocation{}}}
+      Rejected{state, PermitDenied{Admission.LateInvocation{}}}
     case Admission.PermitInvalidClock{}:
       Rejected{state, PermitDenied{Admission.InvalidClock{}}}
     case Admission.PermitAllowed{}:
@@ -794,13 +797,13 @@ def issue_permit(+state: State, +partition: Nat, +lifetime: Nat,
     +minimum_started: Nat,
     facts: Admission.ProspectiveFacts) -> Step:
   match facts:
-    case Admission.ProspectiveFacts{clock_valid, hook_window, started_upper,
+    case Admission.ProspectiveFacts{clock_valid, host_timeout, host_margin, started_upper,
         now_lower, +advicee_limit, +resident_limit}:
       Bool.pick(Step, Nat.is_gt(started, minimum_started),
         issue_permit_gate(state, partition, lifetime, tool, started, deadline, now,
           advicee_limit, resident_limit,
-          Admission.prospective_gate(Admission.ProspectiveFacts{clock_valid, hook_window,
-            started_upper, now_lower, advicee_limit, resident_limit}, started, now)),
+          Admission.prospective_gate(Admission.ProspectiveFacts{clock_valid, host_timeout,
+            host_margin, started_upper, now_lower, advicee_limit, resident_limit}, started, now)),
         Rejected{state, PermitDenied{Admission.StaleInvocation{}}})
 
 
@@ -833,6 +836,31 @@ def expire_permit_checked(+state: State, +partition: Nat, +lifetime: Nat,
 def expire_permit(+state: State, +partition: Nat, +lifetime: Nat,
     +token: Nat, deadline_reached: Bool) -> Step:
   expire_permit_checked(state, partition, lifetime, token, deadline_reached,
+    current_admission(state, partition, lifetime))
+
+def retire_finish_permits_settled(+state: State, +partition: Nat,
+    +started_before: Maybe<&2, Nat>, +admission: Admission.AdmissionState) -> Step:
+  +remaining = Admission.retire_pending(admission, started_before)
+  +retired = (Admission.pending_count(admission) - Admission.pending_count(remaining) : Nat)
+  Bool.pick(Step, Nat.is_eq(retired, 0n),
+    Advanced{state, EventEstablished{PermitsRetired{0n}} <> Nil{}},
+    Advanced{with_admission(state, partition, remaining),
+      EventEstablished{PermitsRetired{retired}} <> Nil{}})
+
+def retire_finish_permits_checked(+state: State, +partition: Nat, +lifetime: Nat,
+    edits_settled: Bool, +started_before: Maybe<&2, Nat>,
+    +admission: Admission.AdmissionState) -> Step:
+  match admission:
+    case Admission.AdmissionState{_, +owner_lifetime, _, _, _, _, _}:
+      Bool.pick(Step, Nat.is_eq(owner_lifetime, lifetime),
+        Bool.pick(Step, edits_settled,
+          retire_finish_permits_settled(state, partition, started_before, admission),
+          Advanced{state, PolicyDecided{PermitKept{}} <> Nil{}}),
+        Rejected{state, PermitDenied{Admission.WrongLifetime{}}})
+
+def retire_finish_permits(+state: State, +partition: Nat, +lifetime: Nat,
+    edits_settled: Bool, +started_before: Maybe<&2, Nat>) -> Step:
+  retire_finish_permits_checked(state, partition, lifetime, edits_settled, started_before,
     current_admission(state, partition, lifetime))
 
 def close_permit_checked(+state: State, +partition: Nat, +lifetime: Nat,
@@ -4044,6 +4072,8 @@ def step_unchecked(+state: State, event: CanonicalEvent) -> Step:
       release_permit(state, partition, lifetime, token)
     case ExpirePermit{partition, lifetime, token, deadline_reached}:
       expire_permit(state, partition, lifetime, token, deadline_reached)
+    case RetireFinishPermits{partition, lifetime, edits_settled, started_before}:
+      retire_finish_permits(state, partition, lifetime, edits_settled, started_before)
     case ClosePermitRound{partition, lifetime, round, at}:
       close_permit_round(state, partition, lifetime, round, at)
     case OpenRound{partition, lifetime}:

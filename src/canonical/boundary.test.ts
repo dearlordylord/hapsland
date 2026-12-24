@@ -326,7 +326,8 @@ it("rejects incomplete/excess canonical limits and nested prospective facts", ()
   expect(() => initialCanonical({ ...limits, extra: true } as typeof limits)).toThrow(TypeError)
   const facts = {
     clockValid: true,
-    hookWindow: 100,
+    hostTimeout: 200,
+    hostMargin: 100,
     startedUpper: 1,
     nowLower: 1,
     adviceePermitLimit: 1,

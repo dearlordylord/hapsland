@@ -44,6 +44,8 @@ export const deliveryOperations = (
     expirePermits: (...args) => editAdmission.expirePermits(...args),
     repeatPending: (...args) => editIdentity.repeatPending(...args),
     checkCompleted: (...args) => editIdentity.checkCompleted(...args),
+    recordRefusal: (...args) => editIdentity.recordRefusal(...args),
+    forgetRefusal: (...args) => editIdentity.forgetRefusal(...args),
     toolId: (...args) => editIdentity.toolId(...args)
   })
   const editAdmission = deliveryEditAdmission(state, canonicalOwner, {
@@ -64,7 +66,8 @@ export const deliveryOperations = (
     isDeciding: (...args) => submissionPolicy.isDeciding(...args),
     canonicalCommandAccepted: (...args) => finishOutput.canonicalCommandAccepted(...args),
     finishPermit: (...args) => editIdentity.finishPermit(...args),
-    currentStop: (...args) => roundClosure.currentStop(...args)
+    currentStop: (...args) => roundClosure.currentStop(...args),
+    bendTime: (...args) => clock.bendTime(...args)
   })
   const finishOutput = deliveryFinishOutput(state, canonicalOwner, {
     submissionAdviceId: (...args) => submission.submissionAdviceId(...args),
@@ -113,11 +116,13 @@ export const deliveryOperations = (
     registerEdit: permitRegistration.registerEdit,
     registerEditDecision: permitRegistration.registerEditDecision,
     retireEdit: permitRegistration.retireEdit,
+    rejectEditRegistration: permitRegistration.rejectEditRegistration,
     admitEdit: editAdmission.admitEdit,
     admitEditObservation: editAdmission.admitEditObservation,
     expirePermits: editAdmission.expirePermits,
     hasPendingEdits: editAdmission.hasPendingEdits,
     isActive: stopGate.isActive,
+    retireFinishPermits: stopGate.retireFinishPermits,
     beginStop: stopGate.beginStop,
     ownsStop: stopGate.ownsStop,
     finishGate: stopGate.finishGate,
@@ -152,7 +157,7 @@ export {
   draftDelivery,
   assertDeliveryState,
   MAX_BACKGROUND_WAITERS,
-  EDIT_PERMIT_EXPIRY_MS,
+  MAX_REGISTRATION_REFUSALS,
   BACKGROUND_WAITER_EXPIRY_MS,
   VIRTUAL_ROUND_QUIET_MS
 } from "./model.ts"
@@ -162,6 +167,7 @@ export type {
   DeliverySurface,
   EditAdmission,
   EditPermit,
+  EditRegistrationRefusal,
   RepeatEditDiagnostic
 } from "./model.ts"
 export { deliveryView } from "./view.ts"

@@ -315,7 +315,7 @@ def result_events(+partition: Nat, +fingerprint: Nat,
 def journey_events(+partition: Nat, +size: Nat, +fingerprint: Nat,
   +outcome: Canonical.ReviewServiceRequestOutcome) -> List<&2, Canonical.CanonicalEvent>:
   Canonical.IssuePermit{(1n + partition : Nat), 1n, 1n, 1n, 10n, 1n, 0n,
-    Admission.ProspectiveFacts{True{}, 5n, 1n, 1n, 1n, 1n}} <>
+    Admission.ProspectiveFacts{True{}, 10n, 5n, 1n, 1n, 1n, 1n}} <>
   Canonical.ConsumePermit{(1n + partition : Nat), 1n, 1n, 1n, 1n} <>
   Canonical.AdmitObservation{(1n + partition : Nat), 1n, 1n} <>
   Canonical.QueueDispatch{(1n + partition : Nat), 1n, 1n, 1n} <>

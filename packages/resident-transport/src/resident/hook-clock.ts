@@ -9,7 +9,9 @@ export const monotonicNow = (): number => Number(machineMonotonicNanos()) / 1_00
 // on process start, including imports/startup before this module executes.
 const sampledNow = monotonicNow()
 export const hookProcessStartedAt = sampledNow - performance.now()
-export const PRE_EDIT_ADMISSION_DEADLINE_MS = 2_500
+export const PRE_EDIT_HOST_MARGIN_MS = 3_000
+export const preEditHookDeadlineMs = (hostTimeoutMs: number): number =>
+  Math.max(0, hostTimeoutMs - PRE_EDIT_HOST_MARGIN_MS / 2)
 
 /** Caller Clock deadline coordinate; production roots provide the shared machine-monotonic domain. */
 export const hookMonotonicMillis = Clock.monotonicTimeNanos.pipe(Effect.map((now) => Number(now) / 1_000_000))

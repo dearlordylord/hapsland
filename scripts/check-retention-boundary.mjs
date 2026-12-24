@@ -59,7 +59,7 @@ for (const owner of [
   if (server.includes(owner)) throw new Error(`independent runtime lifetime owner returned: ${owner}`)
 }
 if (
-  !server.includes("residentLedger.runtime.cleanup(logicalBytes)") ||
+  !server.includes("residentLedger.runtime.cleanup(logicalBytes, monotonicNow())") ||
   !capacity.includes("runtimeRecordOperations(runtime, residentInstanceId).retire()")
 ) {
   throw new Error("runtime retirement must publish with canonical cleanup in the shared owner")

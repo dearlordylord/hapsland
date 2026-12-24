@@ -23,6 +23,7 @@ import {
   residentRequestEffect,
   ResidentStartup,
   ensureResidentEffect,
+  readComposedEditPolicyEffect,
   type ResidentStartupOperations
 } from "@hapsland/resident-transport/resident/client"
 import {
@@ -31,6 +32,8 @@ import {
   validateEndpointMetadata
 } from "@hapsland/resident-transport/resident/paths"
 import type { DirectObservation } from "@hapsland/native-observation/direct-event/observation"
+import { hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
+import { CLIENT_REQUEST_DEADLINE_MS, EDIT_REQUEST_DEADLINE_MS } from "@hapsland/resident-transport/resident/protocol"
 
 const directories: Array<string> = []
 const servers: Array<Server> = []
@@ -416,6 +419,7 @@ describe("resident client trust boundary", () => {
         observation,
         true,
         { statePath: "/fixture/state", userConfigPath: null, credential: null, controlled: {} },
+        (yield* hookMonotonicMillis) + EDIT_REQUEST_DEADLINE_MS,
         paths
       ).pipe(Effect.provideService(ResidentStartup, startup), Effect.forkScoped)
       yield* Deferred.await(entered)
@@ -423,6 +427,60 @@ describe("resident client trust boundary", () => {
       yield* Fiber.interrupt(admission)
       yield* Deferred.await(closed)
       expect(sockets[0]?.destroyed).toBe(true)
+    })
+  )
+
+  effectIt.live("gives up on an unanswered admission at the caller's hook deadline", () =>
+    Effect.gen(function* () {
+      const directory = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "resident-admit-deadline-")))
+      directories.push(directory)
+      yield* Effect.promise(() => chmod(directory, 0o700))
+      const paths = residentPaths(directory)
+      const server = createServer((socket) => {
+        sockets.push(socket)
+      })
+      servers.push(server)
+      yield* Effect.promise(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            server.once("error", reject)
+            server.listen(paths.socket, resolve)
+          })
+      )
+      yield* Effect.promise(() => chmod(paths.socket, 0o600))
+      const startup = ResidentStartup.of({
+        selectedBuild: Effect.succeed(undefined),
+        now: Effect.sync(() => performance.now()),
+        prepare: () => Effect.void,
+        probe: () => Effect.succeed({ status: "ready", lifetime: "owner", pid: 1, build: "/fixture" }),
+        launch: () => Effect.die("an available owner must not launch"),
+        wait: (milliseconds) => Effect.sleep(milliseconds),
+        clearDiagnostic: () => Effect.void,
+        diagnostic: () => Effect.succeed("")
+      })
+      const observation: DirectObservation = {
+        root: "/fixture",
+        rootIdentity: { rootDevice: "1", rootInode: "2", gitDirectory: "/fixture/.git", gitDevice: "1", gitInode: "3" },
+        advicee: {
+          agentRuntime: "codex-cli",
+          agentRuntimeVersion: "0.155.1",
+          sessionId: "session",
+          turnId: "turn",
+          toolUseId: "tool",
+          subagentId: null
+        },
+        candidates: []
+      }
+      const startedAt = yield* hookMonotonicMillis
+      const admission = yield* admitObservationEffect(
+        observation,
+        true,
+        { statePath: "/fixture/state", userConfigPath: null, credential: null, controlled: {} },
+        startedAt + 600,
+        paths
+      ).pipe(Effect.provideService(ResidentStartup, startup), Effect.flip)
+      expect(admission._tag).toBe("ResidentIpcError")
+      expect((yield* hookMonotonicMillis) - startedAt).toBeLessThan(CLIENT_REQUEST_DEADLINE_MS / 2)
     })
   )
 
@@ -747,6 +805,7 @@ it.each([true, false])(
         lifetime: "owned",
         root: "/fixture",
         advicee: fixtureAdvicee(),
+        hostTimeoutMs: 15_000,
         startedAt: 1
       }).pipe(
         Effect.provideService(ResidentUpdateNotice, {
@@ -763,3 +822,90 @@ it.each([true, false])(
     expect(frames[0]?.updateNotice).toBe(eligible ? true : undefined)
   }
 )
+
+describe("post-edit policy read names why no policy is available", () => {
+  const policy = {
+    filePolicy: { includes: ["**/*"], excludes: [] },
+    credentialEnvVar: "JEV_API_KEY",
+    sessionAnalytics: false
+  }
+  const SCHEDULING_SLACK_MS = 500
+  const readPolicy = async (
+    editPolicyResponse: Record<string, unknown> | "silent" | "silent-hello" | "dropped-hello" | "absent",
+    answerAfterMs = 0
+  ) => {
+    const directory = await mkdtemp(join(tmpdir(), "haps-edit-policy-"))
+    directories.push(directory)
+    await chmod(directory, 0o700)
+    const paths = residentPaths(directory)
+    if (editPolicyResponse !== "absent") {
+      const server = createServer((socket) => {
+        sockets.push(socket)
+        let frame = ""
+        socket.on("data", (chunk) => {
+          frame += chunk.toString("utf8")
+          if (!frame.includes("\n")) return
+          const request = JSON.parse(frame)
+          if (editPolicyResponse === "silent-hello") return
+          if (editPolicyResponse === "dropped-hello") {
+            socket.destroy()
+            return
+          }
+          if (request.operation === "hello")
+            socket.end(
+              `${JSON.stringify({ version: 1, status: "ready", lifetime: "owned", pid: process.pid, build: "/fixture" })}\n`
+            )
+          else if (editPolicyResponse !== "silent")
+            setTimeout(() => socket.end(`${JSON.stringify({ version: 1, ...editPolicyResponse })}\n`), answerAfterMs)
+        })
+      })
+      servers.push(server)
+      await new Promise<void>((resolve) => server.listen(paths.socket, resolve))
+      await chmod(paths.socket, 0o600)
+    }
+    return runClient(
+      Effect.gen(function* () {
+        const deadlineAt = (yield* hookMonotonicMillis) + EDIT_REQUEST_DEADLINE_MS
+        const read = yield* readComposedEditPolicyEffect("/repo", fixtureAdvicee(), deadlineAt, paths, [
+          "/repo/edit.ts"
+        ])
+        return { read, leftMs: deadlineAt - (yield* hookMonotonicMillis) }
+      })
+    )
+  }
+
+  it("returns the registered policy", async () => {
+    expect((await readPolicy({ status: "edit-policy", policy })).read).toEqual({ status: "policy", policy })
+  })
+
+  it("waits for a loaded resident that answers after 600 ms", async () => {
+    expect((await readPolicy({ status: "edit-policy", policy }, 600)).read).toEqual({ status: "policy", policy })
+  })
+
+  it("gives up on a silent resident with half the hook budget left for admission", async () => {
+    const { read, leftMs } = await readPolicy("silent")
+    expect(read).toEqual({ status: "refused", reason: "resident-unreachable" })
+    expect(leftMs).toBeGreaterThan(EDIT_REQUEST_DEADLINE_MS / 2 - SCHEDULING_SLACK_MS)
+  })
+
+  it("reports another pinned root as a skip, not a refusal", async () => {
+    expect((await readPolicy({ status: "skipped-other-root" })).read).toEqual({ status: "skipped-other-root" })
+  })
+
+  it.each(["permit-missing", "permit-late", "permit-expired", "permit-rejected", "root-changed"] as const)(
+    "keeps the resident refusal reason %s",
+    async (reason) => {
+      expect((await readPolicy({ status: "edit-policy-refused", reason })).read).toEqual({ status: "refused", reason })
+    }
+  )
+
+  it.each([
+    ["no resident endpoint", "absent", "resident-unavailable"],
+    ["a resident that never answers the hello", "silent-hello", "resident-unreachable"],
+    ["a saturated resident that drops the hello connection", "dropped-hello", "resident-unreachable"],
+    ["an obsolete resident lifetime", { status: "obsolete-lifetime" }, "resident-replaced"],
+    ["an incompatible hook contract", { status: "update-required", warn: false }, "resident-replaced"]
+  ] as const)("names %s", async (_case, response, reason) => {
+    expect((await readPolicy(response)).read).toEqual({ status: "refused", reason })
+  })
+})

@@ -34,6 +34,7 @@ export const CanonicalConstructors = {
   "Admission.DuplicateTool": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Admission.DuplicateTool") })),
   "Admission.Expired": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Admission.Expired") })),
   "Admission.InvalidClock": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Admission.InvalidClock") })),
+  "Admission.LateInvocation": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Admission.LateInvocation") })),
   "Admission.LifetimeNotFresh": Schema.suspend(() =>
     Schema.Struct({ $: Schema.Literal("Admission.LifetimeNotFresh") })
   ),
@@ -450,6 +451,9 @@ export const CanonicalConstructors = {
   "Canonical.PermitExpired": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Canonical.PermitExpired") })),
   "Canonical.PermitIssued": Schema.suspend(() =>
     Schema.Struct({ $: Schema.Literal("Canonical.PermitIssued"), token: Nat, round: Nat })
+  ),
+  "Canonical.PermitsRetired": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("Canonical.PermitsRetired"), count: Nat })
   ),
   "Canonical.PermitKept": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Canonical.PermitKept") })),
   "Canonical.PermitReleased": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Canonical.PermitReleased") })),
@@ -1141,7 +1145,8 @@ const CanonicalRejectionSchema = Schema.Union([
         "Admission.OldRound",
         "Admission.InvalidClock",
         "Admission.RoundAlreadyClosed",
-        "Admission.LifetimeNotFresh"
+        "Admission.LifetimeNotFresh",
+        "Admission.LateInvocation"
       ])
     })
   })

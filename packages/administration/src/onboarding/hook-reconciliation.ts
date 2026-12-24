@@ -93,6 +93,36 @@ export const reconcileOwnedEvent = (
   return replaceEventGroups(root, hooks, event, groups)
 }
 
+export const markedHookGroups = (
+  root: Record<string, unknown>,
+  event: string,
+  markers: ReadonlyArray<string>
+): unknown[] => {
+  const groups = object(root.hooks) ? root.hooks[event] : undefined
+  if (!Array.isArray(groups)) return []
+  return groups.flatMap((group) => {
+    if (!object(group) || !Array.isArray(group.hooks)) return []
+    const hooks = group.hooks.filter((handler) => {
+      const command = object(handler) ? handler.command : undefined
+      return typeof command === "string" && markers.some((marker) => command.includes(marker))
+    })
+    return hooks.length === 0 ? [] : [{ ...group, hooks }]
+  })
+}
+
+export const outdatedHookEvents = (
+  root: Record<string, unknown>,
+  current: Readonly<Record<string, unknown>>,
+  markers: ReadonlyArray<string>
+): string[] => {
+  const events = new Set([...Object.keys(current), ...(object(root.hooks) ? Object.keys(root.hooks) : [])])
+  return [...events].filter(
+    (event) =>
+      canonicalJson(markedHookGroups(root, event, markers)) !==
+      canonicalJson(current[event] === undefined ? [] : [current[event]])
+  )
+}
+
 export const removeMarkedHandlers = (
   root: Record<string, unknown>,
   markers: ReadonlyArray<string>

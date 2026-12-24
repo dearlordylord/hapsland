@@ -1132,6 +1132,7 @@ describe("resident delivery lease", () => {
               lifetime: server.lifetime,
               root,
               advicee: observation.advicee,
+              hostTimeoutMs: 15_000,
               startedAt: monotonicNow()
             })
           )
@@ -1179,6 +1180,7 @@ describe("resident delivery lease", () => {
               lifetime: server.lifetime,
               root,
               advicee: observation.advicee,
+              hostTimeoutMs: 15_000,
               startedAt: monotonicNow()
             })
           )
@@ -1327,6 +1329,7 @@ describe("resident delivery lease", () => {
           lifetime: server.lifetime,
           root,
           advicee: observation.advicee,
+          hostTimeoutMs: 15_000,
           startedAt: monotonicNow()
         },
         {
@@ -1398,6 +1401,7 @@ describe("resident delivery lease", () => {
             lifetime: server.lifetime,
             root,
             advicee: observation.advicee,
+            hostTimeoutMs: 15_000,
             startedAt: monotonicNow()
           })
         )
@@ -1414,6 +1418,7 @@ describe("resident delivery lease", () => {
             lifetime: server.lifetime,
             root,
             advicee: observation.advicee,
+            hostTimeoutMs: 15_000,
             startedAt: monotonicNow()
           })
         )
@@ -1470,6 +1475,7 @@ describe("resident delivery lease", () => {
           lifetime: server.lifetime,
           root,
           advicee: { ...observation.advicee, subagentId, toolUseId },
+          hostTimeoutMs: 15_000,
           startedAt: monotonicNow(),
           userConfigPath
         })
@@ -1622,6 +1628,7 @@ describe("resident delivery lease", () => {
             lifetime: server.lifetime,
             root,
             advicee: successor.advicee,
+            hostTimeoutMs: 15_000,
             startedAt: monotonicNow()
           })
         )
@@ -2916,6 +2923,7 @@ describe("resident delivery lease", () => {
             lifetime: server.lifetime,
             root,
             advicee: selected,
+            hostTimeoutMs: 15_000,
             startedAt: monotonicNow() - 1
           })
         )
@@ -3022,6 +3030,7 @@ describe("resident delivery lease", () => {
                 lifetime: server.lifetime,
                 root,
                 advicee: selected,
+                hostTimeoutMs: 15_000,
                 startedAt: monotonicNow()
               })
             )

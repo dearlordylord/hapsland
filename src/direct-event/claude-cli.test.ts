@@ -46,13 +46,17 @@ const observeResident = async (paths: ReturnType<typeof residentPaths>) => {
 }
 
 const preClaudeEdit = (event: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv) =>
-  spawnSync(hookCommand.executable, cliArgs(["--composed-before-edit-hook", "--composed-host=claude-code"]), {
-    cwd: process.cwd(),
-    input: JSON.stringify({ ...event, hook_event_name: "PreToolUse" }),
-    encoding: "utf8",
-    timeout: DEFAULT_CHILD_TIMEOUT_MS,
-    env
-  })
+  spawnSync(
+    hookCommand.executable,
+    cliArgs(["--composed-before-edit-hook", "--composed-host=claude-code", "--pre-edit-host-timeout-ms=15000"]),
+    {
+      cwd: process.cwd(),
+      input: JSON.stringify({ ...event, hook_event_name: "PreToolUse" }),
+      encoding: "utf8",
+      timeout: DEFAULT_CHILD_TIMEOUT_MS,
+      env
+    }
+  )
 
 // Start the physical installed resident with the complete gate environment.
 // Source observers only read IPC; they never launch a second source resident.
@@ -140,6 +144,97 @@ const cliExitEvidence = (result: {
   emptyObject: result.stdout.trim() === "{}",
   stderrBytes: Buffer.byteLength(result.stderr)
 })
+
+const claudeWrite = async (root: string, name: string, content: string) => {
+  const path = await put(root, "type.ts", content)
+  return {
+    hook_event_name: "PostToolUse",
+    tool_name: "Write",
+    cwd: root,
+    session_id: `${name}-session`,
+    tool_use_id: `${name}-tool`,
+    tool_input: { file_path: path, content },
+    tool_response: { filePath: path, content, originalFile: null, userModified: false }
+  }
+}
+type FakeResidentRequest = { readonly operation: string; readonly version: number; readonly metadata?: unknown }
+const fakeReady = JSON.stringify({
+  version: 1,
+  status: "ready",
+  lifetime: "fake-lifetime",
+  pid: process.pid,
+  build: "/fixture"
+})
+const fakeUnsupported = JSON.stringify({ version: 1, status: "unsupported" })
+const fakeEditPolicy = {
+  filePolicy: { includes: ["**/*"], excludes: [] },
+  credentialEnvVar: "JEV_API_KEY",
+  sessionAnalytics: false
+}
+const serveFakeResident = async (
+  directory: string,
+  respond: (request: FakeResidentRequest, answer: (response: string) => void) => void
+) => {
+  const paths = residentPaths(directory)
+  mkdirSync(paths.directory, { recursive: true, mode: 0o700 })
+  const requests: FakeResidentRequest[] = []
+  const server = createServer((socket) => {
+    let frame = ""
+    socket.on("data", (chunk: Buffer) => {
+      frame += chunk.toString("utf8")
+      const newline = frame.indexOf("\n")
+      if (newline < 0) return
+      const request = JSON.parse(frame.slice(0, newline)) as FakeResidentRequest
+      requests.push(request)
+      respond(request, (response) => socket.end(`${response}\n`))
+    })
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(paths.socket, resolve)
+  })
+  chmodSync(paths.socket, 0o600)
+  return {
+    requests,
+    close: () =>
+      new Promise<void>((resolve, reject) => server.close((error) => (error === undefined ? resolve() : reject(error))))
+  }
+}
+// The fake resident answers on this process's event loop, so the hook runs asynchronously.
+const runEditHook = (root: string, event: unknown) =>
+  new Promise<{ readonly code: number | null; readonly stdout: string; readonly stderr: string }>((resolve, reject) => {
+    const child = spawn(hookCommand.executable, cliArgs(CLAUDE_EDIT_FLAGS), {
+      cwd: process.cwd(),
+      env: {
+        ...installed.environment,
+        REVIEW_STATE_PATH: join(root, "consent"),
+        REVIEW_ACTIVITY_PATH: join(root, "activity"),
+        REVIEW_RESIDENT_DIR: join(root, "runtime")
+      },
+      stdio: ["pipe", "pipe", "pipe"]
+    })
+    let stdout = ""
+    let stderr = ""
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString("utf8")
+    })
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8")
+    })
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL")
+      reject(new Error("installed hook did not exit"))
+    }, DEFAULT_CHILD_TIMEOUT_MS)
+    child.once("error", (error) => {
+      clearTimeout(timer)
+      reject(error)
+    })
+    child.once("close", (code) => {
+      clearTimeout(timer)
+      resolve({ code, stdout, stderr })
+    })
+    child.stdin.end(JSON.stringify(event))
+  })
 
 describe.each([
   "installed hook",
@@ -443,108 +538,29 @@ describe.each([
   ])("treats a %s from the resident socket as unavailable in the installed hook", async (_case, reply) => {
     const root = await makeGitFixture()
     roots.push(root)
-    const statePath = join(root, "consent")
     const activityPath = join(root, "activity")
-    const path = await put(root, "type.ts", "type ProtocolCount = number\n")
-    const event = {
-      hook_event_name: "PostToolUse",
-      tool_name: "Write",
-      cwd: root,
-      session_id: "response-session",
-      tool_use_id: "response-tool",
-      tool_input: { file_path: path, content: "type ProtocolCount = number\n" },
-      tool_response: {
-        filePath: path,
-        content: "type ProtocolCount = number\n",
-        originalFile: null,
-        userModified: false
-      }
-    }
-    const paths = residentPaths(join(root, "runtime"))
-    mkdirSync(paths.directory, { recursive: true, mode: 0o700 })
-    const operations: string[] = []
-    const versions: number[] = []
-    const fakeResident = createServer((socket) => {
-      let frame = ""
-      socket.on("data", (chunk: Buffer) => {
-        frame += chunk.toString("utf8")
-        const newline = frame.indexOf("\n")
-        if (newline < 0) return
-        const request = JSON.parse(frame.slice(0, newline)) as { operation: string; version: number }
-        operations.push(request.operation)
-        versions.push(request.version)
-        const response =
-          request.operation === "hello"
-            ? JSON.stringify({
-                version: 1,
-                status: "ready",
-                lifetime: "fake-lifetime",
-                pid: process.pid,
-                build: "/fixture"
-              })
-            : request.operation === "edit-policy"
-              ? JSON.stringify({
-                  version: 1,
-                  status: "edit-policy",
-                  policy: {
-                    filePolicy: { includes: ["**/*"], excludes: [] },
-                    credentialEnvVar: "JEV_API_KEY",
-                    sessionAnalytics: false
-                  }
-                })
-              : request.operation === "admit-and-collect"
-                ? reply
-                : JSON.stringify({ version: 1, status: "unsupported" })
-        socket.end(`${response}\n`)
-      })
-    })
-    await new Promise<void>((resolve, reject) => {
-      fakeResident.once("error", reject)
-      fakeResident.listen(paths.socket, resolve)
-    })
-    chmodSync(paths.socket, 0o600)
+    const event = await claudeWrite(root, "response", "type ProtocolCount = number\n")
+    const resident = await serveFakeResident(join(root, "runtime"), (request, answer) =>
+      answer(
+        request.operation === "hello"
+          ? fakeReady
+          : request.operation === "edit-policy"
+            ? JSON.stringify({ version: 1, status: "edit-policy", policy: fakeEditPolicy })
+            : request.operation === "admit-and-collect"
+              ? reply
+              : fakeUnsupported
+      )
+    )
     try {
-      const env = {
-        ...installed.environment,
-        REVIEW_STATE_PATH: statePath,
-        REVIEW_ACTIVITY_PATH: activityPath,
-        REVIEW_RESIDENT_DIR: paths.directory
-      }
-      const child = spawn(hookCommand.executable, cliArgs(CLAUDE_EDIT_FLAGS), {
-        cwd: process.cwd(),
-        env,
-        stdio: ["pipe", "pipe", "pipe"]
-      })
-      let stdout = ""
-      let stderr = ""
-      child.stdout.on("data", (chunk: Buffer) => {
-        stdout += chunk.toString("utf8")
-      })
-      child.stderr.on("data", (chunk: Buffer) => {
-        stderr += chunk.toString("utf8")
-      })
-      const completed = new Promise<number | null>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          child.kill("SIGKILL")
-          reject(new Error("installed hook did not exit"))
-        }, DEFAULT_CHILD_TIMEOUT_MS)
-        child.once("error", (error) => {
-          clearTimeout(timer)
-          reject(error)
-        })
-        child.once("close", (code) => {
-          clearTimeout(timer)
-          resolve(code)
-        })
-      })
-      child.stdin.end(JSON.stringify(event))
-      expect(await completed, stderr).toBe(0)
-      expect(JSON.parse(stdout)).toEqual({})
-      expect(stdout).not.toContain("forged advice")
+      const result = await runEditHook(root, event)
+      expect(result.code, result.stderr).toBe(0)
+      expect(JSON.parse(result.stdout)).toEqual({})
+      expect(result.stdout).not.toContain("forged advice")
+      const operations = resident.requests.map((request) => request.operation)
       expect(operations).toContain("admit-and-collect")
       expect(operations).not.toContain("admit")
       expect(operations).not.toContain("collect")
-      expect(versions.every((version) => version === 1)).toBe(true)
+      expect(resident.requests.every((request) => request.version === 1)).toBe(true)
       expect(operations).not.toContain("begin-submission")
       expect(operations).not.toContain("acknowledge")
       expect(operations).not.toContain("finalize")
@@ -557,9 +573,56 @@ describe.each([
       expect(activity.counts.clear).toBe(0)
       expect(activity.counts.submitted).toBe(0)
     } finally {
-      await new Promise<void>((resolve, reject) =>
-        fakeResident.close((error) => (error === undefined ? resolve() : reject(error)))
-      )
+      await resident.close()
+    }
+  })
+
+  it("admits an edit whose policy a loaded resident answers after 600 ms", async () => {
+    const root = await makeGitFixture()
+    roots.push(root)
+    const event = await claudeWrite(root, "loaded", "type LoadedCount = number\n")
+    const resident = await serveFakeResident(join(root, "runtime"), (request, answer) => {
+      if (request.operation === "hello") answer(fakeReady)
+      else if (request.operation === "edit-policy")
+        setTimeout(() => answer(JSON.stringify({ version: 1, status: "edit-policy", policy: fakeEditPolicy })), 600)
+      else answer(fakeUnsupported)
+    })
+    try {
+      const result = await runEditHook(root, event)
+      expect(result.code, result.stderr).toBe(0)
+      expect(resident.requests.map((request) => request.operation)).toContain("admit-and-collect")
+    } finally {
+      await resident.close()
+    }
+  })
+
+  it("records an unreachable edit policy and leaves the hook time to report it", async () => {
+    const root = await makeGitFixture()
+    roots.push(root)
+    const event = await claudeWrite(root, "silent", "type SilentCount = number\n")
+    const resident = await serveFakeResident(join(root, "runtime"), (request, answer) => {
+      if (request.operation === "hello") answer(fakeReady)
+      else if (request.operation !== "edit-policy") answer(fakeUnsupported)
+    })
+    try {
+      const result = await runEditHook(root, event)
+      expect(result.code, result.stderr).toBe(0)
+      const recorded = resident.requests.find((request) => request.operation === "record-native")
+      expect(recorded?.metadata).toMatchObject([
+        {
+          candidates: [
+            {
+              selection: {
+                status: "unavailable",
+                diagnostic: { code: "edit-policy-unavailable", args: { reason: "resident-unreachable" } }
+              }
+            }
+          ]
+        }
+      ])
+      expect(resident.requests.map((request) => request.operation)).not.toContain("admit-and-collect")
+    } finally {
+      await resident.close()
     }
   })
 

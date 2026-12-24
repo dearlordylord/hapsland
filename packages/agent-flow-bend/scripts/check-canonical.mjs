@@ -113,7 +113,8 @@ const permitHeld = stepCanonical(state, {
   minimumStarted: 0,
   facts: {
     clockValid: true,
-    hookWindow: 2500,
+    hostTimeout: 5000,
+    hostMargin: 2500,
     startedUpper: 100,
     nowLower: 101,
     adviceePermitLimit: 32,
@@ -273,7 +274,8 @@ for (const trace of permitFixture.traces) {
         minimumStarted: 0,
         facts: {
           clockValid: true,
-          hookWindow: 2500,
+          hostTimeout: 5000,
+          hostMargin: 2500,
           startedUpper: input.started,
           nowLower: input.now,
           adviceePermitLimit: 32,
@@ -364,7 +366,8 @@ for (let generation = 1; generation <= 3; generation++) {
           minimumStarted: 0,
           facts: {
             clockValid: true,
-            hookWindow: 2500,
+            hostTimeout: 5000,
+            hostMargin: 2500,
             startedUpper: started,
             nowLower: started + edit,
             adviceePermitLimit: 32,
@@ -420,7 +423,8 @@ const issuedAtLimit = stepCanonical(fullRounds, {
   minimumStarted: 0,
   facts: {
     clockValid: true,
-    hookWindow: 2500,
+    hostTimeout: 5000,
+    hostMargin: 2500,
     startedUpper: 100,
     nowLower: 101,
     adviceePermitLimit: 32,

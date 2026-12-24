@@ -91,6 +91,32 @@ export type DirectObservation = {
   }
 }
 
+export const RESIDENT_EDIT_POLICY_REFUSAL_REASONS = [
+  "permit-missing",
+  "permit-late",
+  "permit-expired",
+  "permit-rejected",
+  "root-changed"
+] as const
+export type ResidentEditPolicyRefusalReason = (typeof RESIDENT_EDIT_POLICY_REFUSAL_REASONS)[number]
+export const EDIT_POLICY_REFUSAL_REASONS = [
+  ...RESIDENT_EDIT_POLICY_REFUSAL_REASONS,
+  "resident-unavailable",
+  "resident-unreachable",
+  "resident-replaced"
+] as const
+export type EditPolicyRefusalReason = (typeof EDIT_POLICY_REFUSAL_REASONS)[number]
+export const PRE_EDIT_REGISTRATION_REFUSAL_REASONS = [
+  "permit-missing",
+  "permit-late",
+  "permit-expired",
+  "permit-rejected"
+] as const satisfies ReadonlyArray<ResidentEditPolicyRefusalReason>
+export type EditPolicyRead<Policy> =
+  | { readonly status: "policy"; readonly policy: Policy }
+  | { readonly status: "skipped-other-root" }
+  | { readonly status: "refused"; readonly reason: EditPolicyRefusalReason }
+
 /** Native diagnostic facts do not depend on inspection storage or presentation. */
 export type NativeSelection =
   | { readonly status: "selected" | "not-evaluated" }
@@ -112,11 +138,13 @@ export type NativeSelection =
     }
   | {
       readonly status: "unavailable"
-      readonly diagnostic: {
-        readonly stage: "selection"
-        readonly code: "path-observation-unavailable" | "edit-policy-unavailable"
-        readonly args: {}
-      }
+      readonly diagnostic:
+        | { readonly stage: "selection"; readonly code: "path-observation-unavailable"; readonly args: {} }
+        | {
+            readonly stage: "selection"
+            readonly code: "edit-policy-unavailable"
+            readonly args: { readonly reason: EditPolicyRefusalReason }
+          }
     }
 export type NativeCandidateMetadata = {
   readonly position: number

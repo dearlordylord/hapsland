@@ -1151,3 +1151,93 @@ def Laws.outstanding_source_cache_member_retains_cache(remaining):
 
 def Laws.changed_contributing_source_retires_final_candidate():
   {==}
+
+def Laws.pre_edit_window_subtracts_host_margin():
+  {==}
+
+def Laws.pre_edit_window_closes_when_margin_covers_host_timeout():
+  {==}
+
+def Laws.prospective_gate_rejects_when_margin_covers_host_timeout():
+  {==}
+
+def Laws.prospective_gate_accepts_before_host_timeout_less_margin():
+  {==}
+
+def Laws.prospective_gate_rejects_at_host_timeout_less_margin():
+  {==}
+
+def Laws.short_host_timeout_rejects_slow_registration():
+  {==}
+
+def Laws.long_host_timeout_admits_slow_registration():
+  {==}
+
+def Laws.canonical_registration_after_window_is_late_invocation():
+  {==}
+
+def Laws.canonical_registration_under_eviction_floor_is_stale_invocation():
+  {==}
+
+def Laws.canonical_registration_before_round_closure_is_stale_invocation():
+  {==}
+
+def Laws.permit_survives_permission_prompt():
+  {==}
+
+def Laws.permit_after_deadline_is_expired():
+  {==}
+
+def Laws.unexpired_permit_blocks_cleanup_check():
+  {==}
+
+def Laws.unexpired_permit_blocks_cleanup_commit():
+  {==}
+
+def Laws.cleanup_sweep_keeps_unexpired_permit():
+  {==}
+
+def Laws.cleanup_sweep_removes_expired_permit():
+  {==}
+
+def Laws.swept_permit_allows_cleanup_check():
+  {==}
+
+def Laws.swept_permit_allows_cleanup_commit():
+  {==}
+
+def Laws.stop_retires_abandoned_permits_for_settled_host():
+  {==}
+
+def Laws.stop_keeps_permits_for_unsettled_host():
+  {==}
+
+def Laws.stop_retirement_with_no_permits_is_unchanged():
+  {==}
+
+def Laws.stop_retirement_rejects_other_lifetime():
+  {==}
+
+def Laws.stop_keeps_permits_for_other_advicees():
+  {==}
+
+def Laws.finish_gate_has_no_retired_permit_to_wait_on():
+  {==}
+
+def Laws.stop_retires_every_pending_permit():
+  {==}
+
+def Laws.interrupt_keeps_permit_started_after_cutoff():
+  {==}
+
+def Laws.interrupt_keeps_permit_started_at_cutoff():
+  {==}
+
+def Laws.interrupt_retires_only_the_interrupted_turn():
+  {==}
+
+def Laws.interrupt_keeps_permits_for_other_advicees():
+  {==}
+
+def Laws.interrupt_retirement_rejects_other_lifetime():
+  {==}

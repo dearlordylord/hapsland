@@ -280,7 +280,8 @@ it("configured session generators produce identical and changed evaluation fixtu
 it("duplicate tool and resident ceilings are checked independently of local ceilings", () => {
   const facts = {
     clockValid: true,
-    hookWindow: 20,
+    hostTimeout: 40,
+    hostMargin: 20,
     startedUpper: 1,
     nowLower: 1,
     adviceePermitLimit: 2,
@@ -563,7 +564,8 @@ it("a refused changed revision cannot supersede an accepted active evaluation", 
           minimumStarted: 0,
           facts: {
             clockValid: true,
-            hookWindow: 30,
+            hostTimeout: 60,
+            hostMargin: 30,
             startedUpper: 10,
             nowLower: 10,
             adviceePermitLimit: 1,
@@ -680,7 +682,8 @@ it("effective permit limits preserve partition scope and the exact historical bo
       minimumStarted: 0,
       facts: {
         clockValid: true,
-        hookWindow: 10,
+        hostTimeout: 20,
+        hostMargin: 10,
         startedUpper: at,
         nowLower: at,
         adviceePermitLimit: local,

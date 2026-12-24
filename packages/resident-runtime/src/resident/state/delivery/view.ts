@@ -1,6 +1,6 @@
 import type { CapacityLedger } from "../capacity/operations.ts"
 import type { ReviewSettingsSnapshot } from "@hapsland/review-definition/runtime/review-settings"
-import { type DeliveryState, type Submission } from "./model.ts"
+import { type DeliveryState, type EditRegistrationRefusal, type Submission } from "./model.ts"
 
 /** Read-only delivery views leave the owned record unchanged. */
 export const deliveryView = <Owner extends Pick<CapacityLedger, "canonicalProjection">>(
@@ -9,6 +9,10 @@ export const deliveryView = <Owner extends Pick<CapacityLedger, "canonicalProjec
 ) => {
   function registeredEditSettings(partition: string, eventId: string): ReviewSettingsSnapshot | undefined {
     return state.permits.get(`${partition}\0${eventId}`)?.settings
+  }
+
+  function editRegistrationRefusal(partition: string, eventId: string): EditRegistrationRefusal | undefined {
+    return state.registrationRefusals.get(`${partition}\0${eventId}`)
   }
 
   function recentEditCount(): number {
@@ -52,6 +56,7 @@ export const deliveryView = <Owner extends Pick<CapacityLedger, "canonicalProjec
     canonical: canonicalOwner,
     recentEditCount,
     registeredEditSettings,
+    editRegistrationRefusal,
     editIdentityMappingCount,
     liveAdviceHandoffIdentityKeys,
     hasFinishPermit,

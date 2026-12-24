@@ -1,6 +1,21 @@
-import { expect, it } from "vitest"
-import { commandHooks, commandHookGroup, piHooks } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, expect, it, vi } from "vitest"
+import {
+  commandHooks,
+  commandHookGroup,
+  EDIT_PERMIT_EXPIRY_MS,
+  piHookCommand,
+  piHooks
+} from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { createPiExtension } from "@hapsland/pi-extension/pi/extension"
+
+const roots: string[] = []
+afterEach(() => {
+  vi.restoreAllMocks()
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
 
 it("generates installed command groups with ownership, bounded async delivery and no Codex prompt", () => {
   const options = {
@@ -31,6 +46,17 @@ it("generates installed command groups with ownership, bounded async delivery an
   expect(commandHookGroup("codex", "PreToolUse", options).hooks[0]?.command).toMatch(/^exec /)
 })
 
+it("tells every pre-edit hook the host timeout it is installed with", () => {
+  const options = { command: "hapsland", editMarker: "owned-edit", composedMarker: "owned-composed" }
+  for (const runtime of ["claude", "codex"] as const) {
+    const [hook] = commandHookGroup(runtime, "PreToolUse", options).hooks
+    expect(hook?.timeout).toBe(15)
+    expect(hook?.command).toContain("--pre-edit-host-timeout-ms=15000")
+  }
+  expect(commandHookGroup("claude", "PostToolUse", options).hooks[0]?.command).not.toContain("pre-edit-host-timeout")
+  expect(piHookCommand.flags).toContain(`--pre-edit-host-timeout-ms=${piHookCommand.timeoutMs}`)
+})
+
 it("Pi registers every catalog callback once", () => {
   const registered: string[] = []
   createPiExtension()({
@@ -45,4 +71,43 @@ it("Pi registers every catalog callback once", () => {
   )
   expect(new Set(registered).size).toBe(registered.length)
   expect(Object.values(commandHooks.codex).some((hook) => String(hook.event) === "UserPromptSubmit")).toBe(false)
+})
+
+it("Pi keeps a registered edit reviewable for exactly the resident permit lifetime", async () => {
+  const root = mkdtempSync(join(tmpdir(), "pi-permit-"))
+  roots.push(root)
+  const operations = join(root, "operations")
+  const hook = join(root, "hook.cjs")
+  writeFileSync(
+    hook,
+    `let input="";process.stdin.on("data",b=>input+=b);process.stdin.on("end",()=>{const event=JSON.parse(input);require("node:fs").appendFileSync(${JSON.stringify(operations)},event.operation+"\\n");const response={before:{status:"registered"},edit:{status:"advice",text:"finding",token:"token",lifetime:"lifetime"},ack:{status:"acknowledged"}}[event.operation]??{status:"empty"};process.stdout.write(JSON.stringify(response))})`
+  )
+  type PiHandler = Parameters<Parameters<ReturnType<typeof createPiExtension>>[0]["on"]>[1]
+  const handlers = new Map<string, PiHandler>()
+  createPiExtension({ command: [process.execPath, hook] })({
+    on: (event, handler) => {
+      handlers.set(event, handler)
+    }
+  })
+  const context = { cwd: root, sessionManager: { getSessionId: () => "session" } }
+  const call = (toolCallId: string) => ({ toolName: piHooks.toolCall.tool, toolCallId, input: { path: "value.ts" } })
+  const finished = (toolCallId: string) => ({
+    ...call(toolCallId),
+    isError: false,
+    content: [{ type: "text", text: "edited" }]
+  })
+  let now = 1_000
+  vi.spyOn(performance, "now").mockImplementation(() => now)
+  await handlers.get(piHooks.toolCall.event)!(call("kept"), context)
+  await handlers.get(piHooks.toolCall.event)!(call("expired"), context)
+  now += EDIT_PERMIT_EXPIRY_MS - 1
+  expect(await handlers.get(piHooks.toolResult.event)!(finished("kept"), context)).toEqual({
+    content: [
+      { type: "text", text: "edited" },
+      { type: "text", text: "finding" }
+    ]
+  })
+  now += 1
+  expect(await handlers.get(piHooks.toolResult.event)!(finished("expired"), context)).toBeUndefined()
+  expect(readFileSync(operations, "utf8").trim().split("\n")).toEqual(["before", "before", "edit", "ack"])
 })

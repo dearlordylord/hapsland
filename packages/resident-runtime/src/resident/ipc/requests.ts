@@ -3,7 +3,8 @@ import type { makeResidentInspection } from "../inspection/observer.ts"
 import {
   type NativeEditMetadata,
   type DirectObservation,
-  type DirectAdvicee
+  type DirectAdvicee,
+  type ResidentEditPolicyRefusalReason
 } from "@hapsland/native-observation/direct-event/observation"
 import { packageBuildIdentity } from "@hapsland/runtime-environment/runtime/package-runtime"
 import { inspectionSourceId } from "@hapsland/inspection-records/inspection/contract"
@@ -18,7 +19,7 @@ import { recordActivity } from "@hapsland/activity-observation/activity/status"
 import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
 import * as Option from "effect/Option"
 import * as Effect from "effect/Effect"
-import { discoverPhysicalWorkingTreeRoot } from "@hapsland/native-observation/repository/root"
+import { discoverPhysicalWorkingTreeRoot, gitDidNotAnswer } from "@hapsland/native-observation/repository/root"
 import { resolvedDirectFilePolicy } from "@hapsland/native-observation/direct-event/selection"
 import {
   settingsSource,
@@ -38,6 +39,7 @@ import {
   type ResidentResponse,
   type CollectionMode
 } from "@hapsland/resident-transport/resident/protocol"
+import type { EditRegistrationRefusal } from "../state/delivery/operations.ts"
 import type { Scope } from "effect"
 import { Ref } from "effect"
 import * as Fiber from "effect/Fiber"
@@ -51,7 +53,7 @@ import {
   type ResponseContext
 } from "../advice-delivery/authority.ts"
 import { residentResponse } from "../advice-delivery/findings.ts"
-import { adviceeScopeKey, editPermitIdentity } from "../recipient/identity.ts"
+import { adviceeScopeKey, editPermitIdentity, settlesEditsBeforeFinish } from "../recipient/identity.ts"
 import {
   residentFinishSelection,
   residentFinishBindingValid,
@@ -287,6 +289,7 @@ const residentHandleBeginStop = Effect.fn("ResidentRuntime.handle.begin-stop")(f
   request: Extract<ResidentRequest, { operation: "begin-stop" | "finish-stop" }>
 ) {
   const group = adviceeScopeKey(request.advicee)
+  yield* deps.residentComposedDelivery.retireFinishPermits(group, settlesEditsBeforeFinish(request.advicee))
   if (!(yield* deps.residentComposedDelivery.beginStop(group, request.token)))
     return residentResponse({ status: "busy" })
   const expiry = yield* Effect.forkIn(
@@ -303,6 +306,19 @@ const residentHandleBeginStop = Effect.fn("ResidentRuntime.handle.begin-stop")(f
     deps.residentDispatchScope
   )
   deps.residentStopExpiries.set(request.token, expiry)
+  return residentResponse({ status: "advanced" })
+})
+
+/** Claude Code fires Interrupt instead of Stop when an interrupt ends the main turn. */
+const residentHandleRetireFinishPermits = Effect.fn("ResidentRuntime.handle.retire-finish-permits")(function* (
+  deps: Dependencies,
+  request: Extract<ResidentRequest, { operation: "retire-finish-permits" }>
+) {
+  yield* deps.residentComposedDelivery.retireFinishPermits(
+    adviceeScopeKey(request.advicee),
+    settlesEditsBeforeFinish(request.advicee),
+    request.startedAt
+  )
   return residentResponse({ status: "advanced" })
 })
 
@@ -366,23 +382,31 @@ const residentHandleRelease = Effect.fn("ResidentRuntime.handle.release")(functi
   return residentResponse(yield* deps.releaseComposedSubmission(request.token))
 })
 
-const residentPreEditSnapshot = Effect.fn("ResidentRuntime.preEditSnapshot")(function* (
+type PreEditRoot =
+  | { readonly status: "current"; readonly snapshot: ReviewSettingsSnapshot }
+  | { readonly status: "changed" }
+  | { readonly status: "unchecked" }
+const residentPreEditRoot = Effect.fn("ResidentRuntime.preEditRoot")(function* (
   deps: Dependencies,
   root: string,
   settings: ReviewSettingsSnapshot
-) {
-  const discovered = yield* discoverPhysicalWorkingTreeRoot(root).pipe(Effect.option)
-  if (discovered._tag === "None" || discovered.value.root !== root) return undefined
+): Effect.fn.Return<PreEditRoot> {
+  const discovered = yield* discoverPhysicalWorkingTreeRoot(root).pipe(Effect.result)
+  if (discovered._tag === "Failure")
+    return gitDidNotAnswer(discovered.failure) ? { status: "unchecked" } : { status: "changed" }
+  if (discovered.success.root !== root) return { status: "changed" }
   const snapshot =
     settings.rootIdentity === undefined
-      ? Object.freeze({ ...settings, rootIdentity: Object.freeze({ ...discovered.value.rootIdentity }) })
+      ? Object.freeze({ ...settings, rootIdentity: Object.freeze({ ...discovered.success.rootIdentity }) })
       : settings
-  return deps.residentRootIdentityMatches(snapshot.rootIdentity, discovered.value.rootIdentity) ? snapshot : undefined
+  return deps.residentRootIdentityMatches(snapshot.rootIdentity, discovered.success.rootIdentity)
+    ? { status: "current", snapshot }
+    : { status: "changed" }
 })
 
 const residentRegistrationSettings = Effect.fn("ResidentRuntime.registrationSettings")(function* (
   deps: Dependencies,
-  request: Extract<ResidentRequest, { operation: "register-edit" | "retire-edit" }>,
+  request: Extract<ResidentRequest, { operation: "register-edit" }>,
   group: string
 ) {
   return (
@@ -398,7 +422,7 @@ const residentRegistrationSettings = Effect.fn("ResidentRuntime.registrationSett
 
 const residentRegisterEdit = Effect.fn("ResidentRuntime.registerEdit")(function* (
   deps: Dependencies,
-  request: Extract<ResidentRequest, { operation: "register-edit" | "retire-edit" }>,
+  request: Extract<ResidentRequest, { operation: "register-edit" }>,
   group: string
 ) {
   const pin = yield* deps.residentPinnedActivity(group)
@@ -406,14 +430,27 @@ const residentRegisterEdit = Effect.fn("ResidentRuntime.registerEdit")(function*
     yield* deps.residentComposedDelivery.retireEdit(group, editPermitIdentity(request.root, request.advicee))
     return residentResponse({ status: "skipped-other-root" })
   }
+  const identity = editPermitIdentity(request.root, request.advicee)
   const capture = yield* residentRegistrationSettings(deps, request, group)
-  if (capture === undefined) return residentResponse({ status: "rejected-stale", reason: "InvalidConfiguration" })
-  const snapshot = yield* residentPreEditSnapshot(deps, request.root, capture)
-  if (snapshot === undefined) return residentResponse({ status: "rejected-stale" })
+  if (capture === undefined) {
+    yield* deps.residentComposedDelivery.rejectEditRegistration(group, identity, "rejected")
+    return residentResponse({ status: "rejected-stale", reason: "InvalidConfiguration" })
+  }
+  const preEditRoot = yield* residentPreEditRoot(deps, request.root, capture)
+  if (preEditRoot.status !== "current") {
+    yield* deps.residentComposedDelivery.rejectEditRegistration(
+      group,
+      identity,
+      preEditRoot.status === "changed" ? "root-changed" : "rejected"
+    )
+    return residentResponse({ status: "rejected-stale" })
+  }
+  const snapshot = preEditRoot.snapshot
   const decision = yield* deps.residentComposedDelivery.registerEditDecision(
     group,
-    editPermitIdentity(request.root, request.advicee),
+    identity,
     request.startedAt,
+    request.hostTimeoutMs,
     monotonicNow(),
     effectiveEditPermitLimits(capture.configuration.policy),
     effectiveVirtualRoundQuietMs(capture.configuration.policy),
@@ -429,7 +466,7 @@ const residentHandleRegisterEdit = Effect.fn("ResidentRuntime.handle.register-ed
   request: Extract<ResidentRequest, { operation: "register-edit" | "retire-edit" }>
 ) {
   const group = adviceeScopeKey(request.advicee)
-  if (request.operation !== "retire-edit") return yield* residentRegisterEdit(deps, request, group)
+  if (request.operation === "register-edit") return yield* residentRegisterEdit(deps, request, group)
   yield* deps.residentComposedDelivery.retireEdit(group, editPermitIdentity(request.root, request.advicee))
   return residentResponse({ status: "advanced" })
 })
@@ -599,6 +636,14 @@ const residentRequestLifetime = Effect.fn("ResidentRuntime.requestLifetime")(fun
   return undefined
 })
 
+const editPolicyRefusalReasons = {
+  missing: "permit-missing",
+  late: "permit-late",
+  expired: "permit-expired",
+  rejected: "permit-rejected",
+  "root-changed": "root-changed"
+} as const satisfies Record<"missing" | EditRegistrationRefusal, ResidentEditPolicyRefusalReason>
+
 const residentHandleEditPolicy = Effect.fn("ResidentRuntime.handle.edit-policy")(function* (
   deps: Dependencies,
   request: Extract<ResidentRequest, { operation: "recipient-root" | "edit-policy" }>
@@ -610,14 +655,16 @@ const residentHandleEditPolicy = Effect.fn("ResidentRuntime.handle.edit-policy")
     yield* deps.residentComposedDelivery.retireEdit(group, editPermitIdentity(request.root, request.advicee))
     return residentResponse({ status: "skipped-other-root" })
   }
-  const settings = yield* deps.residentComposedDelivery.registeredEditSettings(
-    group,
-    editPermitIdentity(request.root, request.advicee)
-  )
-  if (settings === undefined) return residentResponse({ status: "rejected-stale" })
-  if ((yield* residentPreEditSnapshot(deps, request.root, settings)) === undefined) {
-    yield* deps.residentComposedDelivery.retireEdit(group, editPermitIdentity(request.root, request.advicee))
-    return residentResponse({ status: "rejected-stale" })
+  const identity = editPermitIdentity(request.root, request.advicee)
+  yield* deps.residentComposedDelivery.expirePermits(monotonicNow())
+  const settings = yield* deps.residentComposedDelivery.registeredEditSettings(group, identity)
+  if (settings === undefined) {
+    const refusal = yield* deps.residentComposedDelivery.editRegistrationRefusal(group, identity)
+    return residentResponse({ status: "edit-policy-refused", reason: editPolicyRefusalReasons[refusal ?? "missing"] })
+  }
+  if ((yield* residentPreEditRoot(deps, request.root, settings)).status !== "current") {
+    yield* deps.residentComposedDelivery.retireEdit(group, identity)
+    return residentResponse({ status: "edit-policy-refused", reason: "root-changed" })
   }
   return residentResponse({
     status: "edit-policy",
@@ -639,6 +686,7 @@ const residentRouteBoundary = Effect.fn("ResidentRuntime.routeBoundary")(functio
   if (request.operation === "prompt-marker") return yield* residentHandlePromptMarker(deps, request)
   if (request.operation === "begin-stop") return yield* residentHandleBeginStop(deps, request)
   if (request.operation === "finish-stop") return yield* residentHandleFinishStop(deps, request)
+  if (request.operation === "retire-finish-permits") return yield* residentHandleRetireFinishPermits(deps, request)
   if (request.operation === "claim-background") return yield* residentHandleClaimBackground(deps, request)
   if (request.operation === "release-background") return yield* residentHandleReleaseBackground(deps, request)
   return undefined
@@ -676,6 +724,13 @@ const nativeMetadataStage = (metadata: NativeEditMetadata) =>
       ? "unavailable"
       : "incomplete"
 
+const nativeEditPolicyRefusal = (metadata: NativeEditMetadata) => {
+  for (const { selection } of metadata.candidates)
+    if (selection.status === "unavailable" && selection.diagnostic.code === "edit-policy-unavailable")
+      return { editPolicyRefusal: selection.diagnostic.args.reason }
+  return {}
+}
+
 const residentRecordNative = Effect.fn("ResidentRuntime.recordNative")(function* (
   deps: Dependencies,
   request: Extract<ResidentRequest, { operation: "record-native" }>
@@ -695,7 +750,8 @@ const residentRecordNative = Effect.fn("ResidentRuntime.recordNative")(function*
         root: metadata.root,
         advicee: metadata.advicee,
         lifetime: deps.lifetime,
-        stage: nativeMetadataStage(metadata)
+        stage: nativeMetadataStage(metadata),
+        ...nativeEditPolicyRefusal(metadata)
       })
   }
   return residentResponse({ status: "empty" })

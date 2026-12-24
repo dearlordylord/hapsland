@@ -9,8 +9,11 @@ import * as Schema from "effect/Schema"
 import type { PhysicalRootIdentity } from "../direct-event/observation.ts"
 class RepositoryObservationError extends Schema.TaggedError<RepositoryObservationError>()(
   "RepositoryObservationError",
-  { message: Schema.NonEmptyString }
+  { message: Schema.NonEmptyString, gitDidNotAnswer: Schema.optionalKey(Schema.Literal(true)) }
 ) {}
+/** Git timed out or never started, so the failure says nothing about the working tree. */
+export const gitDidNotAnswer = (error: unknown): boolean =>
+  error instanceof RepositoryObservationError && error.gitDidNotAnswer === true
 const fileObservation = Effect.fn("Repository.fileObservation")(<A>(message: string, read: () => Promise<A>) =>
   Effect.tryPromise({ try: read, catch: () => new RepositoryObservationError({ message }) }).pipe(
     Effect.uninterruptible
@@ -23,7 +26,12 @@ export const gitOutput = Effect.fn("Repository.gitOutput")(function* (root: stri
     maxBuffer: 65_536
   })
   if (!result.succeeded)
-    return yield* Effect.fail(new RepositoryObservationError({ message: "Git working tree observation unavailable" }))
+    return yield* Effect.fail(
+      new RepositoryObservationError({
+        message: "Git working tree observation unavailable",
+        ...(result.exitCode === null ? { gitDidNotAnswer: true as const } : {})
+      })
+    )
   return result.stdout
 })
 export const discoverPhysicalWorkingTreeRoot = Effect.fn("Repository.discoverPhysicalRoot")(function* (cwd: string) {

@@ -773,6 +773,10 @@ function $______packages_agent_flow_bend_Ledger_main() {
   return $______packages_agent_flow_bend_Ledger_reserve(($______packages_agent_flow_bend_Ledger_initial({$: "Ledger.Limits", "global_items": 4, "global_bytes": 100, "partition_items": 2, "partition_bytes": 60})), 1, 20);
 }
 
+function $______packages_agent_flow_bend_Admission_pre_edit_window(_host_timeout_0, _host_margin_0) {
+  return $Bool_pick(($Nat_is_gt(_host_timeout_0, _host_margin_0)), (_host_timeout_0 < _host_margin_0 ? 0 : _host_timeout_0 - _host_margin_0), 0);
+}
+
 function $______packages_agent_flow_bend_Admission_prospective_gate_ordered(_clock_valid_0, _within_0) {
   if (!_within_0) {
     return {$: "Admission.PermitLate"};
@@ -792,13 +796,15 @@ function $______packages_agent_flow_bend_Admission_prospective_gate_window(_fact
 
 function $______packages_agent_flow_bend_Admission_prospective_gate(_facts_0, _started_0, _now_0) {
   const _clock_valid_0 = _facts_0["clock_valid"];
-  const _hook_window_0 = _facts_0["hook_window"];
+  const _host_timeout_0 = _facts_0["host_timeout"];
+  const _host_margin_0 = _facts_0["host_margin"];
   const _started_upper_0 = _facts_0["started_upper"];
   const _now_lower_0 = _facts_0["now_lower"];
   const _advicee_permit_limit_0 = _facts_0["advicee_permit_limit"];
   const _resident_permit_limit_0 = _facts_0["resident_permit_limit"];
-  const _x_0 = nat_chk(_started_0 + _hook_window_0);
-  return $______packages_agent_flow_bend_Admission_prospective_gate_window({$: "Admission.ProspectiveFacts", "clock_valid": _clock_valid_0, "hook_window": _hook_window_0, "started_upper": _started_upper_0, "now_lower": _now_lower_0, "advicee_permit_limit": _advicee_permit_limit_0, "resident_permit_limit": _resident_permit_limit_0}, (_now_0 < _x_0), ($Nat_is_le(_started_upper_0, _now_lower_0)));
+  const _x_0 = ($______packages_agent_flow_bend_Admission_pre_edit_window(_host_timeout_0, _host_margin_0));
+  const _x_1 = nat_chk(_started_0 + _x_0);
+  return $______packages_agent_flow_bend_Admission_prospective_gate_window({$: "Admission.ProspectiveFacts", "clock_valid": _clock_valid_0, "host_timeout": _host_timeout_0, "host_margin": _host_margin_0, "started_upper": _started_upper_0, "now_lower": _now_lower_0, "advicee_permit_limit": _advicee_permit_limit_0, "resident_permit_limit": _resident_permit_limit_0}, (_now_0 < _x_1), ($Nat_is_le(_started_upper_0, _now_lower_0)));
 }
 
 function $______packages_agent_flow_bend_Admission_pending_count(_state_0) {
@@ -972,6 +978,41 @@ function $______packages_agent_flow_bend_Admission_release(_state_0, _token_0) {
   const __5 = _state_0["next_token"];
   const _permits_0 = _state_0["permits"];
   return $______packages_agent_flow_bend_Admission_release_found({$: "Admission.AdmissionState", "partition": __0, "lifetime": __1, "round": __2, "active": __3, "closed_at": __4, "next_token": __5, "permits": _permits_0}, _token_0, ($______packages_agent_flow_bend_Admission_find_permit(_token_0, _permits_0)));
+}
+
+function $______packages_agent_flow_bend_Admission_retires(_started_before_0, _started_0) {
+  if (_started_before_0.$ === "None") {
+    return true;
+  } else {
+    const _cutoff_0 = _started_before_0["value"];
+    return (_started_0 < _cutoff_0);
+  }
+}
+
+function $______packages_agent_flow_bend_Admission_unretired(_started_before_0, _permits_0) {
+  if (_permits_0.$ === "Nil") {
+    return {$: "Nil"};
+  } else {
+    const _t_0 = _permits_0["head"];
+    const __0 = _t_0["token"];
+    const __1 = _t_0["tool"];
+    const __2 = _t_0["round"];
+    const _started_0 = _t_0["started"];
+    const __3 = _t_0["deadline"];
+    const _rest_0 = _permits_0["tail"];
+    return $List_filter_put({$: "Admission.Permit", "token": __0, "tool": __1, "round": __2, "started": _started_0, "deadline": __3}, ($______packages_agent_flow_bend_Admission_unretired(_started_before_0, _rest_0)), ($Bool_not(($______packages_agent_flow_bend_Admission_retires(_started_before_0, _started_0)))));
+  }
+}
+
+function $______packages_agent_flow_bend_Admission_retire_pending(_state_0, _started_before_0) {
+  const _partition_0 = _state_0["partition"];
+  const _lifetime_0 = _state_0["lifetime"];
+  const _round_0 = _state_0["round"];
+  const _active_0 = _state_0["active"];
+  const _closed_at_0 = _state_0["closed_at"];
+  const _next_token_0 = _state_0["next_token"];
+  const _permits_0 = _state_0["permits"];
+  return {$: "Admission.AdmissionState", "partition": _partition_0, "lifetime": _lifetime_0, "round": _round_0, "active": _active_0, "closed_at": _closed_at_0, "next_token": _next_token_0, "permits": ($______packages_agent_flow_bend_Admission_unretired(_started_before_0, _permits_0))};
 }
 
 function $______packages_agent_flow_bend_Admission_expire_due(_state_0, _token_0) {
@@ -7986,7 +8027,7 @@ function $______packages_agent_flow_bend_Canonical_issue_permit_gate(_state_0, _
   if (_gate_0.$ === "Admission.PermitDenied") {
     return {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.ProspectiveDenied"}};
   } else if (_gate_0.$ === "Admission.PermitLate") {
-    return {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.StaleInvocation"}}};
+    return {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.LateInvocation"}}};
   } else if (_gate_0.$ === "Admission.PermitInvalidClock") {
     return {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.InvalidClock"}}};
   } else {
@@ -7996,12 +8037,13 @@ function $______packages_agent_flow_bend_Canonical_issue_permit_gate(_state_0, _
 
 function $______packages_agent_flow_bend_Canonical_issue_permit(_state_0, _partition_0, _lifetime_0, _tool_0, _started_0, _deadline_0, _now_0, _minimum_started_0, _facts_0) {
   const _clock_valid_0 = _facts_0["clock_valid"];
-  const _hook_window_0 = _facts_0["hook_window"];
+  const _host_timeout_0 = _facts_0["host_timeout"];
+  const _host_margin_0 = _facts_0["host_margin"];
   const _started_upper_0 = _facts_0["started_upper"];
   const _now_lower_0 = _facts_0["now_lower"];
   const _advicee_limit_0 = _facts_0["advicee_permit_limit"];
   const _resident_limit_0 = _facts_0["resident_permit_limit"];
-  return $Bool_pick(($Nat_is_gt(_started_0, _minimum_started_0)), ($______packages_agent_flow_bend_Canonical_issue_permit_gate(_state_0, _partition_0, _lifetime_0, _tool_0, _started_0, _deadline_0, _now_0, _advicee_limit_0, _resident_limit_0, ($______packages_agent_flow_bend_Admission_prospective_gate({$: "Admission.ProspectiveFacts", "clock_valid": _clock_valid_0, "hook_window": _hook_window_0, "started_upper": _started_upper_0, "now_lower": _now_lower_0, "advicee_permit_limit": _advicee_limit_0, "resident_permit_limit": _resident_limit_0}, _started_0, _now_0)))), {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.StaleInvocation"}}});
+  return $Bool_pick(($Nat_is_gt(_started_0, _minimum_started_0)), ($______packages_agent_flow_bend_Canonical_issue_permit_gate(_state_0, _partition_0, _lifetime_0, _tool_0, _started_0, _deadline_0, _now_0, _advicee_limit_0, _resident_limit_0, ($______packages_agent_flow_bend_Admission_prospective_gate({$: "Admission.ProspectiveFacts", "clock_valid": _clock_valid_0, "host_timeout": _host_timeout_0, "host_margin": _host_margin_0, "started_upper": _started_upper_0, "now_lower": _now_lower_0, "advicee_permit_limit": _advicee_limit_0, "resident_permit_limit": _resident_limit_0}, _started_0, _now_0)))), {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.StaleInvocation"}}});
 }
 
 function $______packages_agent_flow_bend_Canonical_release_permit(_state_0, _partition_0, _lifetime_0, _token_0) {
@@ -8030,6 +8072,29 @@ function $______packages_agent_flow_bend_Canonical_expire_permit_checked(_state_
 
 function $______packages_agent_flow_bend_Canonical_expire_permit(_state_0, _partition_0, _lifetime_0, _token_0, _deadline_reached_0) {
   return $______packages_agent_flow_bend_Canonical_expire_permit_checked(_state_0, _partition_0, _lifetime_0, _token_0, _deadline_reached_0, ($______packages_agent_flow_bend_Canonical_current_admission(_state_0, _partition_0, _lifetime_0)));
+}
+
+function $______packages_agent_flow_bend_Canonical_retire_finish_permits_settled(_state_0, _partition_0, _started_before_0, _admission_0) {
+  const _remaining_0 = ($______packages_agent_flow_bend_Admission_retire_pending(_admission_0, _started_before_0));
+  const _x_0 = ($______packages_agent_flow_bend_Admission_pending_count(_admission_0));
+  const _x_1 = ($______packages_agent_flow_bend_Admission_pending_count(_remaining_0));
+  const _retired_0 = (_x_0 < _x_1 ? 0 : _x_0 - _x_1);
+  return $Bool_pick(($Nat_is_eq(_retired_0, 0)), {$: "Canonical.Advanced", "state": _state_0, "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.PermitsRetired", "count": 0}}, "tail": {$: "Nil"}}}, {$: "Canonical.Advanced", "state": ($______packages_agent_flow_bend_Canonical_with_admission(_state_0, _partition_0, _remaining_0)), "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.PermitsRetired", "count": _retired_0}}, "tail": {$: "Nil"}}});
+}
+
+function $______packages_agent_flow_bend_Canonical_retire_finish_permits_checked(_state_0, _partition_0, _lifetime_0, _edits_settled_0, _started_before_0, _admission_0) {
+  const __0 = _admission_0["partition"];
+  const _owner_lifetime_0 = _admission_0["lifetime"];
+  const __1 = _admission_0["round"];
+  const __2 = _admission_0["active"];
+  const __3 = _admission_0["closed_at"];
+  const __4 = _admission_0["next_token"];
+  const __5 = _admission_0["permits"];
+  return $Bool_pick(($Nat_is_eq(_owner_lifetime_0, _lifetime_0)), ($Bool_pick(_edits_settled_0, ($______packages_agent_flow_bend_Canonical_retire_finish_permits_settled(_state_0, _partition_0, _started_before_0, {$: "Admission.AdmissionState", "partition": __0, "lifetime": _owner_lifetime_0, "round": __1, "active": __2, "closed_at": __3, "next_token": __4, "permits": __5})), {$: "Canonical.Advanced", "state": _state_0, "outputs": {$: "Con", "head": {$: "Canonical.PolicyDecided", "decision": {$: "Canonical.PermitKept"}}, "tail": {$: "Nil"}}})), {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.WrongLifetime"}}});
+}
+
+function $______packages_agent_flow_bend_Canonical_retire_finish_permits(_state_0, _partition_0, _lifetime_0, _edits_settled_0, _started_before_0) {
+  return $______packages_agent_flow_bend_Canonical_retire_finish_permits_checked(_state_0, _partition_0, _lifetime_0, _edits_settled_0, _started_before_0, ($______packages_agent_flow_bend_Canonical_current_admission(_state_0, _partition_0, _lifetime_0)));
 }
 
 function $______packages_agent_flow_bend_Canonical_close_permit_checked(_state_0, _partition_0, _lifetime_0, _expected_0, _at_0, _admission_0) {
@@ -11700,74 +11765,80 @@ function $______packages_agent_flow_bend_Canonical_step_unchecked(_state_0, _eve
     const _token_2 = _event_0["token"];
     const _deadline_reached_0 = _event_0["deadline_reached"];
     return $______packages_agent_flow_bend_Canonical_expire_permit(_state_0, _partition_6, _lifetime_5, _token_2, _deadline_reached_0);
-  } else if (_event_0.$ === "Canonical.ClosePermitRound") {
+  } else if (_event_0.$ === "Canonical.RetireFinishPermits") {
     const _partition_7 = _event_0["partition"];
     const _lifetime_6 = _event_0["lifetime"];
-    const _round_2 = _event_0["round"];
-    const _at_0 = _event_0["at"];
-    return $______packages_agent_flow_bend_Canonical_close_permit_round(_state_0, _partition_7, _lifetime_6, _round_2, _at_0);
-  } else if (_event_0.$ === "Canonical.OpenRound") {
+    const _edits_settled_0 = _event_0["edits_settled"];
+    const _started_before_0 = _event_0["started_before"];
+    return $______packages_agent_flow_bend_Canonical_retire_finish_permits(_state_0, _partition_7, _lifetime_6, _edits_settled_0, _started_before_0);
+  } else if (_event_0.$ === "Canonical.ClosePermitRound") {
     const _partition_8 = _event_0["partition"];
     const _lifetime_7 = _event_0["lifetime"];
-    return $______packages_agent_flow_bend_Canonical_open(_state_0, _partition_8, _lifetime_7);
-  } else if (_event_0.$ === "Canonical.AdmitObservation") {
+    const _round_2 = _event_0["round"];
+    const _at_0 = _event_0["at"];
+    return $______packages_agent_flow_bend_Canonical_close_permit_round(_state_0, _partition_8, _lifetime_7, _round_2, _at_0);
+  } else if (_event_0.$ === "Canonical.OpenRound") {
     const _partition_9 = _event_0["partition"];
     const _lifetime_8 = _event_0["lifetime"];
-    const _round_3 = _event_0["round"];
-    return $______packages_agent_flow_bend_Canonical_admit_observation(_state_0, _partition_9, _lifetime_8, _round_3);
-  } else if (_event_0.$ === "Canonical.StartObservation") {
+    return $______packages_agent_flow_bend_Canonical_open(_state_0, _partition_9, _lifetime_8);
+  } else if (_event_0.$ === "Canonical.AdmitObservation") {
     const _partition_10 = _event_0["partition"];
     const _lifetime_9 = _event_0["lifetime"];
-    const _round_4 = _event_0["round"];
-    const _observation_0 = _event_0["observation"];
-    return $______packages_agent_flow_bend_Canonical_start_observation(_state_0, _partition_10, _lifetime_9, _round_4, _observation_0);
-  } else if (_event_0.$ === "Canonical.CompleteObservation") {
+    const _round_3 = _event_0["round"];
+    return $______packages_agent_flow_bend_Canonical_admit_observation(_state_0, _partition_10, _lifetime_9, _round_3);
+  } else if (_event_0.$ === "Canonical.StartObservation") {
     const _partition_11 = _event_0["partition"];
     const _lifetime_10 = _event_0["lifetime"];
-    const _round_5 = _event_0["round"];
-    const _observation_1 = _event_0["observation"];
-    return $______packages_agent_flow_bend_Canonical_complete_observation(_state_0, _partition_11, _lifetime_10, _round_5, _observation_1);
-  } else if (_event_0.$ === "Canonical.InterruptObservation") {
+    const _round_4 = _event_0["round"];
+    const _observation_0 = _event_0["observation"];
+    return $______packages_agent_flow_bend_Canonical_start_observation(_state_0, _partition_11, _lifetime_10, _round_4, _observation_0);
+  } else if (_event_0.$ === "Canonical.CompleteObservation") {
     const _partition_12 = _event_0["partition"];
     const _lifetime_11 = _event_0["lifetime"];
-    const _round_6 = _event_0["round"];
-    const _observation_2 = _event_0["observation"];
-    return $______packages_agent_flow_bend_Canonical_interrupt_observation(_state_0, _partition_12, _lifetime_11, _round_6, _observation_2);
-  } else if (_event_0.$ === "Canonical.BeginPreparation") {
+    const _round_5 = _event_0["round"];
+    const _observation_1 = _event_0["observation"];
+    return $______packages_agent_flow_bend_Canonical_complete_observation(_state_0, _partition_12, _lifetime_11, _round_5, _observation_1);
+  } else if (_event_0.$ === "Canonical.InterruptObservation") {
     const _partition_13 = _event_0["partition"];
     const _lifetime_12 = _event_0["lifetime"];
-    const _round_7 = _event_0["round"];
-    const _bytes_2 = _event_0["bytes"];
-    return $______packages_agent_flow_bend_Canonical_begin(_state_0, _partition_13, _lifetime_12, _round_7, _bytes_2);
-  } else if (_event_0.$ === "Canonical.BeginObservedPreparation") {
+    const _round_6 = _event_0["round"];
+    const _observation_2 = _event_0["observation"];
+    return $______packages_agent_flow_bend_Canonical_interrupt_observation(_state_0, _partition_13, _lifetime_12, _round_6, _observation_2);
+  } else if (_event_0.$ === "Canonical.BeginPreparation") {
     const _partition_14 = _event_0["partition"];
     const _lifetime_13 = _event_0["lifetime"];
+    const _round_7 = _event_0["round"];
+    const _bytes_2 = _event_0["bytes"];
+    return $______packages_agent_flow_bend_Canonical_begin(_state_0, _partition_14, _lifetime_13, _round_7, _bytes_2);
+  } else if (_event_0.$ === "Canonical.BeginObservedPreparation") {
+    const _partition_15 = _event_0["partition"];
+    const _lifetime_14 = _event_0["lifetime"];
     const _round_8 = _event_0["round"];
     const _observation_3 = _event_0["observation"];
     const _bytes_3 = _event_0["bytes"];
-    return $______packages_agent_flow_bend_Canonical_begin_observed(_state_0, _partition_14, _lifetime_13, _round_8, _observation_3, _bytes_3);
+    return $______packages_agent_flow_bend_Canonical_begin_observed(_state_0, _partition_15, _lifetime_14, _round_8, _observation_3, _bytes_3);
   } else if (_event_0.$ === "Canonical.InterruptPreparation") {
-    const _partition_15 = _event_0["partition"];
-    const _lifetime_14 = _event_0["lifetime"];
-    const _round_9 = _event_0["round"];
-    const _operation_0 = _event_0["operation"];
-    return $______packages_agent_flow_bend_Canonical_interrupt_preparation(_state_0, _partition_15, _lifetime_14, _round_9, _operation_0);
-  } else if (_event_0.$ === "Canonical.PreparationCompleted") {
     const _partition_16 = _event_0["partition"];
     const _lifetime_15 = _event_0["lifetime"];
+    const _round_9 = _event_0["round"];
+    const _operation_0 = _event_0["operation"];
+    return $______packages_agent_flow_bend_Canonical_interrupt_preparation(_state_0, _partition_16, _lifetime_15, _round_9, _operation_0);
+  } else if (_event_0.$ === "Canonical.PreparationCompleted") {
+    const _partition_17 = _event_0["partition"];
+    const _lifetime_16 = _event_0["lifetime"];
     const _round_10 = _event_0["round"];
     const _operation_1 = _event_0["operation"];
     const _bytes_4 = _event_0["unit_bytes"];
-    return $______packages_agent_flow_bend_Canonical_prepared(_state_0, _partition_16, _lifetime_15, _round_10, _operation_1, _bytes_4);
+    return $______packages_agent_flow_bend_Canonical_prepared(_state_0, _partition_17, _lifetime_16, _round_10, _operation_1, _bytes_4);
   } else if (_event_0.$ === "Canonical.StartReview") {
-    const _partition_17 = _event_0["partition"];
-    const _lifetime_16 = _event_0["lifetime"];
-    const _round_11 = _event_0["round"];
-    const _operation_2 = _event_0["operation"];
-    return $______packages_agent_flow_bend_Canonical_start_review(_state_0, _partition_17, _lifetime_16, _round_11, _operation_2);
-  } else if (_event_0.$ === "Canonical.ReviewServiceRequestReady") {
     const _partition_18 = _event_0["partition"];
     const _lifetime_17 = _event_0["lifetime"];
+    const _round_11 = _event_0["round"];
+    const _operation_2 = _event_0["operation"];
+    return $______packages_agent_flow_bend_Canonical_start_review(_state_0, _partition_18, _lifetime_17, _round_11, _operation_2);
+  } else if (_event_0.$ === "Canonical.ReviewServiceRequestReady") {
+    const _partition_19 = _event_0["partition"];
+    const _lifetime_18 = _event_0["lifetime"];
     const _round_12 = _event_0["round"];
     const _operation_3 = _event_0["operation"];
     const _root_valid_0 = _event_0["root_valid"];
@@ -11776,76 +11847,76 @@ function $______packages_agent_flow_bend_Canonical_step_unchecked(_state_0, _eve
     const _selected_0 = _event_0["selected"];
     const _current_work_0 = _event_0["current_work"];
     const _physical_available_0 = _event_0["physical_available"];
-    return $______packages_agent_flow_bend_Canonical_request_ready(_state_0, _partition_18, _lifetime_17, _round_12, _operation_3, _root_valid_0, _configuration_valid_0, _credential_ready_0, _selected_0, _current_work_0, _physical_available_0);
+    return $______packages_agent_flow_bend_Canonical_request_ready(_state_0, _partition_19, _lifetime_18, _round_12, _operation_3, _root_valid_0, _configuration_valid_0, _credential_ready_0, _selected_0, _current_work_0, _physical_available_0);
   } else if (_event_0.$ === "Canonical.ReviewServiceRequestStarted") {
-    const _partition_19 = _event_0["partition"];
-    const _lifetime_18 = _event_0["lifetime"];
+    const _partition_20 = _event_0["partition"];
+    const _lifetime_19 = _event_0["lifetime"];
     const _round_13 = _event_0["round"];
     const _operation_4 = _event_0["operation"];
     const _review_service_request_id_0 = _event_0["review_service_request_id"];
-    return $______packages_agent_flow_bend_Canonical_request_started(_state_0, _partition_19, _lifetime_18, _round_13, _operation_4, _review_service_request_id_0);
+    return $______packages_agent_flow_bend_Canonical_request_started(_state_0, _partition_20, _lifetime_19, _round_13, _operation_4, _review_service_request_id_0);
   } else if (_event_0.$ === "Canonical.ReviewServiceRequestInterrupted") {
-    const _partition_20 = _event_0["partition"];
-    const _lifetime_19 = _event_0["lifetime"];
+    const _partition_21 = _event_0["partition"];
+    const _lifetime_20 = _event_0["lifetime"];
     const _round_14 = _event_0["round"];
     const _operation_5 = _event_0["operation"];
     const _review_service_request_id_1 = _event_0["review_service_request_id"];
-    return $______packages_agent_flow_bend_Canonical_request_interrupted(_state_0, _partition_20, _lifetime_19, _round_14, _operation_5, _review_service_request_id_1);
+    return $______packages_agent_flow_bend_Canonical_request_interrupted(_state_0, _partition_21, _lifetime_20, _round_14, _operation_5, _review_service_request_id_1);
   } else if (_event_0.$ === "Canonical.ReviewServiceRequestSettled") {
-    const _partition_21 = _event_0["partition"];
-    const _lifetime_20 = _event_0["lifetime"];
+    const _partition_22 = _event_0["partition"];
+    const _lifetime_21 = _event_0["lifetime"];
     const _round_15 = _event_0["round"];
     const _operation_6 = _event_0["operation"];
     const _review_service_request_id_2 = _event_0["review_service_request_id"];
     const _outcome_0 = _event_0["outcome"];
     const _current_work_1 = _event_0["current_work"];
-    return $______packages_agent_flow_bend_Canonical_request_settled(_state_0, _partition_21, _lifetime_20, _round_15, _operation_6, _review_service_request_id_2, _outcome_0, _current_work_1);
+    return $______packages_agent_flow_bend_Canonical_request_settled(_state_0, _partition_22, _lifetime_21, _round_15, _operation_6, _review_service_request_id_2, _outcome_0, _current_work_1);
   } else if (_event_0.$ === "Canonical.ReviewCompleted") {
-    const _partition_22 = _event_0["partition"];
-    const _lifetime_21 = _event_0["lifetime"];
+    const _partition_23 = _event_0["partition"];
+    const _lifetime_22 = _event_0["lifetime"];
     const _round_16 = _event_0["round"];
     const _operation_7 = _event_0["operation"];
     const _outcome_1 = _event_0["outcome"];
-    return $______packages_agent_flow_bend_Canonical_reviewed(_state_0, _partition_22, _lifetime_21, _round_16, _operation_7, _outcome_1);
+    return $______packages_agent_flow_bend_Canonical_reviewed(_state_0, _partition_23, _lifetime_22, _round_16, _operation_7, _outcome_1);
   } else if (_event_0.$ === "Canonical.RetireReview") {
-    const _partition_23 = _event_0["partition"];
-    const _lifetime_22 = _event_0["lifetime"];
-    const _round_17 = _event_0["round"];
-    const _operation_8 = _event_0["operation"];
-    return $______packages_agent_flow_bend_Canonical_retire_review(_state_0, _partition_23, _lifetime_22, _round_17, _operation_8);
-  } else if (_event_0.$ === "Canonical.CancelReview") {
     const _partition_24 = _event_0["partition"];
     const _lifetime_23 = _event_0["lifetime"];
-    const _round_18 = _event_0["round"];
-    const _operation_9 = _event_0["operation"];
-    return $______packages_agent_flow_bend_Canonical_cancel_review(_state_0, _partition_24, _lifetime_23, _round_18, _operation_9);
-  } else if (_event_0.$ === "Canonical.ReviewObserved") {
+    const _round_17 = _event_0["round"];
+    const _operation_8 = _event_0["operation"];
+    return $______packages_agent_flow_bend_Canonical_retire_review(_state_0, _partition_24, _lifetime_23, _round_17, _operation_8);
+  } else if (_event_0.$ === "Canonical.CancelReview") {
     const _partition_25 = _event_0["partition"];
     const _lifetime_24 = _event_0["lifetime"];
+    const _round_18 = _event_0["round"];
+    const _operation_9 = _event_0["operation"];
+    return $______packages_agent_flow_bend_Canonical_cancel_review(_state_0, _partition_25, _lifetime_24, _round_18, _operation_9);
+  } else if (_event_0.$ === "Canonical.ReviewObserved") {
+    const _partition_26 = _event_0["partition"];
+    const _lifetime_25 = _event_0["lifetime"];
     const _round_19 = _event_0["round"];
     const _operation_10 = _event_0["operation"];
     const _outcome_2 = _event_0["outcome"];
     const _current_work_2 = _event_0["current_work"];
-    return $______packages_agent_flow_bend_Canonical_review_observed(_state_0, _partition_25, _lifetime_24, _round_19, _operation_10, _outcome_2, _current_work_2);
+    return $______packages_agent_flow_bend_Canonical_review_observed(_state_0, _partition_26, _lifetime_25, _round_19, _operation_10, _outcome_2, _current_work_2);
   } else if (_event_0.$ === "Canonical.FindingCountUpdated") {
-    const _partition_26 = _event_0["partition"];
-    const _lifetime_25 = _event_0["lifetime"];
+    const _partition_27 = _event_0["partition"];
+    const _lifetime_26 = _event_0["lifetime"];
     const _round_20 = _event_0["round"];
     const _operation_11 = _event_0["operation"];
     const _count_0 = _event_0["count"];
-    return $______packages_agent_flow_bend_Canonical_finding_count_update(_state_0, _partition_26, _lifetime_25, _round_20, _operation_11, _count_0);
+    return $______packages_agent_flow_bend_Canonical_finding_count_update(_state_0, _partition_27, _lifetime_26, _round_20, _operation_11, _count_0);
   } else if (_event_0.$ === "Canonical.QueueDispatch") {
-    const _partition_27 = _event_0["partition"];
-    const _lifetime_26 = _event_0["lifetime"];
-    const _round_21 = _event_0["round"];
-    const _operation_12 = _event_0["operation"];
-    return $______packages_agent_flow_bend_Canonical_queue_dispatch(_state_0, _partition_27, _lifetime_26, _round_21, _operation_12);
-  } else if (_event_0.$ === "Canonical.DispatchSettled") {
     const _partition_28 = _event_0["partition"];
     const _lifetime_27 = _event_0["lifetime"];
+    const _round_21 = _event_0["round"];
+    const _operation_12 = _event_0["operation"];
+    return $______packages_agent_flow_bend_Canonical_queue_dispatch(_state_0, _partition_28, _lifetime_27, _round_21, _operation_12);
+  } else if (_event_0.$ === "Canonical.DispatchSettled") {
+    const _partition_29 = _event_0["partition"];
+    const _lifetime_28 = _event_0["lifetime"];
     const _round_22 = _event_0["round"];
     const _operation_13 = _event_0["operation"];
-    return $______packages_agent_flow_bend_Canonical_settle_dispatch(_state_0, _partition_28, _lifetime_27, _round_22, _operation_13);
+    return $______packages_agent_flow_bend_Canonical_settle_dispatch(_state_0, _partition_29, _lifetime_28, _round_22, _operation_13);
   } else if (_event_0.$ === "Canonical.DiscardDispatch") {
     const _operations_0 = _event_0["operations"];
     return $______packages_agent_flow_bend_Canonical_discard_dispatch(_state_0, _operations_0);
@@ -11871,34 +11942,34 @@ function $______packages_agent_flow_bend_Canonical_step_unchecked(_state_0, _eve
     const _missing_0 = _event_0["missing"];
     return $______packages_agent_flow_bend_Canonical_review_failure_check(_state_0, _backend_or_timeout_0, _credential_0, _missing_0);
   } else if (_event_0.$ === "Canonical.StopPolled") {
-    const _partition_29 = _event_0["partition"];
-    const _lifetime_28 = _event_0["lifetime"];
+    const _partition_30 = _event_0["partition"];
+    const _lifetime_29 = _event_0["lifetime"];
     const _round_23 = _event_0["round"];
     const _deadline_1 = _event_0["deadline"];
-    return $______packages_agent_flow_bend_Canonical_stop(_state_0, _partition_29, _lifetime_28, _round_23, _deadline_1);
+    return $______packages_agent_flow_bend_Canonical_stop(_state_0, _partition_30, _lifetime_29, _round_23, _deadline_1);
   } else if (_event_0.$ === "Canonical.StopGroupPolled") {
     const _group_0 = _event_0["group"];
-    const _lifetime_29 = _event_0["lifetime"];
+    const _lifetime_30 = _event_0["lifetime"];
     const _round_24 = _event_0["round"];
     const _scopes_0 = _event_0["scopes"];
     const _deadline_2 = _event_0["deadline"];
     const _extra_pending_0 = _event_0["extra_pending"];
     const _continuations_0 = _event_0["continuations"];
-    return $______packages_agent_flow_bend_Canonical_stop_group(_state_0, _group_0, _lifetime_29, _round_24, _scopes_0, _deadline_2, _extra_pending_0, _continuations_0);
+    return $______packages_agent_flow_bend_Canonical_stop_group(_state_0, _group_0, _lifetime_30, _round_24, _scopes_0, _deadline_2, _extra_pending_0, _continuations_0);
   } else if (_event_0.$ === "Canonical.StopGroupEnded") {
     const _group_1 = _event_0["group"];
-    const _lifetime_30 = _event_0["lifetime"];
+    const _lifetime_31 = _event_0["lifetime"];
     const _round_25 = _event_0["round"];
     const _scopes_1 = _event_0["scopes"];
-    return $______packages_agent_flow_bend_Canonical_stop_group_end(_state_0, _group_1, _lifetime_30, _round_25, _scopes_1);
+    return $______packages_agent_flow_bend_Canonical_stop_group_end(_state_0, _group_1, _lifetime_31, _round_25, _scopes_1);
   } else if (_event_0.$ === "Canonical.CollectionReady") {
     const _advice_0 = _event_0["advice"];
-    const _partition_30 = _event_0["partition"];
-    const _lifetime_31 = _event_0["lifetime"];
+    const _partition_31 = _event_0["partition"];
+    const _lifetime_32 = _event_0["lifetime"];
     const _round_26 = _event_0["round"];
     const _observation_4 = _event_0["observation"];
     const _joined_pending_0 = _event_0["joined_pending"];
-    return $______packages_agent_flow_bend_Canonical_collection_ready(_state_0, _advice_0, _partition_30, _lifetime_31, _round_26, _observation_4, _joined_pending_0);
+    return $______packages_agent_flow_bend_Canonical_collection_ready(_state_0, _advice_0, _partition_31, _lifetime_32, _round_26, _observation_4, _joined_pending_0);
   } else if (_event_0.$ === "Canonical.CollectionCredentialCheck") {
     const _same_scope_0 = _event_0["same_scope"];
     const _generation_valid_0 = _event_0["generation_valid"];
@@ -11915,8 +11986,8 @@ function $______packages_agent_flow_bend_Canonical_step_unchecked(_state_0, _eve
     return $______packages_agent_flow_bend_Canonical_collection_order_result(_state_0, ($______packages_agent_flow_bend_Collection_order(_left_sequence_0, _right_sequence_0)));
   } else if (_event_0.$ === "Canonical.CollectionExpiryCheck") {
     const _elapsed_0 = _event_0["elapsed"];
-    const _lifetime_32 = _event_0["lifetime"];
-    return $______packages_agent_flow_bend_Canonical_collection_expiry(_state_0, _elapsed_0, _lifetime_32);
+    const _lifetime_33 = _event_0["lifetime"];
+    return $______packages_agent_flow_bend_Canonical_collection_expiry(_state_0, _elapsed_0, _lifetime_33);
   } else if (_event_0.$ === "Canonical.CollectionFitCheck") {
     const _items_0 = _event_0["items"];
     const _bytes_5 = _event_0["bytes"];
@@ -11925,7 +11996,7 @@ function $______packages_agent_flow_bend_Canonical_step_unchecked(_state_0, _eve
     const _selection_partition_0 = _event_0["selection_partition"];
     const _selection_round_0 = _event_0["selection_round"];
     const _unit_0 = _event_0["unit"];
-    const _partition_31 = _event_0["partition"];
+    const _partition_32 = _event_0["partition"];
     const _round_27 = _event_0["round"];
     const _snapshot_0 = _event_0["snapshot"];
     const _current_snapshot_0 = _event_0["current_snapshot"];
@@ -11936,7 +12007,7 @@ function $______packages_agent_flow_bend_Canonical_step_unchecked(_state_0, _eve
     const _collection_ready_0 = _event_0["collection_ready"];
     const _selected_count_0 = _event_0["selected_count"];
     const _prospective_bytes_0 = _event_0["prospective_bytes"];
-    return $______packages_agent_flow_bend_Canonical_collection_finding(_state_0, _selection_partition_0, _selection_round_0, _unit_0, _partition_31, _round_27, _snapshot_0, _current_snapshot_0, _credential_1, _current_credential_0, _age_ms_0, _solo_bytes_0, _collection_ready_0, _selected_count_0, _prospective_bytes_0);
+    return $______packages_agent_flow_bend_Canonical_collection_finding(_state_0, _selection_partition_0, _selection_round_0, _unit_0, _partition_32, _round_27, _snapshot_0, _current_snapshot_0, _credential_1, _current_credential_0, _age_ms_0, _solo_bytes_0, _collection_ready_0, _selected_count_0, _prospective_bytes_0);
   } else if (_event_0.$ === "Canonical.CollectionNoticeCheck") {
     const _items_1 = _event_0["items"];
     const _bytes_6 = _event_0["bytes"];
@@ -11975,11 +12046,11 @@ function $______packages_agent_flow_bend_Canonical_step_unchecked(_state_0, _eve
     const _group_4 = _event_0["group"];
     const _token_8 = _event_0["token"];
     const _elapsed_1 = _event_0["elapsed"];
-    const _lifetime_33 = _event_0["lifetime"];
-    return $______packages_agent_flow_bend_Canonical_collection_expire_background(_state_0, _group_4, _token_8, _elapsed_1, _lifetime_33);
+    const _lifetime_34 = _event_0["lifetime"];
+    return $______packages_agent_flow_bend_Canonical_collection_expire_background(_state_0, _group_4, _token_8, _elapsed_1, _lifetime_34);
   } else if (_event_0.$ === "Canonical.FinishReserve") {
     const _group_5 = _event_0["group"];
-    const _lifetime_34 = _event_0["lifetime"];
+    const _lifetime_35 = _event_0["lifetime"];
     const _round_28 = _event_0["round"];
     const _attempt_0 = _event_0["attempt"];
     const _token_9 = _event_0["token"];
@@ -11989,7 +12060,7 @@ function $______packages_agent_flow_bend_Canonical_step_unchecked(_state_0, _eve
     const _can_write_0 = _event_0["can_write"];
     const _binding_valid_0 = _event_0["binding_valid"];
     const _deadline_reached_1 = _event_0["deadline_reached"];
-    return $______packages_agent_flow_bend_Canonical_finish_reserve(_state_0, _group_5, _lifetime_34, _round_28, _attempt_0, _token_9, _selected_1, _has_notice_0, _pass_notices_0, _can_write_0, _binding_valid_0, _deadline_reached_1);
+    return $______packages_agent_flow_bend_Canonical_finish_reserve(_state_0, _group_5, _lifetime_35, _round_28, _attempt_0, _token_9, _selected_1, _has_notice_0, _pass_notices_0, _can_write_0, _binding_valid_0, _deadline_reached_1);
   } else if (_event_0.$ === "Canonical.FinishRelease") {
     const _group_6 = _event_0["group"];
     const _round_29 = _event_0["round"];
@@ -12061,8 +12132,8 @@ function $______packages_agent_flow_bend_Canonical_step_unchecked(_state_0, _eve
     const _advice_12 = _event_0["advice"];
     const _token_19 = _event_0["token"];
     const _elapsed_2 = _event_0["elapsed"];
-    const _lifetime_35 = _event_0["lifetime"];
-    return $______packages_agent_flow_bend_Canonical_submission_expiry_check(_state_0, _advice_12, _token_19, _elapsed_2, _lifetime_35);
+    const _lifetime_36 = _event_0["lifetime"];
+    return $______packages_agent_flow_bend_Canonical_submission_expiry_check(_state_0, _advice_12, _token_19, _elapsed_2, _lifetime_36);
   } else if (_event_0.$ === "Canonical.RevisionRegister") {
     const _subject_0 = _event_0["subject"];
     const _input_0 = _event_0["input"];
@@ -12304,15 +12375,15 @@ function $______packages_agent_flow_bend_Canonical_step_unchecked(_state_0, _eve
     return $______packages_agent_flow_bend_Canonical_cache_plan_result(_state_0, ($______packages_agent_flow_bend_ReuseState_prepare(($______packages_agent_flow_bend_CollectionState_reuse_state(($______packages_agent_flow_bend_Canonical_collection_of(_state_0)))), _id_5, _bytes_7, _entry_limit_0, _byte_limit_0)));
   } else if (_event_0.$ === "Canonical.CacheCommit") {
     const _id_6 = _event_0["id"];
-    const _partition_32 = _event_0["partition"];
+    const _partition_33 = _event_0["partition"];
     const _bytes_8 = _event_0["bytes"];
     const _reservation_3 = _event_0["reservation"];
     const _entry_limit_1 = _event_0["entry_limit"];
     const _byte_limit_1 = _event_0["byte_limit"];
-    return $______packages_agent_flow_bend_Canonical_cache_commit(_state_0, _id_6, _partition_32, _bytes_8, _reservation_3, _entry_limit_1, _byte_limit_1);
+    return $______packages_agent_flow_bend_Canonical_cache_commit(_state_0, _id_6, _partition_33, _bytes_8, _reservation_3, _entry_limit_1, _byte_limit_1);
   } else if (_event_0.$ === "Canonical.CacheDiscardPartition") {
-    const _partition_33 = _event_0["partition"];
-    return $______packages_agent_flow_bend_Canonical_cache_discard_result(_state_0, ($______packages_agent_flow_bend_ReuseState_discard(($______packages_agent_flow_bend_CollectionState_reuse_state(($______packages_agent_flow_bend_Canonical_collection_of(_state_0)))), _partition_33)));
+    const _partition_34 = _event_0["partition"];
+    return $______packages_agent_flow_bend_Canonical_cache_discard_result(_state_0, ($______packages_agent_flow_bend_ReuseState_discard(($______packages_agent_flow_bend_CollectionState_reuse_state(($______packages_agent_flow_bend_Canonical_collection_of(_state_0)))), _partition_34)));
   } else if (_event_0.$ === "Canonical.CacheClear") {
     return $______packages_agent_flow_bend_Canonical_cache_discard_result(_state_0, ($______packages_agent_flow_bend_ReuseState_clear(($______packages_agent_flow_bend_CollectionState_reuse_state(($______packages_agent_flow_bend_Canonical_collection_of(_state_0)))))));
   } else if (_event_0.$ === "Canonical.NoticeAdvance") {
@@ -12325,13 +12396,13 @@ function $______packages_agent_flow_bend_Canonical_step_unchecked(_state_0, _eve
     return $______packages_agent_flow_bend_Canonical_notice_advance_result(_state_0, ($______packages_agent_flow_bend_NoticeState_advance(($______packages_agent_flow_bend_CollectionState_notice_state(($______packages_agent_flow_bend_Canonical_collection_of(_state_0)))), _key_0, _remaining_2, _maximum_keys_0, _proposed_0, _sequence_0, _max_count_0)));
   } else if (_event_0.$ === "Canonical.NoticeCommit") {
     const _key_1 = _event_0["key"];
-    const _partition_34 = _event_0["partition"];
+    const _partition_35 = _event_0["partition"];
     const _group_12 = _event_0["group"];
     const _reservation_4 = _event_0["reservation"];
     const _pending_0 = _event_0["pending"];
     const _sequence_1 = _event_0["sequence"];
     const _maximum_keys_1 = _event_0["maximum_keys"];
-    return $______packages_agent_flow_bend_Canonical_notice_commit(_state_0, _key_1, _partition_34, _group_12, _reservation_4, _pending_0, _sequence_1, _maximum_keys_1);
+    return $______packages_agent_flow_bend_Canonical_notice_commit(_state_0, _key_1, _partition_35, _group_12, _reservation_4, _pending_0, _sequence_1, _maximum_keys_1);
   } else if (_event_0.$ === "Canonical.NoticePrune") {
     const _key_2 = _event_0["key"];
     const _lease_expired_0 = _event_0["lease_expired"];
@@ -12350,33 +12421,33 @@ function $______packages_agent_flow_bend_Canonical_step_unchecked(_state_0, _eve
     const _key_5 = _event_0["key"];
     return $______packages_agent_flow_bend_Canonical_notice_decision_result(_state_0, ($______packages_agent_flow_bend_NoticeState_clear_pending(($______packages_agent_flow_bend_CollectionState_notice_state(($______packages_agent_flow_bend_Canonical_collection_of(_state_0)))), _key_5)), {$: "Canonical.EventEstablished", "event": {$: "Canonical.NoticePendingCleared"}});
   } else if (_event_0.$ === "Canonical.NoticeSelect") {
-    const _partition_35 = _event_0["partition"];
+    const _partition_36 = _event_0["partition"];
     const _group_13 = _event_0["group"];
     const _composed_1 = _event_0["composed"];
     const _authority_bound_1 = _event_0["authority_bound"];
     const _allowed_0 = _event_0["allowed"];
-    return {$: "Canonical.Advanced", "state": _state_0, "outputs": {$: "Con", "head": {$: "Canonical.PolicyDecided", "decision": {$: "Canonical.NoticeSelected", "ids": ($______packages_agent_flow_bend_NoticeState_select(($______packages_agent_flow_bend_CollectionState_notice_state(($______packages_agent_flow_bend_Canonical_collection_of(_state_0)))), _partition_35, _group_13, _composed_1, _authority_bound_1, _allowed_0))}}, "tail": {$: "Nil"}}};
+    return {$: "Canonical.Advanced", "state": _state_0, "outputs": {$: "Con", "head": {$: "Canonical.PolicyDecided", "decision": {$: "Canonical.NoticeSelected", "ids": ($______packages_agent_flow_bend_NoticeState_select(($______packages_agent_flow_bend_CollectionState_notice_state(($______packages_agent_flow_bend_Canonical_collection_of(_state_0)))), _partition_36, _group_13, _composed_1, _authority_bound_1, _allowed_0))}}, "tail": {$: "Nil"}}};
   } else if (_event_0.$ === "Canonical.OutputStarted") {
-    const _partition_36 = _event_0["partition"];
-    const _lifetime_36 = _event_0["lifetime"];
-    const _round_37 = _event_0["round"];
-    return $______packages_agent_flow_bend_Canonical_output_start(_state_0, _partition_36, _lifetime_36, _round_37);
-  } else if (_event_0.$ === "Canonical.OutputTerminal") {
     const _partition_37 = _event_0["partition"];
     const _lifetime_37 = _event_0["lifetime"];
+    const _round_37 = _event_0["round"];
+    return $______packages_agent_flow_bend_Canonical_output_start(_state_0, _partition_37, _lifetime_37, _round_37);
+  } else if (_event_0.$ === "Canonical.OutputTerminal") {
+    const _partition_38 = _event_0["partition"];
+    const _lifetime_38 = _event_0["lifetime"];
     const _round_38 = _event_0["round"];
     const _operation_14 = _event_0["operation"];
     const _outcome_4 = _event_0["outcome"];
-    return $______packages_agent_flow_bend_Canonical_output_terminal(_state_0, _partition_37, _lifetime_37, _round_38, _operation_14, _outcome_4);
+    return $______packages_agent_flow_bend_Canonical_output_terminal(_state_0, _partition_38, _lifetime_38, _round_38, _operation_14, _outcome_4);
   } else if (_event_0.$ === "Canonical.RetirePartition") {
-    const _partition_38 = _event_0["partition"];
-    const _lifetime_38 = _event_0["lifetime"];
-    const _round_39 = _event_0["round"];
-    return $______packages_agent_flow_bend_Canonical_retire(_state_0, _partition_38, _lifetime_38, _round_39);
-  } else {
     const _partition_39 = _event_0["partition"];
     const _lifetime_39 = _event_0["lifetime"];
-    return $______packages_agent_flow_bend_Canonical_forget_admission(_state_0, _partition_39, _lifetime_39);
+    const _round_39 = _event_0["round"];
+    return $______packages_agent_flow_bend_Canonical_retire(_state_0, _partition_39, _lifetime_39, _round_39);
+  } else {
+    const _partition_40 = _event_0["partition"];
+    const _lifetime_40 = _event_0["lifetime"];
+    return $______packages_agent_flow_bend_Canonical_forget_admission(_state_0, _partition_40, _lifetime_40);
   }
 }
 
@@ -25781,7 +25852,9 @@ function $______packages_monkey_business_bend_PermitScenario_issue(_capture_0, _
   const _deadline_0 = _capture_0["deadline"];
   const _local_0 = _capture_0["advicee_limit"];
   const _resident_0 = _capture_0["resident_limit"];
-  return {$: "Canonical.IssuePermit", "partition": _p_0, "lifetime": _l_0, "tool": _tool_0, "started": _started_0, "deadline": _deadline_0, "now": _now_0, "minimum_started": 0, "facts": {$: "Admission.ProspectiveFacts", "clock_valid": true, "hook_window": (_deadline_0 < _started_0 ? 0 : _deadline_0 - _started_0), "started_upper": _started_0, "now_lower": _now_0, "advicee_permit_limit": _local_0, "resident_permit_limit": _resident_0}};
+  const _x_0 = (_deadline_0 < _started_0 ? 0 : _deadline_0 - _started_0);
+  const _x_1 = (_deadline_0 < _started_0 ? 0 : _deadline_0 - _started_0);
+  return {$: "Canonical.IssuePermit", "partition": _p_0, "lifetime": _l_0, "tool": _tool_0, "started": _started_0, "deadline": _deadline_0, "now": _now_0, "minimum_started": 0, "facts": {$: "Admission.ProspectiveFacts", "clock_valid": true, "host_timeout": nat_chk(_x_0 + _x_1), "host_margin": (_deadline_0 < _started_0 ? 0 : _deadline_0 - _started_0), "started_upper": _started_0, "now_lower": _now_0, "advicee_permit_limit": _local_0, "resident_permit_limit": _resident_0}};
 }
 
 function $______packages_monkey_business_bend_PermitScenario_expire(_p_0, _l_0, _token_0, _delay_0) {
@@ -26304,75 +26377,78 @@ function $______packages_monkey_business_bend_AdviceeScope_event_reference(_valu
   } else if (_value_0.$ === "Canonical.ExpirePermit") {
     const _partition_6 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_6};
-  } else if (_value_0.$ === "Canonical.ClosePermitRound") {
+  } else if (_value_0.$ === "Canonical.RetireFinishPermits") {
     const _partition_7 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_7};
-  } else if (_value_0.$ === "Canonical.ForgetAdmission") {
+  } else if (_value_0.$ === "Canonical.ClosePermitRound") {
     const _partition_8 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_8};
-  } else if (_value_0.$ === "Canonical.OpenRound") {
+  } else if (_value_0.$ === "Canonical.ForgetAdmission") {
     const _partition_9 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_9};
-  } else if (_value_0.$ === "Canonical.AdmitObservation") {
+  } else if (_value_0.$ === "Canonical.OpenRound") {
     const _partition_10 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_10};
-  } else if (_value_0.$ === "Canonical.StartObservation") {
+  } else if (_value_0.$ === "Canonical.AdmitObservation") {
     const _partition_11 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_11};
-  } else if (_value_0.$ === "Canonical.CompleteObservation") {
+  } else if (_value_0.$ === "Canonical.StartObservation") {
     const _partition_12 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_12};
-  } else if (_value_0.$ === "Canonical.InterruptObservation") {
+  } else if (_value_0.$ === "Canonical.CompleteObservation") {
     const _partition_13 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_13};
-  } else if (_value_0.$ === "Canonical.BeginPreparation") {
+  } else if (_value_0.$ === "Canonical.InterruptObservation") {
     const _partition_14 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_14};
-  } else if (_value_0.$ === "Canonical.BeginObservedPreparation") {
+  } else if (_value_0.$ === "Canonical.BeginPreparation") {
     const _partition_15 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_15};
-  } else if (_value_0.$ === "Canonical.InterruptPreparation") {
+  } else if (_value_0.$ === "Canonical.BeginObservedPreparation") {
     const _partition_16 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_16};
-  } else if (_value_0.$ === "Canonical.PreparationCompleted") {
+  } else if (_value_0.$ === "Canonical.InterruptPreparation") {
     const _partition_17 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_17};
-  } else if (_value_0.$ === "Canonical.StartReview") {
+  } else if (_value_0.$ === "Canonical.PreparationCompleted") {
     const _partition_18 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_18};
-  } else if (_value_0.$ === "Canonical.ReviewServiceRequestReady") {
+  } else if (_value_0.$ === "Canonical.StartReview") {
     const _partition_19 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_19};
-  } else if (_value_0.$ === "Canonical.ReviewServiceRequestStarted") {
+  } else if (_value_0.$ === "Canonical.ReviewServiceRequestReady") {
     const _partition_20 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_20};
-  } else if (_value_0.$ === "Canonical.ReviewServiceRequestInterrupted") {
+  } else if (_value_0.$ === "Canonical.ReviewServiceRequestStarted") {
     const _partition_21 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_21};
-  } else if (_value_0.$ === "Canonical.ReviewServiceRequestSettled") {
+  } else if (_value_0.$ === "Canonical.ReviewServiceRequestInterrupted") {
     const _partition_22 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_22};
-  } else if (_value_0.$ === "Canonical.ReviewCompleted") {
+  } else if (_value_0.$ === "Canonical.ReviewServiceRequestSettled") {
     const _partition_23 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_23};
-  } else if (_value_0.$ === "Canonical.RetireReview") {
+  } else if (_value_0.$ === "Canonical.ReviewCompleted") {
     const _partition_24 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_24};
-  } else if (_value_0.$ === "Canonical.CancelReview") {
+  } else if (_value_0.$ === "Canonical.RetireReview") {
     const _partition_25 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_25};
-  } else if (_value_0.$ === "Canonical.ReviewObserved") {
+  } else if (_value_0.$ === "Canonical.CancelReview") {
     const _partition_26 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_26};
-  } else if (_value_0.$ === "Canonical.FindingCountUpdated") {
+  } else if (_value_0.$ === "Canonical.ReviewObserved") {
     const _partition_27 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_27};
-  } else if (_value_0.$ === "Canonical.QueueDispatch") {
+  } else if (_value_0.$ === "Canonical.FindingCountUpdated") {
     const _partition_28 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_28};
-  } else if (_value_0.$ === "Canonical.DispatchSettled") {
+  } else if (_value_0.$ === "Canonical.QueueDispatch") {
     const _partition_29 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_29};
+  } else if (_value_0.$ === "Canonical.DispatchSettled") {
+    const _partition_30 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_30};
   } else if (_value_0.$ === "Canonical.DiscardDispatch") {
     return {$: "AdviceeScope.Shared"};
   } else if (_value_0.$ === "Canonical.DispatchScopeCheck") {
@@ -26386,8 +26462,8 @@ function $______packages_monkey_business_bend_AdviceeScope_event_reference(_valu
   } else if (_value_0.$ === "Canonical.ReviewFailureCheck") {
     return {$: "AdviceeScope.Context"};
   } else if (_value_0.$ === "Canonical.StopPolled") {
-    const _partition_30 = _value_0["partition"];
-    return {$: "AdviceeScope.Direct", "partition": _partition_30};
+    const _partition_31 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_31};
   } else if (_value_0.$ === "Canonical.StopGroupPolled") {
     const _group_0 = _value_0["group"];
     return {$: "AdviceeScope.Direct", "partition": _group_0};
@@ -26395,8 +26471,8 @@ function $______packages_monkey_business_bend_AdviceeScope_event_reference(_valu
     const _group_1 = _value_0["group"];
     return {$: "AdviceeScope.Direct", "partition": _group_1};
   } else if (_value_0.$ === "Canonical.CollectionReady") {
-    const _partition_31 = _value_0["partition"];
-    return {$: "AdviceeScope.Direct", "partition": _partition_31};
+    const _partition_32 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_32};
   } else if (_value_0.$ === "Canonical.CollectionCredentialCheck") {
     return {$: "AdviceeScope.Context"};
   } else if (_value_0.$ === "Canonical.CollectionCandidateCheck") {
@@ -26408,8 +26484,8 @@ function $______packages_monkey_business_bend_AdviceeScope_event_reference(_valu
   } else if (_value_0.$ === "Canonical.CollectionFitCheck") {
     return {$: "AdviceeScope.Context"};
   } else if (_value_0.$ === "Canonical.CollectionFindingCheck") {
-    const _partition_32 = _value_0["partition"];
-    return {$: "AdviceeScope.Direct", "partition": _partition_32};
+    const _partition_33 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_33};
   } else if (_value_0.$ === "Canonical.CollectionNoticeCheck") {
     return {$: "AdviceeScope.Context"};
   } else if (_value_0.$ === "Canonical.CollectionReserveLease") {
@@ -26578,19 +26654,19 @@ function $______packages_monkey_business_bend_AdviceeScope_event_reference(_valu
   } else if (_value_0.$ === "Canonical.CachePrepare") {
     return {$: "AdviceeScope.Context"};
   } else if (_value_0.$ === "Canonical.CacheCommit") {
-    const _partition_33 = _value_0["partition"];
-    return {$: "AdviceeScope.Direct", "partition": _partition_33};
-  } else if (_value_0.$ === "Canonical.CacheDiscardPartition") {
     const _partition_34 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_34};
+  } else if (_value_0.$ === "Canonical.CacheDiscardPartition") {
+    const _partition_35 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_35};
   } else if (_value_0.$ === "Canonical.CacheClear") {
     return {$: "AdviceeScope.Shared"};
   } else if (_value_0.$ === "Canonical.NoticeAdvance") {
     const _key_0 = _value_0["key"];
     return {$: "AdviceeScope.Notice", "key": _key_0};
   } else if (_value_0.$ === "Canonical.NoticeCommit") {
-    const _partition_35 = _value_0["partition"];
-    return {$: "AdviceeScope.Direct", "partition": _partition_35};
+    const _partition_36 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_36};
   } else if (_value_0.$ === "Canonical.NoticePrune") {
     const _key_1 = _value_0["key"];
     return {$: "AdviceeScope.Notice", "key": _key_1};
@@ -26604,17 +26680,17 @@ function $______packages_monkey_business_bend_AdviceeScope_event_reference(_valu
     const _key_4 = _value_0["key"];
     return {$: "AdviceeScope.Notice", "key": _key_4};
   } else if (_value_0.$ === "Canonical.NoticeSelect") {
-    const _partition_36 = _value_0["partition"];
-    return {$: "AdviceeScope.Direct", "partition": _partition_36};
-  } else if (_value_0.$ === "Canonical.OutputStarted") {
     const _partition_37 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_37};
-  } else if (_value_0.$ === "Canonical.OutputTerminal") {
+  } else if (_value_0.$ === "Canonical.OutputStarted") {
     const _partition_38 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_38};
-  } else {
+  } else if (_value_0.$ === "Canonical.OutputTerminal") {
     const _partition_39 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_39};
+  } else {
+    const _partition_40 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_40};
   }
 }
 
@@ -26651,6 +26727,8 @@ function $______packages_monkey_business_bend_AdviceeScope_command_reference(_va
     } else if (_t_0.$ === "Canonical.PermitReleased") {
       return {$: "AdviceeScope.Context"};
     } else if (_t_0.$ === "Canonical.PermitExpired") {
+      return {$: "AdviceeScope.Context"};
+    } else if (_t_0.$ === "Canonical.PermitsRetired") {
       return {$: "AdviceeScope.Context"};
     } else if (_t_0.$ === "Canonical.PermitRoundClosed") {
       return {$: "AdviceeScope.Context"};
@@ -47625,6 +47703,7 @@ const TAB_0 = [0, 0, 0, 50, 40, 45, 50, 0];export default {
   "../../packages/agent-flow-bend/Ledger:resize": run_lib((a0,a1,a2) => run_loop($______packages_agent_flow_bend_Ledger_resize(a0,nat_in(a1),nat_in(a2))), 3),
   "../../packages/agent-flow-bend/Ledger:clear": run_lib((a0) => run_loop($______packages_agent_flow_bend_Ledger_clear(a0)), 1),
   "../../packages/agent-flow-bend/Ledger:main": run_lib(() => run_loop($______packages_agent_flow_bend_Ledger_main()), 0),
+  "../../packages/agent-flow-bend/Admission:pre_edit_window": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Admission_pre_edit_window(nat_in(a0),nat_in(a1))), 2),
   "../../packages/agent-flow-bend/Admission:prospective_gate_ordered": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Admission_prospective_gate_ordered(a0,a1)), 2),
   "../../packages/agent-flow-bend/Admission:prospective_gate_window": run_lib((a0,a1,a2) => run_loop($______packages_agent_flow_bend_Admission_prospective_gate_window(a0,a1,a2)), 3),
   "../../packages/agent-flow-bend/Admission:prospective_gate": run_lib((a0,a1,a2) => run_loop($______packages_agent_flow_bend_Admission_prospective_gate(a0,nat_in(a1),nat_in(a2))), 3),
@@ -47645,6 +47724,9 @@ const TAB_0 = [0, 0, 0, 50, 40, 45, 50, 0];export default {
   "../../packages/agent-flow-bend/Admission:consume": run_lib((a0,a1,a2,a3) => run_loop($______packages_agent_flow_bend_Admission_consume(a0,nat_in(a1),nat_in(a2),nat_in(a3))), 4),
   "../../packages/agent-flow-bend/Admission:release.found": run_lib((a0,a1,a2) => run_loop($______packages_agent_flow_bend_Admission_release_found(a0,nat_in(a1),a2)), 3),
   "../../packages/agent-flow-bend/Admission:release": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Admission_release(a0,nat_in(a1))), 2),
+  "../../packages/agent-flow-bend/Admission:retires": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Admission_retires(a0,nat_in(a1))), 2),
+  "../../packages/agent-flow-bend/Admission:unretired": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Admission_unretired(a0,a1)), 2),
+  "../../packages/agent-flow-bend/Admission:retire_pending": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Admission_retire_pending(a0,a1)), 2),
   "../../packages/agent-flow-bend/Admission:expire.due": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Admission_expire_due(a0,nat_in(a1))), 2),
   "../../packages/agent-flow-bend/Admission:expire": run_lib((a0,a1,a2) => run_loop($______packages_agent_flow_bend_Admission_expire(a0,nat_in(a1),a2)), 3),
   "../../packages/agent-flow-bend/Admission:close_round.time": run_lib((a0,a1,a2,a3,a4,a5,a6) => run_loop($______packages_agent_flow_bend_Admission_close_round_time(a0,nat_in(a1),nat_in(a2),nat_in(a3),nat_in(a4),nat_in(a5),a6)), 7),
@@ -48338,6 +48420,9 @@ const TAB_0 = [0, 0, 0, 50, 40, 45, 50, 0];export default {
   "../../packages/agent-flow-bend/Canonical:expire_permit_result": run_lib((a0,a1,a2) => run_loop($______packages_agent_flow_bend_Canonical_expire_permit_result(a0,nat_in(a1),a2)), 3),
   "../../packages/agent-flow-bend/Canonical:expire_permit_checked": run_lib((a0,a1,a2,a3,a4,a5) => run_loop($______packages_agent_flow_bend_Canonical_expire_permit_checked(a0,nat_in(a1),nat_in(a2),nat_in(a3),a4,a5)), 6),
   "../../packages/agent-flow-bend/Canonical:expire_permit": run_lib((a0,a1,a2,a3,a4) => run_loop($______packages_agent_flow_bend_Canonical_expire_permit(a0,nat_in(a1),nat_in(a2),nat_in(a3),a4)), 5),
+  "../../packages/agent-flow-bend/Canonical:retire_finish_permits_settled": run_lib((a0,a1,a2,a3) => run_loop($______packages_agent_flow_bend_Canonical_retire_finish_permits_settled(a0,nat_in(a1),a2,a3)), 4),
+  "../../packages/agent-flow-bend/Canonical:retire_finish_permits_checked": run_lib((a0,a1,a2,a3,a4,a5) => run_loop($______packages_agent_flow_bend_Canonical_retire_finish_permits_checked(a0,nat_in(a1),nat_in(a2),a3,a4,a5)), 6),
+  "../../packages/agent-flow-bend/Canonical:retire_finish_permits": run_lib((a0,a1,a2,a3,a4) => run_loop($______packages_agent_flow_bend_Canonical_retire_finish_permits(a0,nat_in(a1),nat_in(a2),a3,a4)), 5),
   "../../packages/agent-flow-bend/Canonical:close_permit_checked": run_lib((a0,a1,a2,a3,a4,a5) => run_loop($______packages_agent_flow_bend_Canonical_close_permit_checked(a0,nat_in(a1),nat_in(a2),nat_in(a3),nat_in(a4),a5)), 6),
   "../../packages/agent-flow-bend/Canonical:close_permit_round": run_lib((a0,a1,a2,a3,a4) => run_loop($______packages_agent_flow_bend_Canonical_close_permit_round(a0,nat_in(a1),nat_in(a2),nat_in(a3),nat_in(a4))), 5),
   "../../packages/agent-flow-bend/Canonical:find_round": run_lib((a0,a1) => run_loop($______packages_agent_flow_bend_Canonical_find_round(nat_in(a0),a1)), 2),

@@ -3,7 +3,7 @@ import { resolve } from "node:path"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { adaptPiDirectEvent, adaptPiHookIdentity } from "@hapsland/native-observation/direct-event/pi-adapter"
-import { hookProcessStartedAt } from "@hapsland/resident-transport/resident/hook-clock"
+import { hookProcessStartedAt, preEditHookDeadlineMs } from "@hapsland/resident-transport/resident/hook-clock"
 import { resolveResidentPaths, type ResidentPaths } from "@hapsland/resident-transport/resident/paths"
 import {
   recordNativeMetadataEffect,
@@ -15,6 +15,7 @@ import {
   inspectResidentEffect,
   makeResidentReviewExecutionContextEffect,
   readComposedEditPolicyEffect,
+  editFilePolicyRead,
   registerComposedEditEffect,
   residentRequestEffect,
   resolveComposedRootEffect,
@@ -32,6 +33,7 @@ const now = Clock.monotonicTimeNanos.pipe(Effect.map((n) => Number(n) / 1_000_00
 const object = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
 type Options = {
+  hostTimeoutMs?: number
   statePath: string
   activityPath: string
   userConfigPath?: string
@@ -47,10 +49,12 @@ type Context = {
 const empty = { status: "empty" } as const
 const incomplete = { status: "incomplete" } as const
 const before = Effect.fn("Pi.register")(function* ({ root, advicee, paths, options }: Context) {
+  if (options.hostTimeoutMs === undefined) return incomplete
   const admitted = yield* registerComposedEditEffect(
     root,
     advicee,
     hookProcessStartedAt,
+    options.hostTimeoutMs,
     paths,
     options.activityPath,
     options.userConfigPath
@@ -65,8 +69,7 @@ const retire = Effect.fn("Pi.retire")(function* ({ root, advicee, paths }: Conte
       operation: "retire-edit",
       lifetime: owner.lifetime,
       root,
-      advicee,
-      startedAt: hookProcessStartedAt
+      advicee
     })
   return { status: "retired" }
 })
@@ -94,27 +97,19 @@ const close = Effect.fn("Pi.close")(function* ({ root, advicee, paths }: Context
 })
 const admitEdit = Effect.fn("Pi.admit")(function* (context: Context) {
   const { event, paths, options } = context
+  if (options.hostTimeoutMs === undefined) return undefined
+  const answerBy = hookProcessStartedAt + preEditHookDeadlineMs(options.hostTimeoutMs)
   let metadata: NativeEditMetadata | undefined
-  let skippedOtherRoot = false
   let policy: import("@hapsland/resident-transport/resident/protocol").ResidentEditPolicy | undefined
   const observation = yield* adaptPiDirectEvent(event, {
     observeNative: (value) => {
-      metadata = skippedOtherRoot
-        ? {
-            ...value,
-            admission: "skipped-other-root",
-            candidates: value.candidates.map((candidate) => ({ ...candidate, selection: { status: "not-evaluated" } }))
-          }
-        : value
+      metadata = value
     },
     capturePolicy: (root, advicee, path) =>
-      readComposedEditPolicyEffect(root, advicee, paths, [path], (outcome) => {
-        skippedOtherRoot = outcome === "skipped-other-root"
-      }).pipe(
-        Effect.catch(() => Effect.succeed(undefined)),
-        Effect.map((selected) => {
-          policy = selected
-          return selected?.filePolicy
+      readComposedEditPolicyEffect(root, advicee, answerBy, paths, [path]).pipe(
+        Effect.map((read) => {
+          if (read.status === "policy") policy = read.policy
+          return editFilePolicyRead(read)
         })
       )
   })
@@ -144,7 +139,7 @@ const admitEdit = Effect.fn("Pi.admit")(function* (context: Context) {
     return undefined
   }
   const dispatch = { ...sourceDispatch, deliveryCwd: typeof event.cwd === "string" ? resolve(event.cwd) : context.root }
-  const admitted = yield* admitObservationEffect(observation, true, dispatch, paths)
+  const admitted = yield* admitObservationEffect(observation, true, dispatch, answerBy, paths)
   return admitted.status === "accepted" ? dispatch : undefined
 })
 type Advice = Extract<AdviceeCollectionOutcome, { status: "advice" }>["advice"]

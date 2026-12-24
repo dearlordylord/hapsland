@@ -10,7 +10,8 @@ const expectedFlags = [
   "--composed-before-edit-hook",
   "--composed-background-hook",
   "--composed-stop-hook",
-  "--composed-prompt-hook"
+  "--composed-prompt-hook",
+  "--composed-interrupt-hook"
 ]
 
 it("classifies every supported hook transport consistently including equals arguments", () => {
