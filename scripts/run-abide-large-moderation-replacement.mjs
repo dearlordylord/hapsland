@@ -63,6 +63,7 @@ const scripts = [
   "abide-large-declaration-fixtures.mjs",
   "score-abide-large-declarations.mjs",
   "run-abide-quality.mjs",
+  "harness-hook-flags.mjs",
   "abide-quality-capture.mjs",
   "abide-quality-observer.mjs"
 ]

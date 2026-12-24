@@ -575,10 +575,9 @@ write(join(out, "declaration.json"), {
   fixturesSha256: hash(JSON.stringify(frozen)),
   fixtureModuleSha256: hash(readFileSync(fixtureModule)),
   scripts: Object.fromEntries(
-    ["run-abide-quality.mjs", "abide-quality-capture.mjs", "abide-quality-observer.mjs"].map((x) => [
-      x,
-      hash(readFileSync(join(project, "scripts", x)))
-    ])
+    ["run-abide-quality.mjs", "harness-hook-flags.mjs", "abide-quality-capture.mjs", "abide-quality-observer.mjs"].map(
+      (x) => [x, hash(readFileSync(join(project, "scripts", x)))]
+    )
   ),
   hapslandCommit: cmd(["git", "rev-parse", "HEAD"], project),
   codexVersion: cmd([codex, "--version"], project),
