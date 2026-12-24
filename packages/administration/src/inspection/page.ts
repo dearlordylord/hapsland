@@ -397,8 +397,8 @@ function diagnosticLabel(diagnostic) {
   else if (diagnostic.code === 'edit-policy-unavailable') details = ({
     'permit-missing': 'No pre-edit (PreToolUse) registration for this edit',
     'permit-late': 'Pre-edit hook registered too late (host was slow)',
-    'permit-expired': 'Pre-edit registration expired before the edit finished',
-    'permit-rejected': 'Pre-edit registration was refused by the resident',
+    'permit-expired': 'Pre-edit registration expired before the edit finished (usually a long permission prompt)',
+    'permit-rejected': 'Resident refused the pre-edit registration (pending limit, closed round, clock or repeated call)',
     'root-changed': 'Repository root changed after the pre-edit hook found it',
     'resident-unavailable': 'No resident was listening when the edit finished',
     'resident-unreachable': 'Resident was running but did not answer in time',

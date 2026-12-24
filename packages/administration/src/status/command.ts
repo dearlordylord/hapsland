@@ -10,6 +10,8 @@ import {
   type ReviewSettings
 } from "@hapsland/review-definition/runtime/review-config"
 import { inspectResidentEffect } from "@hapsland/resident-transport/resident/client"
+import { PRE_EDIT_HOST_MARGIN_MS } from "@hapsland/resident-transport/resident/hook-clock"
+import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { resolveCredential } from "@hapsland/credential-storage/credentials/owner"
 import { readActivity } from "@hapsland/activity-observation/activity/status"
 import type { StatusRequest } from "./request.ts"
@@ -26,10 +28,19 @@ type PreEditRegistrationRefusal = (typeof PRE_EDIT_REGISTRATION_REFUSAL_REASONS)
 const preEditRefusalGuidance: Readonly<Record<PreEditRegistrationRefusal, string>> = {
   "permit-missing":
     "no pre-edit (PreToolUse) registration arrived; if `hapsland doctor` reports outdated hook definitions, " +
-    "run `hapsland update` and restart the agent; otherwise the resident restarted or was still starting between the two hooks",
-  "permit-late": "the pre-edit hook registered too late because the host was slow; check machine load",
-  "permit-expired": "the pre-edit registration expired before the edit finished; check machine load",
-  "permit-rejected": "the resident refused the pre-edit registration; run `hapsland doctor`"
+    "run `hapsland update` and restart the agent; otherwise the pre-edit hook could not reach the resident " +
+    "before its answer deadline or could not resolve the edit's repository root, or the resident restarted " +
+    "between the two hooks",
+  "permit-late":
+    "the pre-edit hook reached the resident after its window " +
+    `(the host timeout less ${PRE_EDIT_HOST_MARGIN_MS / 1000} s) because the host was slow; check machine load`,
+  "permit-expired":
+    `the edit finished more than ${EDIT_PERMIT_EXPIRY_MS / 60_000} minutes after its pre-edit hook started, ` +
+    "usually because a permission prompt was left open",
+  "permit-rejected":
+    "the resident refused the pre-edit registration: a pending-registration limit (`editPermitLimits`) was full, " +
+    "the hook started before the agent's last round closed or before the resident discarded its idle state, " +
+    "the clock reading was invalid, the tool call repeated a recent one, or the configuration was invalid"
 }
 
 const preEditHookReadiness = (activity: ActivityStatus) => {
