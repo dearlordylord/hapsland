@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import "@hapsland/review-execution/policy/rules"
+import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import {
   setupInstalledPi,
   cleanupInstalledPi,
@@ -212,8 +213,8 @@ describe.each(["source", "installed"] as const)(
         const f = fixture()
         await f.call("tool_call", before)
         writeFileSync(join(f.root, "type.ts"), source)
-        const realNow = Date.now()
-        vi.spyOn(Date, "now").mockReturnValue(realNow + 30_001)
+        const realNow = performance.now()
+        vi.spyOn(performance, "now").mockReturnValue(realNow + EDIT_PERMIT_EXPIRY_MS + 1)
         expect(await f.call("tool_result", result)).toBeUndefined()
         vi.restoreAllMocks()
         expect(existsSync(f.capturePath)).toBe(false)
