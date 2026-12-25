@@ -21,7 +21,7 @@ const PRE_EDIT_HOOK_TIMEOUT_SECONDS = 15
  * Claude retires such permits at Interrupt and Stop; Codex and Pi have no such signal (#306).
  */
 export const EDIT_PERMIT_EXPIRY_MS = 600_000
-export const preEditHostTimeoutFlag = (timeoutMs: number) => `--pre-edit-host-timeout-ms=${timeoutMs}`
+const preEditHostTimeoutFlag = (timeoutMs: number) => `--pre-edit-host-timeout-ms=${timeoutMs}`
 const codexMatcher = "^(apply_patch|Edit|Write|Bash)$"
 const claudeMatcher = "Edit|Write"
 export const commandHooks = {
@@ -170,6 +170,16 @@ export const piHooks = {
   settled: { event: "agent_settled", purpose: "Close the originating agent partition", callsResident: true }
 } as const
 
+export function commandHookFlags(
+  definition: CommandHookDefinition,
+  { controlledReviewer }: { readonly controlledReviewer?: boolean | undefined } = {}
+): string[] {
+  const flags = [...definition.flags]
+  if (controlledReviewer) flags.splice(definition.ownership === "edit" ? 1 : flags.length, 0, "--controlled-reviewer")
+  if (definition.event === "PreToolUse") flags.push(preEditHostTimeoutFlag(definition.timeout * 1000))
+  return flags
+}
+
 export function commandHookGroup(
   runtime: keyof typeof commandHooks,
   event: CommandHookEvent,
@@ -188,10 +198,7 @@ export function commandHookGroup(
   return {
     ...(matcher === undefined ? {} : { matcher }),
     hooks: selected.map((definition) => {
-      const flags = [...definition.flags]
-      if (options.controlledReviewer)
-        flags.splice(definition.ownership === "edit" ? 1 : flags.length, 0, "--controlled-reviewer")
-      if (definition.event === "PreToolUse") flags.push(preEditHostTimeoutFlag(definition.timeout * 1000))
+      const flags = commandHookFlags(definition, options)
       flags.push(definition.ownership === "edit" ? options.editMarker : options.composedMarker)
       if (options.versionFlag) flags.push(options.versionFlag)
       return {
