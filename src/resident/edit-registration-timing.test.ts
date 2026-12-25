@@ -133,6 +133,22 @@ describe("pre-edit registration timing", () => {
     expect(await editPolicy(fixture, "edit")).toEqual({ status: "edit-policy-refused", reason: "permit-rejected" })
   })
 
+  it("names a post-edit root check that Git did not answer as a rejection, not a changed root", async () => {
+    const fixture = await resident()
+    expect(await register(fixture, "edit", 100)).toEqual({ status: "advanced" })
+    const slowGit = await mkdtemp(join(tmpdir(), "slow-git-"))
+    await writeFile(join(slowGit, "git"), "#!/bin/sh\nsleep 5\n")
+    await chmod(join(slowGit, "git"), 0o700)
+    const path = process.env.PATH ?? ""
+    process.env.PATH = `${slowGit}:${path}`
+    try {
+      expect(await editPolicy(fixture, "edit")).toEqual({ status: "edit-policy-refused", reason: "permit-rejected" })
+    } finally {
+      process.env.PATH = path
+      await rm(slowGit, { recursive: true, force: true })
+    }
+  })
+
   it("clears a remembered refusal when the identity registers again", async () => {
     const fixture = await resident()
     await register(fixture, "edit", 13_000)

@@ -103,6 +103,7 @@ it("compares original generated PRE scripts through actual native preparation, J
       retention: 1000,
       preparationDelay: 2,
       jevDelay: 5,
+      outputProfile: { outcome: "certain", delayMs: 0, leaseMs: 30000 },
       editPermitLimits: { perAdvicee: 32, resident: 4096 },
       permitProfile: { outcome: scenario.outcome, durationMs: scenario.durationMs, lifetimeMs: 10 },
       fileTrees: {
@@ -154,7 +155,25 @@ it("compares original generated PRE scripts through actual native preparation, J
       ).toHaveLength(1)
       expect(
         run.observations.flatMap((frame) => frame.outputs).filter((command) => command.kind === "reservationReleased")
-      ).toHaveLength(scenario.review === "finding" ? 0 : 1)
+      ).toHaveLength(1)
+      const terminal = run.observations.find((frame) => frame.event.kind === "submissionTerminal")
+      const retirements = run.observations.filter((frame) => frame.event.kind === "retireReview")
+      expect(retirements.map((frame) => frame.time)).toEqual(terminal ? [terminal.time] : [])
+      for (const retired of retirements) {
+        const event = retired.event
+        if (event.kind !== "retireReview") throw new Error("retirement frame lost its event")
+        const finding = retired.before.work.find((work) => work.operation === event.operation)
+        expect(finding).toMatchObject({ kind: "pendingFinding", partition: 1, lifetime: 1, round: 2 })
+        expect(finding!.parent).toBeGreaterThan(0)
+        expect(retired.before.charges).toEqual([
+          { id: finding!.reservation, partition: 1, bytes: 5, purpose: "storedResult" }
+        ])
+        expect(retired.outputs).toContainEqual({
+          category: "event",
+          kind: "reservationReleased",
+          id: finding!.reservation
+        })
+      }
       expect(run.observations.filter((frame) => frame.event.kind === "consumePermit")).toHaveLength(
         scenario.outcome === "duplicate" ? 2 : 1
       )
@@ -165,23 +184,10 @@ it("compares original generated PRE scripts through actual native preparation, J
       if (scenario.durationMs === 11) expect(consumed?.rejection).toBeDefined()
     }
     expect(run.projection.admissions.flatMap((owner) => owner.permits)).toEqual([])
-    const retainedFinding =
-      scenario.review === "finding" &&
-      scenario.durationMs === 5 &&
-      (scenario.outcome === "success" || scenario.outcome === "duplicate")
-    expect(run.projection.global).toEqual(retainedFinding ? { items: 1, bytes: 5 } : { items: 0, bytes: 0 })
-    // advicing-target-contract.md:308–315 permits only legitimately owned
-    // eligible advice resources after transient request resources drain.
-    expect(run.projection.pendingFindings).toHaveLength(retainedFinding ? 1 : 0)
-    const owned = run.projection.work.filter((work) => work.kind === "pendingFinding")
-    expect(owned).toHaveLength(retainedFinding ? 1 : 0)
-    if (retainedFinding) {
-      expect(owned[0]).toMatchObject({ partition: 1, lifetime: 1, round: 2 })
-      expect(owned[0]!.parent).toBeGreaterThan(0)
-      expect(run.projection.charges).toEqual([
-        { id: owned[0]!.reservation, partition: 1, bytes: 5, purpose: "storedResult" }
-      ])
-    }
+    expect(run.projection.global).toEqual({ items: 0, bytes: 0 })
+    expect(run.projection.pendingFindings).toEqual([])
+    expect(run.projection.work).toEqual([])
+    expect(run.projection.charges).toEqual([])
     expect(run.projection.dispatch.reviewServiceRequests).toEqual([])
     expect(run.projection.collection.leases).toEqual([])
     expect(run.projection.dispatch.running).toEqual([])

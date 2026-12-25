@@ -31,6 +31,7 @@ import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
 import { residentPaths } from "@hapsland/resident-transport/resident/paths"
 import {
   DELIVERY_LEASE_MS,
+  encodeCurrentResidentRequest,
   type ResidentReviewExecutionContext,
   type ResidentRequest
 } from "@hapsland/resident-transport/resident/protocol"
@@ -110,24 +111,28 @@ const dispatchFor = (
   controlled: { answers, ...(options.capturePath === undefined ? {} : { capturePath: options.capturePath }) }
 })
 
+const editRegistration = (
+  lifetime: string,
+  observation: DirectObservation,
+  userConfigPath: string | null
+): ResidentRequest => ({
+  requestRoute: "shared",
+  operation: "register-edit",
+  ...(userConfigPath === null ? {} : { userConfigPath }),
+  lifetime,
+  root: observation.root,
+  advicee: observation.advicee,
+  hostTimeoutMs: 15_000,
+  startedAt: monotonicNow()
+})
+
 const registerEdit = async (
   paths: ReturnType<typeof residentPaths>,
   lifetime: string,
   observation: DirectObservation,
   userConfigPath: string | null
 ) => {
-  const registered = await runClient(
-    residentRequest(paths, {
-      requestRoute: "shared",
-      operation: "register-edit",
-      ...(userConfigPath === null ? {} : { userConfigPath }),
-      lifetime,
-      root: observation.root,
-      advicee: observation.advicee,
-      hostTimeoutMs: 15_000,
-      startedAt: monotonicNow()
-    })
-  )
+  const registered = await runClient(residentRequest(paths, editRegistration(lifetime, observation, userConfigPath)))
   expect(registered).toEqual({ status: "advanced" })
 }
 
@@ -523,22 +528,27 @@ describe("resident separate-process lifecycle", () => {
     const observation = await Effect.runPromise(adaptCodexDirectEvent(addEvent(root)))
     expect(observation).toBeDefined()
     if (observation === undefined) return
+    const childDispatch = dispatchFor(statePath)
+    const childAdmission = encodeCurrentResidentRequest({
+      requestRoute: "shared",
+      operation: "admit",
+      lifetime: identities[0]!.lifetime,
+      observation,
+      controlledWriter: true,
+      dispatch: childDispatch,
+      composed: true
+    })
     const admissionScript = [
-      "import * as Effect from 'effect/Effect';",
       "import {connect} from 'node:net';",
-      "import { adaptCodexDirectEvent } from './packages/native-observation/src/direct-event/adapter.ts';",
       "import {residentRequestEffect as residentRequest} from './packages/resident-transport/src/resident/client.ts';\nimport { runClient } from '@hapsland/build-tooling/test-support/client-runtime';",
       "import {monotonicNow} from './packages/resident-transport/src/resident/hook-clock.ts';",
-      `const event=${JSON.stringify(addEvent(root))};`,
-      `const dispatch=${JSON.stringify(dispatchFor(statePath))};`,
-      `const socketPath=${JSON.stringify(residentPaths(runtime).socket)};`,
+      `const registration=${JSON.stringify(editRegistration(identities[0]!.lifetime, observation, childDispatch.userConfigPath))};`,
+      `const admission=${JSON.stringify(childAdmission)};`,
       `const paths=${JSON.stringify(residentPaths(runtime))};`,
-      `const lifetime=${JSON.stringify(identities[0]!.lifetime)};`,
-      "const observation=await Effect.runPromise(adaptCodexDirectEvent(event));",
-      "const registered=await runClient(residentRequest(paths,{requestRoute:'shared',operation:'register-edit',userConfigPath:dispatch.userConfigPath,lifetime,root:observation.root,advicee:observation.advicee,hostTimeoutMs:15000,startedAt:monotonicNow()}));",
+      "const registered=await runClient(residentRequest(paths,{...registration,startedAt:monotonicNow()}));",
       "if(registered.status!=='advanced')throw new Error('edit permit was not registered');",
-      "const socket=connect(socketPath);",
-      "socket.once('connect',()=>socket.write(JSON.stringify({version:1,operation:'admit',lifetime,observation,controlledWriter:true,dispatch,composed:true})+'\\n'));"
+      "const socket=connect(paths.socket);",
+      "socket.once('connect',()=>socket.write(admission+'\\n'));"
     ].join("")
     const admitGate = env.REVIEW_RESIDENT_ADMIT_RESPONSE_GATE_PATH
     await writeFile(`${admitGate}.enabled`, "enabled\n")
@@ -1079,11 +1089,12 @@ describe("resident separate-process lifecycle", () => {
     expect(beforeCleanup).toMatchObject({ status: "stats", pendingAdvice: 0 })
     if (beforeCleanup.status === "stats") expect(beforeCleanup.successfulCacheEntries).toBe(0)
     await writeFile(`${cleanupGate}.enabled`, "enabled\n")
+    const cleanupRequest: ResidentRequest = { requestRoute: "shared", operation: "cleanup", lifetime: second.lifetime }
     const cleanupScript = [
       "import {residentRequestEffect as residentRequest} from './packages/resident-transport/src/resident/client.ts';\nimport { runClient } from '@hapsland/build-tooling/test-support/client-runtime';",
       `const paths=${JSON.stringify(paths)};`,
-      `const lifetime=${JSON.stringify(second.lifetime)};`,
-      "console.log(JSON.stringify(await runClient(residentRequest(paths,{requestRoute:'shared',operation:'cleanup',lifetime}))));"
+      `const request=${JSON.stringify(cleanupRequest)};`,
+      "console.log(JSON.stringify(await runClient(residentRequest(paths,request))));"
     ].join("")
     const cleaning = spawn(bunExecutable(), ["--input-type=module", "-e", cleanupScript], {
       cwd: process.cwd(),

@@ -24,6 +24,7 @@ import {
   ResidentStartup,
   ensureResidentEffect,
   readComposedEditPolicyEffect,
+  retireComposedFinishPermitsEffect,
   type ResidentStartupOperations
 } from "@hapsland/resident-transport/resident/client"
 import {
@@ -907,5 +908,51 @@ describe("post-edit policy read names why no policy is available", () => {
     ["an incompatible hook contract", { status: "update-required", warn: false }, "resident-replaced"]
   ] as const)("names %s", async (_case, response, reason) => {
     expect((await readPolicy(response)).read).toEqual({ status: "refused", reason })
+  })
+})
+
+describe("interrupt retirement", () => {
+  const retireThroughLoadedResident = async (answerAfterMs: number, budgetMs: number) => {
+    const directory = await mkdtemp(join(tmpdir(), "haps-interrupt-"))
+    directories.push(directory)
+    await chmod(directory, 0o700)
+    const paths = residentPaths(directory)
+    const server = createServer((socket) => {
+      sockets.push(socket)
+      let frame = ""
+      socket.on("data", (chunk) => {
+        frame += chunk.toString("utf8")
+        if (!frame.includes("\n")) return
+        const request = JSON.parse(frame)
+        const response =
+          request.operation === "hello"
+            ? { version: 1, status: "ready", lifetime: "owned", pid: process.pid, build: "/fixture" }
+            : { version: 1, status: "advanced" }
+        setTimeout(() => socket.end(`${JSON.stringify(response)}\n`), answerAfterMs)
+      })
+    })
+    servers.push(server)
+    await new Promise<void>((resolve) => server.listen(paths.socket, resolve))
+    await chmod(paths.socket, 0o600)
+    return runClient(
+      Effect.gen(function* () {
+        const startedAt = yield* hookMonotonicMillis
+        return yield* retireComposedFinishPermitsEffect(
+          "/repo",
+          fixtureAdvicee(),
+          startedAt,
+          startedAt + budgetMs,
+          paths
+        )
+      })
+    )
+  }
+
+  it("retires through a loaded resident whose hello and answer each take 600 ms", async () => {
+    expect(await retireThroughLoadedResident(600, 4_000)).toBe(true)
+  })
+
+  it("gives up once the hook's answer deadline has passed", async () => {
+    expect(await retireThroughLoadedResident(0, 0)).toBe(false)
   })
 })
