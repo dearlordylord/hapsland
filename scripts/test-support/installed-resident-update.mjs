@@ -1,6 +1,7 @@
 import { createConnection } from "node:net"
 import { access, mkdir, readFile, stat, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
+import { decodeCurrentResidentRequest } from "@hapsland/resident-transport/resident/protocol"
 
 export const installedResidentUpdateJourney = async (
   { cli, archive, temporary, repository, codexHome, codexExecutable, environment },
@@ -12,10 +13,13 @@ export const installedResidentUpdateJourney = async (
   let phase = "initial activation"
   const rpc = (request) =>
     new Promise((resolveRpc, reject) => {
+      const encoded = JSON.stringify({ version: 1, hookContract: 1, ...request })
+      if (decodeCurrentResidentRequest(encoded) === undefined)
+        throw new Error(`${phase}: ${request.operation} does not match the resident protocol`)
       const socket = createConnection(socketPath)
       let frame = ""
       const timer = setTimeout(() => socket.destroy(new Error("update fixture IPC deadline")), 2_000)
-      socket.on("connect", () => socket.write(JSON.stringify({ version: 1, hookContract: 1, ...request }) + "\n"))
+      socket.on("connect", () => socket.write(`${encoded}\n`))
       socket.on("data", (chunk) => {
         frame += chunk.toString()
         if (!frame.includes("\n")) return
