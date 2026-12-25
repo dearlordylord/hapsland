@@ -153,7 +153,7 @@ describe("shared Hapsland rounds", () => {
     expect(Effect.runSync(state.closureCounts("agent")).uncertain).toBe(1)
     Effect.runSync(state.release("output"))
     expect(keys()).toEqual(new Set())
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
     const unit = canonicalFinding(state)
     Effect.runSync(state.finishGate("agent", "stop", 0, true))
     expect(
@@ -173,7 +173,7 @@ describe("shared Hapsland rounds", () => {
     expect(Effect.runSync(permitRead)).toBe(false)
     const finding = { rule: "r", advice: "repair" }
     Effect.runSync(state.admitEdit("agent", "edit", 0))
-    expect(Effect.runSync(state.beginStop("agent", "attempt"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "attempt", false))).toBe(true)
     const unit = canonicalFinding(state)
     Effect.runSync(state.finishGate("agent", "attempt", 0, true))
     const selected = [{ id: "advice", unit, findings: [finding] }]
@@ -224,7 +224,7 @@ describe("shared Hapsland rounds", () => {
     expect(Effect.runSync(first.registerEdit("agent", "edit", timing(now, now + 1))).accepted).toBe(true)
     expect(Effect.runSync(second.hasPendingEdits("agent"))).toBe(true)
     expect(Effect.runSync(second.admitEdit("agent", "edit", now + 10, true))?.admissionRoundId).toBe(1)
-    expect(Effect.runSync(first.beginStop("agent", "attempt"))).toBe(true)
+    expect(Effect.runSync(first.beginStop("agent", "attempt", false))).toBe(true)
     expect(Effect.runSync(second.ownsStop("agent", "attempt"))).toBe(true)
     Effect.runSync(ledger.clear())
     expect(Effect.runSync(first.hasPendingEdits("agent"))).toBe(false)
@@ -244,7 +244,7 @@ describe("shared Hapsland rounds", () => {
     expect(Effect.runSync(state.isActive("agent"))).toBe(true)
     expect(Effect.runSync(state.tickQuietRound("agent", 100 + VIRTUAL_ROUND_QUIET_MS, quiet))).toBe(1)
     expect(Effect.runSync(state.isActive("agent"))).toBe(false)
-    expect(Effect.runSync(state.beginStop("agent", "late-stop"))).toBe(false)
+    expect(Effect.runSync(state.beginStop("agent", "late-stop", false))).toBe(false)
     expect(
       Effect.runSync(state.registerEdit("agent", "late-edit", timing(99, 100 + VIRTUAL_ROUND_QUIET_MS + 1))).accepted
     ).toBe(false)
@@ -310,7 +310,7 @@ describe("shared Hapsland rounds", () => {
     const quiet = { nativeWorkIdle: true, adviceEmpty: true }
     expect(Effect.runSync(state.admitEdit("agent", "first", 1))).toBe(1)
     Effect.runSync(state.tickQuietRound("agent", 100, quiet))
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
     expect(Effect.runSync(state.tickQuietRound("agent", 100 + VIRTUAL_ROUND_QUIET_MS, quiet))).toBeUndefined()
     expect(Effect.runSync(state.isActive("agent"))).toBe(true)
   })
@@ -320,7 +320,7 @@ describe("shared Hapsland rounds", () => {
     const quiet = { nativeWorkIdle: true, adviceEmpty: true }
     expect(Effect.runSync(state.admitEdit("agent", "first", 1))).toBe(1)
     Effect.runSync(state.tickQuietRound("agent", 100, quiet))
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
     expect(Effect.runSync(state.finishStop("agent", "stop", false, 101))).toBeUndefined()
     expect(Effect.runSync(state.tickQuietRound("agent", 100 + VIRTUAL_ROUND_QUIET_MS, quiet))).toBeUndefined()
     expect(Effect.runSync(state.tickQuietRound("agent", 100 + 2 * VIRTUAL_ROUND_QUIET_MS, quiet))).toBe(1)
@@ -357,7 +357,7 @@ describe("shared Hapsland rounds", () => {
       Effect.runSync(state.canonical.transition({ kind: "continuationConsume", group, round })).outputs[0]?.kind
     ).toBe("continuationConsumed")
     expect(Effect.runSync(state.canonical.canonicalProjection()).delivery.counters).toHaveLength(1)
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
     expect(Effect.runSync(state.finishStop("agent", "stop", true, 100))).toBe(1)
     expect(Effect.runSync(state.canonical.canonicalProjection()).delivery.counters).toEqual([])
   })
@@ -365,7 +365,7 @@ describe("shared Hapsland rounds", () => {
   it("denies a fresh background token after a Stop continuation installs its barrier", () => {
     const state = makeDeliveryFixture()
     Effect.runSync(state.admitEdit("agent", "edit", 100))
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
     expect(Effect.runSync(state.consumeStop("agent"))).toBe(true)
     expect(Effect.runSync(state.canBeginExistingToken("background", "fresh"))).toBe(true)
     expect(Effect.runSync(state.canBeginSubmission("agent", "background", "fresh"))).toBe(false)
@@ -400,8 +400,8 @@ describe("shared Hapsland rounds", () => {
   it("fences a closed round and requires fresh occurrence evidence to reopen", () => {
     const state = makeDeliveryFixture()
     Effect.runSync(state.admitEdit("agent", "old", 0))
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
-    expect(Effect.runSync(state.beginStop("agent", "competing-stop"))).toBe(false)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "competing-stop", false))).toBe(false)
     expect(Effect.runSync(state.finishStop("agent", "stop", true, 100))).toBe(1)
     expect(Effect.runSync(state.advance("agent", "prompt", 1))).toBe(false)
     expect(Effect.runSync(state.admitEdit("agent", "unknown-late", 1))).toBeUndefined()
@@ -421,7 +421,7 @@ describe("shared Hapsland rounds", () => {
     expect(Effect.runSync(state.admitEdit("agent", "edit", 120, true))).toBe(1)
     expect(Effect.runSync(state.admitEdit("agent", "edit", 121, true))).toBeUndefined()
     expect(Effect.runSync(state.registerEdit("agent", "pending", timing(130, 140))).accepted).toBe(true)
-    Effect.runSync(state.beginStop("agent", "stop"))
+    Effect.runSync(state.beginStop("agent", "stop", false))
     Effect.runSync(state.finishStop("agent", "stop", true, 200))
     expect(Effect.runSync(state.admitEdit("agent", "pending", 210, true))).toBeUndefined()
     expect(Effect.runSync(state.registerEdit("agent", "old-hook", timing(190, 210))).accepted).toBe(false)
@@ -456,7 +456,7 @@ describe("shared Hapsland rounds", () => {
     expect(Effect.runSync(state.closureCounts("agent")).editPermits).toBe(1)
     expect(Effect.runSync(state.admitEdit("agent", "same-edit", 130, true))).toMatchObject({ admissionRoundId: 1 })
     expect(Effect.runSync(state.registerEdit("agent", "same-edit", timing(131, 140)))).toEqual(repeated)
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
     expect(Effect.runSync(state.finishStop("agent", "stop", true, 200))).toBe(1)
     expect(Effect.runSync(state.registerEdit("agent", "same-edit", timing(220, 230)))).toEqual(repeated)
     expect(diagnostics).toMatchObject([{ phase: "pending" }, { phase: "completed", completedReason: "consumed" }])
@@ -480,7 +480,7 @@ describe("shared Hapsland rounds", () => {
   it("does not reopen a closed round through the internal admission seam", () => {
     const state = makeDeliveryFixture()
     expect(Effect.runSync(state.admitEdit("agent", "first", 1))).toBe(1)
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
     expect(Effect.runSync(state.finishStop("agent", "stop", true, 100))).toBe(1)
     expect(Effect.runSync(state.admitEdit("agent", "next", 102))).toBeUndefined()
   })
@@ -524,7 +524,7 @@ describe("shared Hapsland rounds", () => {
     const state = makeDeliveryFixture()
     expect(Effect.runSync(state.registerEdit("agent", "first", timing(100, 101))).accepted).toBe(true)
     Effect.runSync(state.expirePermits(100 + EDIT_PERMIT_EXPIRY_MS))
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(false)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(false)
     expect(Effect.runSync(state.readAdmissionRoundId("agent"))).toBe(0)
     expect(Effect.runSync(state.canonical.canonicalProjection()).rounds).toHaveLength(0)
     expect(Effect.runSync(state.admitEdit("agent", "first", 100 + EDIT_PERMIT_EXPIRY_MS + 2, true))).toBeUndefined()
@@ -539,14 +539,14 @@ describe("shared Hapsland rounds", () => {
   it("expires an unsuccessful next edit without reopening the closed round", () => {
     const state = makeDeliveryFixture()
     Effect.runSync(state.admitEdit("agent", "first", 1))
-    Effect.runSync(state.beginStop("agent", "stop"))
+    Effect.runSync(state.beginStop("agent", "stop", false))
     Effect.runSync(state.finishStop("agent", "stop", true, 100))
     expect(Effect.runSync(state.registerEdit("agent", "failed", timing(102, 103))).accepted).toBe(true)
     Effect.runSync(state.expirePermits(102 + EDIT_PERMIT_EXPIRY_MS))
     expect(Effect.runSync(state.admitEdit("agent", "failed", 103 + EDIT_PERMIT_EXPIRY_MS, true))).toBeUndefined()
     expect(Effect.runSync(state.readAdmissionRoundId("agent"))).toBe(1)
     expect(Effect.runSync(state.isActive("agent"))).toBe(false)
-    expect(Effect.runSync(state.beginStop("agent", "permit-only"))).toBe(false)
+    expect(Effect.runSync(state.beginStop("agent", "permit-only", false))).toBe(false)
     expect(
       Effect.runSync(
         state.registerEdit("agent", "fresh", timing(104 + EDIT_PERMIT_EXPIRY_MS, 105 + EDIT_PERMIT_EXPIRY_MS))
@@ -562,7 +562,7 @@ describe("shared Hapsland rounds", () => {
     expect(Effect.runSync(state.admitEdit("agent", "edit", 102, true))).toBeUndefined()
     expect(Effect.runSync(state.readAdmissionRoundId("agent"))).toBe(0)
     expect(Effect.runSync(state.isActive("agent"))).toBe(false)
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(false)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(false)
     const admission = Effect.runSync(state.canonical.canonicalProjection()).admissions.find(
       (item) => item.partition === Effect.runSync(state.canonical.partitionId("agent"))
     )
@@ -586,11 +586,11 @@ describe("shared Hapsland rounds", () => {
   it("closes abandoned pre-output Stop attempts but preserves uncertain continuations", () => {
     const state = makeDeliveryFixture()
     Effect.runSync(state.admitEdit("allow", "edit", 0))
-    Effect.runSync(state.beginStop("allow", "lost"))
+    Effect.runSync(state.beginStop("allow", "lost", false))
     expect(Effect.runSync(state.expireStop("allow", "lost"))).toBe(1)
     expect(Effect.runSync(state.isActive("allow"))).toBe(false)
     Effect.runSync(state.admitEdit("continue", "edit", 0))
-    Effect.runSync(state.beginStop("continue", "lost"))
+    Effect.runSync(state.beginStop("continue", "lost", false))
     Effect.runSync(state.consumeStop("continue"))
     expect(Effect.runSync(state.expireStop("continue", "lost"))).toBeUndefined()
     expect(Effect.runSync(state.isActive("continue"))).toBe(true)
@@ -602,7 +602,7 @@ describe("shared Hapsland rounds", () => {
     const state = makeDeliveryFixture()
     const finding = { rule: "r", advice: "repair" }
     Effect.runSync(state.admitEdit("agent", "edit", 0))
-    Effect.runSync(state.beginStop("agent", "attempt"))
+    Effect.runSync(state.beginStop("agent", "attempt", false))
     const canonicalUnit = canonicalFinding(state)
     Effect.runSync(state.finishGate("agent", "attempt", 0, true))
     expect(
@@ -620,7 +620,7 @@ describe("shared Hapsland rounds", () => {
     expect(Effect.runSync(state.isActive("agent"))).toBe(false)
     expect(Effect.runSync(state.suppresses("advice", "agent", finding, "stop"))).toBe(false)
     expect(Effect.runSync(state.authorizeFinishOutput("agent", "output"))).toBe(false)
-    expect(Effect.runSync(state.beginStop("agent", "later"))).toBe(false)
+    expect(Effect.runSync(state.beginStop("agent", "later", false))).toBe(false)
     expect(Effect.runSync(state.authorizeFinishOutput("agent", "output"))).toBe(false)
     expect(Effect.runSync(state.closureCounts("agent")).reservedContinuations).toBe(0)
   })
@@ -629,7 +629,7 @@ describe("shared Hapsland rounds", () => {
     const state = makeDeliveryFixture()
     const finding = { rule: "r", advice: "repair" }
     Effect.runSync(state.admitEdit("agent", "edit", 0))
-    Effect.runSync(state.beginStop("agent", "attempt"))
+    Effect.runSync(state.beginStop("agent", "attempt", false))
     const canonicalUnit = canonicalFinding(state)
     Effect.runSync(state.finishGate("agent", "attempt", 0, true))
     expect(
@@ -658,7 +658,7 @@ describe("shared Hapsland rounds", () => {
     Effect.runSync(state.admitEdit("agent", "edit", 0))
     const first = canonicalFinding(state)
     const second = canonicalFinding(state)
-    Effect.runSync(state.beginStop("agent", "attempt"))
+    Effect.runSync(state.beginStop("agent", "attempt", false))
     Effect.runSync(state.finishGate("agent", "attempt", 0, true))
     expect(
       Effect.runSync(
@@ -728,7 +728,7 @@ describe("shared Hapsland rounds", () => {
     Effect.runSync(state.admitEdit("agent", "edit", 0))
     const first = canonicalFinding(state)
     const second = canonicalFinding(state)
-    Effect.runSync(state.beginStop("agent", "attempt"))
+    Effect.runSync(state.beginStop("agent", "attempt", false))
     Effect.runSync(state.finishGate("agent", "attempt", 0, true))
     expect(
       Effect.runSync(
@@ -756,7 +756,7 @@ describe("shared Hapsland rounds", () => {
     Effect.runSync(state.admitEdit("agent", "edit", 0))
     const first = canonicalFinding(state)
     const second = canonicalFinding(state)
-    expect(Effect.runSync(state.beginStop("agent", "attempt"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "attempt", false))).toBe(true)
     expect(Effect.runSync(state.finishGate("agent", "attempt", 0, true))?.status).toBe("cutoff")
     const advice = [
       { id: "first", unit: first, findings: [{ rule: "one" }] },
@@ -775,7 +775,7 @@ describe("shared Hapsland rounds", () => {
     const state = makeDeliveryFixture()
     const finding = { rule: "r", advice: "repair" }
     Effect.runSync(state.admitEdit("agent", "edit", 0))
-    expect(Effect.runSync(state.beginStop("agent", "attempt"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "attempt", false))).toBe(true)
     const canonicalUnit = canonicalFinding(state)
     expect(Effect.runSync(state.finishGate("agent", "attempt", 0, true))?.status).toBe("cutoff")
     expect(
@@ -801,7 +801,7 @@ describe("shared Hapsland rounds", () => {
     for (let i = 0; i < 64; i++) {
       expect(Effect.runSync(state.registerEdit(`agent-${i}`, "edit", timing(1, 2))).accepted).toBe(true)
       expect(Effect.runSync(state.admitEdit(`agent-${i}`, "edit", 3, true))).toBe(1)
-      expect(Effect.runSync(state.beginStop(`agent-${i}`, "stop"))).toBe(true)
+      expect(Effect.runSync(state.beginStop(`agent-${i}`, "stop", false))).toBe(true)
       expect(Effect.runSync(state.finishStop(`agent-${i}`, "stop", true, 4))).toBe(1)
     }
     Effect.runSync(state.expire(600_000))
@@ -814,11 +814,11 @@ describe("shared Hapsland rounds", () => {
     expect(Effect.runSync(state.advance("agent", "prompt", 10))).toBe(true)
     expect(Effect.runSync(state.ensureFromHostTurn("agent", "turn", 11))).toBe(true)
     expect(Effect.runSync(state.readAdmissionRoundId("agent"))).toBe(0)
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(false)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(false)
     expect(Effect.runSync(state.consumeStop("agent"))).toBe(false)
     expect(Effect.runSync(state.registerEdit("agent", "edit", timing(12, 13))).accepted).toBe(true)
     expect(Effect.runSync(state.readAdmissionRoundId("agent"))).toBe(0)
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(false)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(false)
     expect(Effect.runSync(state.canonical.canonicalProjection()).rounds).toHaveLength(0)
     expect(Effect.runSync(state.admitEdit("agent", "edit", 14, true))).toBe(1)
   })
@@ -826,13 +826,13 @@ describe("shared Hapsland rounds", () => {
   it("starts the next round only when a fresh post edit arrives and shares it across edits", () => {
     const state = makeDeliveryFixture()
     Effect.runSync(state.admitEdit("agent", "first", 10))
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
     expect(Effect.runSync(state.finishStop("agent", "stop", true, 100))).toBe(1)
     expect(Effect.runSync(state.registerEdit("agent", "fresh", timing(102, 103))).accepted).toBe(true)
     const closedRounds = Effect.runSync(state.canonical.canonicalProjection()).rounds
     expect(Effect.runSync(state.readAdmissionRoundId("agent"))).toBe(1)
     expect(Effect.runSync(state.isActive("agent"))).toBe(false)
-    expect(Effect.runSync(state.beginStop("agent", "permit-only"))).toBe(false)
+    expect(Effect.runSync(state.beginStop("agent", "permit-only", false))).toBe(false)
     expect(Effect.runSync(state.canonical.canonicalProjection()).rounds).toEqual(closedRounds)
     expect(Effect.runSync(state.admitEdit("agent", "fresh", 104, true))).toBe(2)
     const openRounds = Effect.runSync(state.canonical.canonicalProjection()).rounds
@@ -847,7 +847,7 @@ describe("shared Hapsland rounds", () => {
     const state = makeDeliveryFixture()
     expect(Effect.runSync(state.registerEdit("agent", "first", timing(10, 11))).accepted).toBe(true)
     expect(Effect.runSync(state.admitEdit("agent", "first", 12, true))).toBe(1)
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
     expect(Effect.runSync(state.finishStop("agent", "stop", true, 100))).toBe(1)
     expect(Effect.runSync(state.canonical.currentRoundId("agent"))).toBeUndefined()
     expect(Effect.runSync(state.canonical.canonicalProjection()).rounds).toEqual([])
@@ -875,7 +875,7 @@ describe("shared Hapsland rounds", () => {
     const state = makeDeliveryFixture()
     Effect.runSync(state.admitEdit("agent", "first", 1))
     expect(Effect.runSync(state.registerEdit("agent", "pending", timing(10, 11))).accepted).toBe(true)
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
     expect(Effect.runSync(state.finishGate("agent", "stop", 0, true))?.status).toBe("cutoff")
     expect(Effect.runSync(state.closureCounts("agent")).editPermits).toBe(0)
     expect(Effect.runSync(state.canonical.canonicalProjection()).admissions[0]?.permits).toHaveLength(0)
@@ -889,7 +889,7 @@ describe("shared Hapsland rounds", () => {
     const now = monotonicNow()
     Effect.runSync(state.admitEdit("agent", "first", now))
     expect(Effect.runSync(state.registerEdit("agent", "denied", timing(now, now + 1))).accepted).toBe(true)
-    Effect.runSync(state.retireFinishPermits("agent", editsSettled))
+    expect(Effect.runSync(state.beginStop("agent", "stop", editsSettled))).toBe(true)
     expect(Effect.runSync(state.hasPendingEdits("agent"))).toBe(pending)
     expect(Effect.runSync(state.closureCounts("agent")).editPermits).toBe(Number(pending))
   })
@@ -901,7 +901,7 @@ describe("shared Hapsland rounds", () => {
     Effect.runSync(state.admitEdit("child", "first", now))
     expect(Effect.runSync(state.registerEdit("agent", "denied", timing(now, now + 1))).accepted).toBe(true)
     expect(Effect.runSync(state.registerEdit("child", "running", timing(now, now + 1))).accepted).toBe(true)
-    Effect.runSync(state.retireFinishPermits("agent", true))
+    expect(Effect.runSync(state.beginStop("agent", "stop", true))).toBe(true)
     expect(Effect.runSync(state.hasPendingEdits("agent"))).toBe(false)
     expect(Effect.runSync(state.hasPendingEdits("child"))).toBe(true)
   })
@@ -911,7 +911,7 @@ describe("shared Hapsland rounds", () => {
     Effect.runSync(state.admitEdit("agent", "edit", 0))
     const first = Effect.runSync(state.canonical.admitObservation("agent"))
     const second = Effect.runSync(state.canonical.admitObservation("agent"))
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
     const scopes = ["agent"]
     const round = Effect.runSync(state.canonical.roundId("agent"))
     expect(Effect.runSync(state.finishGate("agent", "stop", 0, false))).toMatchObject({ status: "waiting" })
@@ -942,7 +942,7 @@ describe("shared Hapsland rounds", () => {
   it("keeps Stop polling bound to its captured canonical round", () => {
     const state = makeDeliveryFixture()
     Effect.runSync(state.admitEdit("agent", "edit", 0))
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
     const original = Effect.runSync(state.canonical.roundId("agent"))
     Effect.runSync(state.canonical.retireRound("agent", original))
     const successor = Effect.runSync(state.canonical.roundId("agent"))
@@ -959,7 +959,7 @@ describe("shared Hapsland rounds", () => {
   it("keeps an external Stop owner waiting until deadline", () => {
     const state = makeDeliveryFixture()
     Effect.runSync(state.admitEdit("agent", "edit", 0))
-    expect(Effect.runSync(state.beginStop("agent", "stop"))).toBe(true)
+    expect(Effect.runSync(state.beginStop("agent", "stop", false))).toBe(true)
     expect(Effect.runSync(state.finishGate("agent", "stop", 1, false))).toMatchObject({ status: "waiting" })
     expect(Effect.runSync(state.finishGate("agent", "stop", 1, true))).toMatchObject({
       status: "cutoff",
@@ -973,7 +973,7 @@ describe("shared Hapsland rounds", () => {
     expect(Effect.runSync(state.claimBackground("agent", "first", 0))).toBe(true)
     expect(Effect.runSync(state.claimBackground("agent", "second", 1))).toBe(false)
     expect(Effect.runSync(state.claimBackground("agent", "second", BACKGROUND_WAITER_EXPIRY_MS))).toBe(true)
-    Effect.runSync(state.beginStop("agent", "stop"))
+    Effect.runSync(state.beginStop("agent", "stop", false))
     expect(Effect.runSync(state.canSubmit("agent", "background"))).toBe(true)
     Effect.runSync(state.consumeStop("agent"))
     expect(Effect.runSync(state.canSubmit("agent", "background"))).toBe(false)
@@ -1014,7 +1014,7 @@ describe("shared Hapsland rounds", () => {
     expect(Effect.runSync(state.backgroundReofferable("advice", "bg"))).toBe(false)
     expect(Effect.runSync(state.suppresses("advice", "agent", finding, "stop"))).toBe(true)
     expect(Effect.runSync(state.beginSubmission("advice", "agent", "stop", [finding], "stop", 2))).toBe(false)
-    Effect.runSync(state.beginStop("agent", "close"))
+    Effect.runSync(state.beginStop("agent", "close", false))
     Effect.runSync(state.finishStop("agent", "close", true))
     expect(Effect.runSync(state.hasToken("bg"))).toBe(false)
   })
@@ -1092,11 +1092,11 @@ effectIt.effect("retains exactly one owner among competing Stop claims", () =>
     const delivery = owner.delivery()
     yield* delivery.admitEdit("agent", "edit", 0)
     const before = yield* owner.canonicalProjection()
-    const stop = delivery.beginStop("agent", "deferred")
+    const stop = delivery.beginStop("agent", "deferred", false)
     expect(yield* owner.canonicalProjection()).toEqual(before)
     const claims = yield* Effect.forEach(
       Array.from({ length: 16 }),
-      (_, index) => delivery.beginStop("agent", `stop-${index}`),
+      (_, index) => delivery.beginStop("agent", `stop-${index}`, false),
       { concurrency: "unbounded" }
     )
     expect(claims.filter(Boolean)).toHaveLength(1)

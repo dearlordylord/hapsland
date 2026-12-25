@@ -258,7 +258,7 @@ describe("edit registration refusals", () => {
     Effect.gen(function* () {
       const delivery = (yield* makeResidentState()).delivery()
       yield* delivery.admitEdit("agent", "reviewed", 0)
-      expect(yield* delivery.beginStop("agent", "stop")).toBe(true)
+      expect(yield* delivery.beginStop("agent", "stop", false)).toBe(true)
       expect(yield* delivery.finishStop("agent", "stop", true, 100)).toBe(1)
       expect((yield* delivery.registerEdit("agent", "during-stop", timing(99, 110))).accepted).toBe(false)
       expect(yield* delivery.editRegistration("agent", "during-stop")).toEqual(refused("permit-rejected"))

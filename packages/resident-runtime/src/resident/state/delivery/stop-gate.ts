@@ -52,7 +52,7 @@ export const deliveryStopGate = (
     return result.outputs[0]?.kind === "roundActive"
   }
 
-  function retireFinishPermits(partition: string, editsSettled: boolean, startedBefore?: number): void {
+  function retireFinishPermits(partition: string, editsSettled: boolean, startedBefore: number | undefined): void {
     const owner = canonicalOwner.knownPartitionId(partition)
     if (owner === undefined) return
     const result = canonicalOwner.transition({
@@ -72,7 +72,8 @@ export const deliveryStopGate = (
       if (permit.partition === partition && retired.has(permit.token)) finishPermit(key, "released")
   }
 
-  function beginStop(partition: string, token: string): boolean {
+  function beginStop(partition: string, token: string, editsSettled: boolean): boolean {
+    retireFinishPermits(partition, editsSettled, undefined)
     const id = state.nextStopId++
     const decision = canonicalOwner.transition({
       kind: "roundBeginStopCheck",
