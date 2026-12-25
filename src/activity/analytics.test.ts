@@ -213,4 +213,50 @@ describe("opt-in session analytics", () => {
       })
     ])
   })
+
+  it("reports a summary in another version's format as unrecognized instead of corrupt", () => {
+    const input = fixture()
+    recordAnalytics({
+      ...input,
+      advicee: advicee({ sessionId: input.sessionId }),
+      lifetime: "one",
+      controlled: false,
+      kind: "review-service-request-started"
+    })
+    const directory = join(input.statePath, activitySessionKey(input.sessionId))
+    const name = readdirSync(directory)[0]
+    if (name === undefined) throw new Error("summary missing")
+    const path = join(directory, name)
+    const summary = JSON.parse(readFileSync(path, "utf8"))
+    const earlierFormat = JSON.stringify({
+      ...summary,
+      details: summary.details.map((detail: object) => ({ ...detail, kind: "request-started" }))
+    })
+    writeFileSync(path, earlierFormat)
+    const analytics = readAnalytics(input)
+    expect(analytics).toMatchObject({ status: "unavailable", limitation: "analytics-format-unrecognized" })
+    expect(formatAnalyticsHuman(analytics)).toContain("analytics limitation: analytics-format-unrecognized (")
+    expect(readFileSync(path, "utf8")).toBe(earlierFormat)
+  })
+
+  it("names a version mismatch only when it explains every summary that could not be read", () => {
+    const input = fixture()
+    const record = { ...input, advicee: advicee({ sessionId: input.sessionId }), controlled: false }
+    for (const lifetime of ["one", "two"])
+      recordAnalytics({ ...record, lifetime, kind: "review-service-request-started" })
+    const directory = join(input.statePath, activitySessionKey(input.sessionId))
+    const [earlier, corrupt] = readdirSync(directory).map((name) => join(directory, name))
+    if (earlier === undefined || corrupt === undefined) throw new Error("summaries missing")
+    const summary = JSON.parse(readFileSync(earlier, "utf8"))
+    writeFileSync(
+      earlier,
+      JSON.stringify({
+        ...summary,
+        details: summary.details.map((detail: object) => ({ ...detail, kind: "request-started" }))
+      })
+    )
+    expect(readAnalytics(input).limitation).toBe("analytics-format-unrecognized")
+    writeFileSync(corrupt, "corrupt")
+    expect(readAnalytics(input)).toMatchObject({ status: "unavailable", limitation: "analytics-state-unreadable" })
+  })
 })
