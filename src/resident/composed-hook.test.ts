@@ -75,7 +75,7 @@ const finding: AdviceeCollectionOutcome = {
   }
 }
 
-it.effect("counts startup elapsed time against the unchanged absolute Stop budget", () =>
+it.effect("counts startup elapsed time against the absolute Stop budget", () =>
   Effect.gen(function* () {
     const finished: Array<boolean> = []
     const deadlines: Array<number> = []
@@ -86,7 +86,7 @@ it.effect("counts startup elapsed time against the unchanged absolute Stop budge
           return true
         })
     })
-    yield* TestClock.adjust("104050 millis")
+    yield* TestClock.adjust("103350 millis")
     yield* runComposedHookEffect(input("stop")).pipe(
       Effect.provideService(ComposedHookRuntime, { ...service, startedAt: 100_000, now: hookMonotonicMillis }),
       Effect.provideService(
@@ -101,7 +101,7 @@ it.effect("counts startup elapsed time against the unchanged absolute Stop budge
         })
       )
     )
-    expect(deadlines).toEqual([104_200])
+    expect(deadlines).toEqual([103_500])
     expect(finished).toEqual([true])
   })
 )
@@ -109,9 +109,9 @@ it.effect("counts startup elapsed time against the unchanged absolute Stop budge
 it.effect.each([
   { kind: "before-edit", hostTimeoutMs: 15_000, answerBy: 14_500 },
   { kind: "before-edit", hostTimeoutMs: 7_000, answerBy: 6_500 },
-  { kind: "stop", hostTimeoutMs: 5_000, answerBy: 5_200 },
+  { kind: "stop", hostTimeoutMs: 5_000, answerBy: 4_500 },
   { kind: "prompt", hostTimeoutMs: 4_000, answerBy: 3_500 },
-  { kind: "interrupt", hostTimeoutMs: 5_000, answerBy: 5_000 }
+  { kind: "interrupt", hostTimeoutMs: 5_000, answerBy: 4_500 }
 ] as const)(
   "answers a $kind hook with host timeout $hostTimeoutMs by its deadline",
   ({ kind, hostTimeoutMs, answerBy }) =>
@@ -167,7 +167,7 @@ it.effect("collects Codex background advice until its deadline", () =>
       Effect.provideService(ComposedHookRuntime, { ...service, startedAt: 1_000, now: Effect.sync(() => now) }),
       Effect.provideService(HookOutput, HookOutput.of({ writeEncoded: unused, write: unused }))
     )
-    expect(deadlines).toEqual([21_000])
+    expect(deadlines).toEqual([24_500])
   })
 )
 
