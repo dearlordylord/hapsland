@@ -29,9 +29,12 @@ export type AmbiguousSpan = {
   readonly path: string
   readonly location: PostEditLocation
   /**
-   * `outside-declaration`: the span touches no supported root (imports, comments, other
-   * top-level statements). `crosses-declaration`: it touches a root without lying inside one.
-   * `ambiguous-attribution`: an empty deletion, or more than one equally small enclosing root.
+   * Why a span, or part of it, stays unreviewed; one span can carry several reasons and still
+   * select roots. `outside-declaration`: the span touches no supported root, or holds
+   * non-whitespace material outside the roots it touches (imports, comments, other top-level
+   * statements). `crosses-declaration`: the span covers only part of a root and no root encloses
+   * it. `ambiguous-attribution`: an empty deletion, a root without a unique identity, or more
+   * than one equally small enclosing root.
    */
   readonly reason: "ambiguous-attribution" | "outside-declaration" | "crosses-declaration"
 }
@@ -77,7 +80,13 @@ const range = (
 const frozenLocation = (location: PostEditLocation): PostEditLocation =>
   Object.freeze({ start: Object.freeze({ ...location.start }), end: Object.freeze({ ...location.end }) })
 
-type RootBounds = { readonly declaration: SupportedRootDeclaration; readonly bounds: readonly [number, number] }
+type RootBounds = {
+  readonly declaration: SupportedRootDeclaration
+  readonly bounds: readonly [number, number]
+  /** Absent when a change anywhere in the root selects it. */
+  readonly defining: ReadonlyArray<readonly [number, number] | undefined> | undefined
+}
+type IdentifiedRoot = RootBounds & { readonly unique: boolean }
 const declarationKey = (declaration: SupportedRootDeclaration): string => `${declaration.kind}:${declaration.name}`
 const boundedDeclaration = (
   snapshot: PostEditSnapshot,
@@ -88,15 +97,16 @@ const boundedDeclaration = (
     throw new Error("invalid declaration identity")
   const bounds = range(declaration.location, starts, snapshot.source)
   if (bounds === undefined || bounds[0] === bounds[1]) throw new Error("invalid declaration range")
-  return { declaration, bounds }
+  const defining = declaration.selectionLocations?.map((location) => range(location, starts, snapshot.source))
+  return { declaration, bounds, defining }
 }
-const declarationIdentities = (roots: ReadonlyArray<RootBounds>): ReadonlyMap<string, number> => {
+const identifiedRoots = (roots: ReadonlyArray<RootBounds>): ReadonlyArray<IdentifiedRoot> => {
   const identities = new Map<string, number>()
   for (const { declaration } of roots) {
     const key = declarationKey(declaration)
     identities.set(key, (identities.get(key) ?? 0) + 1)
   }
-  return identities
+  return roots.map((root) => ({ ...root, unique: identities.get(declarationKey(root.declaration)) === 1 }))
 }
 const ambiguousSpan = (path: string, location: PostEditLocation, reason: AmbiguousSpan["reason"]): AmbiguousSpan =>
   Object.freeze({ path, location: frozenLocation(location), reason })
@@ -120,36 +130,62 @@ const hunkBounds = (
 const hunkContentEnd = (source: string, bounds: readonly [number, number]): number =>
   bounds[1] > bounds[0] && source[bounds[1] - 1] === "\n" ? bounds[1] - 1 : bounds[1]
 const boundsWidth = (root: RootBounds): number => root.bounds[1] - root.bounds[0]
-const uniqueEnclosedDeclaration = (
-  snapshot: PostEditSnapshot,
+type SpanAttribution = {
+  readonly selected: ReadonlyArray<SupportedRootDeclaration>
+  readonly reasons: ReadonlyArray<AmbiguousSpan["reason"]>
+}
+const unattributed = (reason: AmbiguousSpan["reason"]): SpanAttribution => ({ selected: [], reasons: [reason] })
+const definedBy = (root: RootBounds, [start, end]: readonly [number, number]): boolean =>
+  root.defining === undefined || root.defining.some((span) => span !== undefined && span[0] < end && start < span[1])
+const textOutsideRoots = (
+  source: string,
   roots: ReadonlyArray<RootBounds>,
-  identities: ReadonlyMap<string, number>,
+  [start, end]: readonly [number, number]
+): boolean => {
+  let cursor = start
+  for (const { bounds: root } of roots.toSorted((a, b) => a.bounds[0] - b.bounds[0])) {
+    if (source.slice(cursor, Math.max(cursor, root[0])).trim() !== "") return true
+    cursor = Math.max(cursor, root[1])
+  }
+  return source.slice(cursor, Math.max(cursor, end)).trim() !== ""
+}
+const enclosedAttribution = (
+  enclosing: ReadonlyArray<IdentifiedRoot>,
   bounds: readonly [number, number]
-): SupportedRootDeclaration | undefined => {
+): SpanAttribution => {
+  const [smallest, next] = enclosing.toSorted((a, b) => boundsWidth(a) - boundsWidth(b))
+  if (smallest === undefined || !smallest.unique || (next !== undefined && boundsWidth(next) <= boundsWidth(smallest)))
+    return unattributed("ambiguous-attribution")
+  return { selected: definedBy(smallest, bounds) ? [smallest.declaration] : [], reasons: [] }
+}
+const containedAttribution = (
+  source: string,
+  touched: ReadonlyArray<IdentifiedRoot>,
+  span: readonly [number, number]
+): SpanAttribution => {
+  const contained = touched.filter(({ bounds: root }) => span[0] <= root[0] && root[1] <= span[1])
+  const reasons: AmbiguousSpan["reason"][] = []
+  if (contained.length < touched.length) reasons.push("crosses-declaration")
+  if (contained.some((root) => !root.unique)) reasons.push("ambiguous-attribution")
+  if (textOutsideRoots(source, touched, span)) reasons.push("outside-declaration")
+  const selected = contained.filter((root) => root.unique && definedBy(root, span)).map((root) => root.declaration)
+  return { selected, reasons }
+}
+const attributeSpan = (
+  source: string,
+  roots: ReadonlyArray<IdentifiedRoot>,
+  bounds: readonly [number, number]
+): SpanAttribution => {
   // Line spans include a final line break; parser declaration spans do not.
-  const contentEnd = hunkContentEnd(snapshot.source, bounds)
-  const enclosing =
-    bounds[0] === contentEnd ? [] : roots.filter(({ bounds: root }) => root[0] <= bounds[0] && contentEnd <= root[1])
-  enclosing.sort((a, b) => boundsWidth(a) - boundsWidth(b))
-  const smallest = enclosing[0]
-  if (smallest === undefined || identities.get(declarationKey(smallest.declaration)) !== 1) return undefined
-  const next = enclosing[1]
-  return next === undefined || boundsWidth(next) > boundsWidth(smallest) ? smallest.declaration : undefined
-}
-const unattributedReason = (
-  snapshot: PostEditSnapshot,
-  roots: ReadonlyArray<RootBounds>,
-  bounds: readonly [number, number]
-): AmbiguousSpan["reason"] => {
-  const contentEnd = hunkContentEnd(snapshot.source, bounds)
-  if (bounds[0] === contentEnd) return "ambiguous-attribution"
+  const contentEnd = hunkContentEnd(source, bounds)
+  if (bounds[0] === contentEnd) return unattributed("ambiguous-attribution")
+  const enclosing = roots.filter(({ bounds: root }) => root[0] <= bounds[0] && contentEnd <= root[1])
+  if (enclosing.length > 0) return enclosedAttribution(enclosing, bounds)
   const touched = roots.filter(({ bounds: root }) => root[0] < contentEnd && bounds[0] < root[1])
-  if (touched.length === 0) return "outside-declaration"
-  return touched.some(({ bounds: root }) => root[0] <= bounds[0] && contentEnd <= root[1])
-    ? "ambiguous-attribution"
-    : "crosses-declaration"
+  if (touched.length === 0) return unattributed("outside-declaration")
+  return containedAttribution(source, touched, [bounds[0], contentEnd])
 }
-/** Select uniquely enclosed roots from verified coordinates only. Invalid facts fail closed. */
+/** Select uniquely identified roots from verified coordinates only. Invalid facts fail closed. */
 export const selectEditedRoots = (
   snapshot: PostEditSnapshot,
   patchHunks: ReadonlyArray<VerifiedPatchHunk>,
@@ -157,30 +193,23 @@ export const selectEditedRoots = (
 ): RootSelection => {
   if (!validPath(snapshot.path)) throw new Error("invalid snapshot path")
   const starts = linesOf(snapshot.source)
-  const roots = declarations.map((declaration) => boundedDeclaration(snapshot, starts, declaration))
-  const identities = declarationIdentities(roots)
+  const roots = identifiedRoots(declarations.map((declaration) => boundedDeclaration(snapshot, starts, declaration)))
   const selected = new Map<string, SelectedRoot>()
   const ambiguous: AmbiguousSpan[] = []
   const select = (declaration: SupportedRootDeclaration): void => {
     selected.set(declarationKey(declaration), selectedDeclaration(declaration))
   }
   if (snapshot.operation === "add") {
-    for (const { declaration } of roots) {
-      if (identities.get(declarationKey(declaration)) === 1) select(declaration)
+    for (const { declaration, unique } of roots) {
+      if (unique) select(declaration)
       else ambiguous.push(ambiguousSpan(snapshot.path, declaration.location, "ambiguous-attribution"))
     }
   } else {
     for (const hunk of patchHunks) {
       const bounds = hunkBounds(snapshot, starts, hunk)
-      const declaration = uniqueEnclosedDeclaration(snapshot, roots, identities, bounds)
-      if (declaration !== undefined) {
-        const defining = declaration.selectionLocations?.map((location) => range(location, starts, snapshot.source))
-        if (
-          defining === undefined ||
-          defining.some((span) => span !== undefined && span[0] < bounds[1] && bounds[0] < span[1])
-        )
-          select(declaration)
-      } else ambiguous.push(ambiguousSpan(snapshot.path, hunk.location, unattributedReason(snapshot, roots, bounds)))
+      const attribution = attributeSpan(snapshot.source, roots, bounds)
+      for (const declaration of attribution.selected) select(declaration)
+      for (const reason of attribution.reasons) ambiguous.push(ambiguousSpan(snapshot.path, hunk.location, reason))
     }
   }
   return Object.freeze({ selected: Object.freeze([...selected.values()]), ambiguous: Object.freeze(ambiguous) })

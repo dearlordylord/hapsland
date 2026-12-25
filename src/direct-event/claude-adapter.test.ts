@@ -232,6 +232,18 @@ describe("Claude Code direct adapter", () => {
       expect(result.ready).toEqual([])
       expect(new Set(result.failures.map((failure) => failure.reason))).toEqual(new Set(["crosses-declaration"]))
     })
+
+    it("reviews every declaration rewritten whole by one Edit", async () => {
+      const first = (value: number) => `export function first(): number {\n  return ${value}\n}`
+      const second = (value: number) => `export function second(): number {\n  return ${value}\n}`
+      const result = await preparedEdit(
+        `${first(1)}\n${second(2)}\n`,
+        `${first(1)}\n${second(2)}`,
+        `${first(10)}\n${second(20)}`
+      )
+      expect(result.ready).toEqual(["first", "second"])
+      expect(result.failures).toEqual([])
+    })
   })
 
   it("bounds replace_all attribution before materializing frequent-token hunks", async () => {
