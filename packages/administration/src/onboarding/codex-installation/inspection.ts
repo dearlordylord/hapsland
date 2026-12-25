@@ -12,7 +12,7 @@ import type { buildInputs } from "./runtime-inputs.ts"
 import { resolveInputs, probeRuntime, compatibility } from "./runtime-inputs.ts"
 import { validateToml } from "./hooks-feature.ts"
 import {
-  catalogGroupsAtCodexVersion,
+  codexHookGroups,
   installedCodexVersion,
   markerCount,
   postToolUseGroups,
@@ -41,17 +41,7 @@ const requireEnabledHooksFeature = (config: JsonObject) => {
 }
 
 const outdatedCodexHooks = (hooks: JsonObject, group: unknown, inputs: ReturnType<typeof buildInputs>): string[] =>
-  outdatedHookEvents(
-    hooks,
-    catalogGroupsAtCodexVersion(
-      inputs.executable,
-      inputs.entrypoint,
-      installedCodexVersion(group),
-      inputs.controlledReviewer,
-      inputs.binding?.command
-    ),
-    [OWNED_MARKER, COMPOSED_MARKER]
-  )
+  outdatedHookEvents(hooks, codexHookGroups(inputs, installedCodexVersion(group)), [OWNED_MARKER, COMPOSED_MARKER])
 
 const validateInspectedOwnership = (
   ownership: OwnershipRecord,

@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import {
   commandHooks,
   commandHookGroup,
+  commandHookGroups,
   EDIT_PERMIT_EXPIRY_MS,
   piHookCommand,
   piHooks
@@ -110,4 +111,13 @@ it("Pi keeps a registered edit reviewable for exactly the resident permit lifeti
   now += 1
   expect(await handlers.get(piHooks.toolResult.event)!(finished("expired"), context)).toBeUndefined()
   expect(readFileSync(operations, "utf8").trim().split("\n")).toEqual(["before", "before", "edit", "ack"])
+})
+
+it.each([
+  ["codex", "0.160.0", ["PreToolUse", "PostToolUse", "Stop", "SubagentStop"]],
+  ["claude", "2.1.334", ["PreToolUse", "PostToolUse", "Stop", "SubagentStop", "UserPromptSubmit"]],
+  ["claude", "2.1.335", ["PreToolUse", "PostToolUse", "Stop", "SubagentStop", "UserPromptSubmit", "Interrupt"]]
+] as const)("registers the %s %s events in catalog order", (runtime, version, events) => {
+  const options = { command: "hapsland", editMarker: "owned-edit", composedMarker: "owned-composed" }
+  expect(Object.keys(commandHookGroups(runtime, version, options))).toEqual(events)
 })

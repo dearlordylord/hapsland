@@ -22,6 +22,10 @@ const PRE_EDIT_HOOK_TIMEOUT_SECONDS = 15
  */
 export const EDIT_PERMIT_EXPIRY_MS = 600_000
 const preEditHostTimeoutFlag = (timeoutMs: number) => `--pre-edit-host-timeout-ms=${timeoutMs}`
+export const hostVersionFlag = (runtime: keyof typeof commandHooks, version: string) =>
+  `--${runtime}-version=${version}`
+export const installedHostVersion = (runtime: keyof typeof commandHooks, group: unknown): string | undefined =>
+  new RegExp(`--${runtime}-version=([^\\s'"\\\\]+)`).exec(JSON.stringify(group))?.[1]
 const codexMatcher = "^(apply_patch|Edit|Write|Bash)$"
 const claudeMatcher = "Edit|Write"
 export const commandHooks = {
@@ -210,3 +214,23 @@ export function commandHookGroup(
     })
   }
 }
+
+type Definition<R extends keyof typeof commandHooks> = R extends keyof typeof commandHooks
+  ? (typeof commandHooks)[R][keyof (typeof commandHooks)[R]]
+  : never
+type GatedEvent<R extends keyof typeof commandHooks> = Extract<Definition<R>, { sinceHostVersion: string }>["event"]
+type HookGroup = ReturnType<typeof commandHookGroup>
+export type CommandHookGroups<R extends keyof typeof commandHooks> = Record<
+  Exclude<Definition<R>["event"], GatedEvent<R>>,
+  HookGroup
+> &
+  Partial<Record<GatedEvent<R>, HookGroup>>
+
+export const commandHookGroups = <R extends keyof typeof commandHooks>(
+  runtime: R,
+  hostVersion: string,
+  options: Parameters<typeof commandHookGroup>[2]
+): CommandHookGroups<R> =>
+  Object.fromEntries(
+    commandHookEvents(runtime, hostVersion).map((event) => [event, commandHookGroup(runtime, event, options)])
+  ) as CommandHookGroups<R>

@@ -11,14 +11,9 @@ import {
   inspectCodexInstallation,
   type InstallationRequest
 } from "./codex-installation/queries.ts"
+import { hookDefinitionsCheck, type DoctorCheck, type DoctorCheckStatus } from "./doctor-check.ts"
 
-export type DoctorCheckStatus = "ready" | "missing" | "conflict" | "unsupported" | "unknown"
-export type DoctorCheck = {
-  readonly stage: string
-  readonly status: DoctorCheckStatus
-  readonly observed: unknown
-  readonly action?: string
-}
+export type { DoctorCheck, DoctorCheckStatus }
 
 const object = (value: unknown): Readonly<Record<string, unknown>> | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -158,19 +153,6 @@ const inspectionCheck = (inspection: Readonly<Record<string, unknown>>): DoctorC
     action: "preview and install the integration for the selected Codex home"
   }
 }
-const hookDefinitionsCheck = (outdated: unknown): DoctorCheck[] => {
-  if (!Array.isArray(outdated)) return []
-  if (outdated.length === 0)
-    return [{ stage: "hook-definitions", status: "ready", observed: "installed hooks match this package" }]
-  return [
-    {
-      stage: "hook-definitions",
-      status: "missing",
-      observed: `installed ${outdated.join(", ")} hooks predate this package`,
-      action: "run hapsland update codex, then restart Codex"
-    }
-  ]
-}
 const residentCheck = (resident: Effect.Success<ReturnType<typeof inspectResident>>): DoctorCheck =>
   resident.available
     ? { stage: "resident", status: "ready", observed: { lifetime: resident.lifetime, pid: resident.pid } }
@@ -202,8 +184,11 @@ export const diagnoseInstalledIntegration = Effect.fn("Doctor.diagnose")(functio
   const host = recordValue(recordValue(preview).host)
   const compatibility = recordValue(host.compatibility)
   checks.push(runtimeCheck(compatibility.runtime), hostCheck(compatibility.codex, host))
-  const inspection = recordValue(yield* inspectCodexInstallation(options.installation))
-  checks.push(inspectionCheck(inspection), ...hookDefinitionsCheck(inspection.outdatedHooks))
+  const inspected = yield* inspectCodexInstallation(options.installation)
+  const inspection = recordValue(inspected)
+  checks.push(inspectionCheck(inspection))
+  if ("outdatedHooks" in inspected && inspected.outdatedHooks !== undefined)
+    checks.push(hookDefinitionsCheck("codex", inspected.outdatedHooks))
   const hooksSelected = recordValue(inspection.integrations).hooks !== false
   const resident = hooksSelected ? yield* inspectResident() : undefined
   checks.push(

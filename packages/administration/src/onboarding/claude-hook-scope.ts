@@ -3,7 +3,8 @@ import { Effect } from "effect"
 import { readdirSync, readFileSync, realpathSync } from "node:fs"
 import { homedir, platform } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
-import type { DoctorCheck } from "./doctor.ts"
+import type { DoctorCheck } from "./doctor-check.ts"
+import { markedHookGroups, object } from "./hook-reconciliation.ts"
 
 type Scope = "managed" | "local" | "project" | "user"
 type Settings = { readonly scope: Scope; readonly path: string; readonly value: Readonly<Record<string, unknown>> }
@@ -102,7 +103,8 @@ const findings = (settings: ReadonlyArray<Settings>, ownedMarkers: ReadonlyArray
   const duplicates = settings.filter(
     ({ scope, value }) =>
       (scope === "project" || scope === "local") &&
-      ownedMarkers.some((marker) => JSON.stringify(value.hooks ?? null).includes(marker))
+      object(value.hooks) &&
+      Object.keys(value.hooks).some((event) => markedHookGroups(value, event, ownedMarkers).length > 0)
   )
   return [
     ...(disabled === undefined
