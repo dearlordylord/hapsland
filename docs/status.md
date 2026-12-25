@@ -62,6 +62,11 @@ many findings that output carried. Submission evidence is separate from evaluati
 completion, so newly admitted pending work and work lost across restart remain visible.
 Per-unit terminal markers aggregate findings across distinct units while repeated markers
 for the same hashed unit remain idempotent. Submission does not prove that the model saw or acted on it.
+`expiredBeforeDelivery.findings` counts findings that reached their ten-minute relevance
+expiry before Hapsland handed them to the agent runtime. Human output prints
+`expired-before-delivery` when the count is not zero. A finding that was already handed
+off is not counted when its retained record later expires. The count covers the same bounded
+session history as the event counts.
 `modelReaction` remains `unavailable` until separate host evidence
 exists. Missing instrumentation and silence are never reported as `clear`.
 

@@ -9,6 +9,7 @@ import {
   formatActivityHuman,
   recordActivity,
   recordRoundClosure,
+  recordExpiryBeforeDelivery,
   type ActivityStage
 } from "@hapsland/activity-observation/activity/status"
 
@@ -409,6 +410,38 @@ it("formats submissions, round closures and missing instrumentation without clai
   expect(missing).toContain("activity: no-observation\n")
   expect(missing).toContain("events: none\n")
   expect(missing).toContain("limitation: session-id-required\n")
+})
+
+it("counts findings that expired before delivery once per unit without adding events", () => {
+  const statePath = makeRoot()
+  const root = "/synthetic/repository"
+  const event = advicee("expiry-session", "event")
+  recordActivity({ statePath, root, advicee: event, lifetime: "resident", stage: "findings", findings: 3 })
+  for (const [unitIdentity, findings] of [
+    ["unit-a", 2],
+    ["unit-a", 2],
+    ["unit-b", 1]
+  ] as const)
+    recordExpiryBeforeDelivery({ statePath, root, advicee: event, lifetime: "resident", unitIdentity, findings })
+  recordExpiryBeforeDelivery({
+    statePath,
+    root,
+    advicee: event,
+    lifetime: "resident",
+    unitIdentity: "unit-c",
+    findings: 0
+  })
+  const options = { statePath, root, sessionId: event.sessionId, resident: { available: true, lifetime: "resident" } }
+  const activity = readActivity(options)
+  expect(activity).toMatchObject({ kind: "findings", findings: 3, expiredBeforeDelivery: { findings: 3 } })
+  expect(activity.counts.findings).toBe(1)
+  expect(activity.children).toEqual([expect.objectContaining({ events: 1 })])
+  expect(formatActivityHuman(event.sessionId, activity)).toContain("expired-before-delivery: findings=3\n")
+  const quiet = advicee("quiet-session", "event")
+  recordActivity({ statePath, root, advicee: quiet, lifetime: "resident", stage: "clear" })
+  expect(formatActivityHuman(quiet.sessionId, readActivity({ ...options, sessionId: quiet.sessionId }))).not.toContain(
+    "expired-before-delivery"
+  )
 })
 
 it("counts each event without a pre-edit policy once by its latest reason", () => {

@@ -56,7 +56,8 @@ export type RoundClosureSummary = {
   }
 }
 type RoundClosureMarker = BaseMarker & RoundClosureSummary & { readonly kind: "round-closure"; readonly findings: 0 }
-type Marker = ActivityMarker | SubmissionMarker | RoundClosureMarker
+type ExpiryMarker = BaseMarker & { readonly kind: "expiry"; readonly findings: number }
+type Marker = ActivityMarker | SubmissionMarker | RoundClosureMarker | ExpiryMarker
 
 export type ActivityKind =
   | "no-observation"
@@ -84,6 +85,7 @@ export type ActivityStatus = {
   readonly firstObservedAt?: number
   readonly lastObservedAt?: number
   readonly submission: { readonly status: "none" | "submitted"; readonly findings: number }
+  readonly expiredBeforeDelivery: { readonly findings: number }
   readonly modelReaction: { readonly status: "unavailable"; readonly reason: "host-model-reaction-not-instrumented" }
   readonly roundClosures?: ReadonlyArray<RoundClosureSummary>
   readonly limitation?: "activity-state-unreadable" | "session-id-required"
@@ -136,7 +138,7 @@ const validRoundClosureFields = (item: Readonly<Record<string, unknown>>) =>
 
 const isMarker = (value: unknown): value is Marker => {
   if (!isRecord(value) || !validMarkerBase(value)) return false
-  if (value.kind === "submission") return true
+  if (value.kind === "submission" || value.kind === "expiry") return true
   if (value.kind === "round-closure") return validRoundClosureFields(value)
   return validActivityFields(value)
 }
@@ -190,6 +192,7 @@ const markerGroups = (directory: string) => {
 const semanticMarkerKey = (marker: Marker) => {
   if (marker.kind === "round-closure") return "round-closure"
   if (marker.kind === "submission") return "submission"
+  if (marker.kind === "expiry") return "expiry"
   if (marker.expectedUnitKeys !== undefined) return "plan"
   return marker.unitKey === undefined ? `stage:${marker.stage}` : `unit:${marker.unitKey}`
 }
@@ -315,6 +318,37 @@ export const recordRoundClosure = (options: {
   }
 }
 
+/** Records findings of one advice unit that reached relevance expiry before any hand-off. */
+export const recordExpiryBeforeDelivery = (options: {
+  readonly statePath: string | undefined
+  readonly root: string
+  readonly advicee: DirectAdvicee
+  readonly lifetime: string
+  readonly unitIdentity: string
+  readonly findings: number
+}): void => {
+  if (options.statePath === undefined || options.findings < 1) return
+  try {
+    const directory = join(options.statePath, sessionKey(options.advicee.sessionId))
+    atomicCreate(directory, {
+      version: ACTIVITY_VERSION,
+      kind: "expiry",
+      sessionKey: sessionKey(options.advicee.sessionId),
+      childKey: childKey(options.advicee.subagentId),
+      repositoryKey: repositoryKey(options.root),
+      // Its own group, like a round closure, so it never displaces the event's unit markers.
+      eventKey: hash(`activity-v1:expiry\0${eventKey(options.advicee)}\0${unitKey(options.unitIdentity)}`),
+      lifetime: options.lifetime,
+      observedAt: Date.now(),
+      findings: Math.min(65_536, options.findings)
+    })
+    prune(directory)
+    pruneActivityStore(options.statePath)
+  } catch {
+    /* Advisory accounting must not prevent expiry. */
+  }
+}
+
 const emptyCounts = (): Record<ActivityKind, number> => ({
   "no-observation": 0,
   skipped: 0,
@@ -413,6 +447,7 @@ const emptyActivity = (limitation?: ActivityStatus["limitation"]): ActivityStatu
   findings: 0,
   children: [],
   submission: { status: "none", findings: 0 },
+  expiredBeforeDelivery: { findings: 0 },
   modelReaction: { status: "unavailable", reason: "host-model-reaction-not-instrumented" },
   ...(limitation === undefined ? {} : { limitation })
 })
@@ -441,14 +476,15 @@ interface ActivityIndex {
   readonly roundClosures: RoundClosureSummary[]
   readonly events: Map<string, ActivityMarker[]>
   readonly submissions: Map<string, SubmissionMarker>
+  readonly expiries: Map<string, ExpiryMarker>
   readonly children: Map<string, Set<string>>
   firstObservedAt: number | undefined
   lastObservedAt: number | undefined
 }
 
-const indexSubmission = (index: ActivityIndex, marker: SubmissionMarker) => {
-  const previous = index.submissions.get(marker.eventKey)
-  if (previous === undefined || marker.observedAt >= previous.observedAt) index.submissions.set(marker.eventKey, marker)
+const indexLatest = <M extends Marker>(markers: Map<string, M>, marker: M) => {
+  const previous = markers.get(marker.eventKey)
+  if (previous === undefined || marker.observedAt >= previous.observedAt) markers.set(marker.eventKey, marker)
 }
 
 const indexActivityMarker = (index: ActivityIndex, marker: ActivityMarker | SubmissionMarker) => {
@@ -458,7 +494,7 @@ const indexActivityMarker = (index: ActivityIndex, marker: ActivityMarker | Subm
   children.add(marker.eventKey)
   index.children.set(marker.childKey, children)
   if (marker.kind === "submission") {
-    indexSubmission(index, marker)
+    indexLatest(index.submissions, marker)
   } else {
     const group = index.events.get(marker.eventKey) ?? []
     group.push(marker)
@@ -471,6 +507,7 @@ const indexActivity = (markers: ReadonlyArray<Marker>) => {
     roundClosures: [],
     events: new Map(),
     submissions: new Map(),
+    expiries: new Map(),
     children: new Map(),
     firstObservedAt: undefined,
     lastObservedAt: undefined
@@ -483,6 +520,7 @@ const indexActivity = (markers: ReadonlyArray<Marker>) => {
         reservedContinuations: marker.reservedContinuations,
         discarded: marker.discarded
       })
+    else if (marker.kind === "expiry") indexLatest(index.expiries, marker)
     else indexActivityMarker(index, marker)
   }
   return index
@@ -496,8 +534,9 @@ const activitySummary = (
   findings: number,
   limitation: ActivityStatus["limitation"]
 ): ActivityStatus => {
-  const { roundClosures, submissions, children, firstObservedAt, lastObservedAt } = index
+  const { roundClosures, submissions, expiries, children, firstObservedAt, lastObservedAt } = index
   const submittedFindings = [...submissions.values()].reduce((total, marker) => total + marker.findings, 0)
+  const expiredFindings = [...expiries.values()].reduce((total, marker) => total + marker.findings, 0)
   counts.submitted = submissions.size
   return {
     ...(roundClosures.length === 0 ? {} : { roundClosures }),
@@ -518,6 +557,7 @@ const activitySummary = (
     ...(firstObservedAt === undefined ? {} : { firstObservedAt }),
     ...(lastObservedAt === undefined ? {} : { lastObservedAt }),
     submission: { status: submissions.size > 0 ? "submitted" : "none", findings: submittedFindings },
+    expiredBeforeDelivery: { findings: expiredFindings },
     modelReaction: { status: "unavailable", reason: "host-model-reaction-not-instrumented" },
     ...(limitation === undefined ? {} : { limitation })
   }
@@ -567,6 +607,9 @@ export const formatActivityHuman = (sessionId: string, activity: ActivityStatus)
         ]),
     `findings: ${activity.findings}`,
     `submission: ${activity.submission.status} (findings=${activity.submission.findings})`,
+    ...(activity.expiredBeforeDelivery.findings === 0
+      ? []
+      : [`expired-before-delivery: findings=${activity.expiredBeforeDelivery.findings}`]),
     "model-reaction: unavailable (host model reaction is not instrumented)"
   ]
   for (const closure of activity.roundClosures ?? []) {
