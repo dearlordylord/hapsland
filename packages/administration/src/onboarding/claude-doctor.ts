@@ -1,10 +1,11 @@
 import { Effect } from "effect"
 import { diagnoseClaudeHookScope } from "./claude-hook-scope.ts"
 import { observeClaudeInstallation, type ClaudeInstallationRequest } from "./claude-installation.ts"
-import { hookDefinitionsCheck } from "./doctor-check.ts"
+import { hookDefinitionsCheck, type DoctorCheck } from "./doctor-check.ts"
 
 export interface ClaudeDoctorRequest extends ClaudeInstallationRequest {
   readonly cwd: string
+  readonly ruleFileChecks?: ReadonlyArray<DoctorCheck>
   readonly managedSettingsDirectory?: string
 }
 
@@ -42,6 +43,7 @@ export const diagnoseClaudeIntegration = Effect.fn("ClaudeDoctor.diagnose")(func
       status: "unknown",
       observed: "Claude Code workspace trust and hook approval are host-owned"
     },
+    ...(request.ruleFileChecks ?? []),
     { stage: "file-selection", status: "unknown", observed: "inspect effective file settings" }
   ]
   return {

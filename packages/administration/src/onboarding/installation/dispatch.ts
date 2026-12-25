@@ -22,7 +22,7 @@ export const dispatchInstallation = Effect.fn("Cli.dispatchInstallation")(functi
     return { version: 1, operation: operation.operation, ...result }
   }
   if (operation.host === "pi") return yield* dispatchPiInstallation(operation, userConfigPath)
-  if (operation.host === "claude") return yield* dispatchClaudeInstallation(operation)
+  if (operation.host === "claude") return yield* dispatchClaudeInstallation(operation, userConfigPath)
   if (operation.host === "opencode") return yield* dispatchOpencodeInstallation(operation)
   return yield* dispatchCodexInstallation(operation, userConfigPath)
 })

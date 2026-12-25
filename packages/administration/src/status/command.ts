@@ -8,11 +8,17 @@ import {
   loadReviewSettings,
   type ReviewSettings
 } from "@hapsland/review-definition/runtime/review-config"
+import type { UnreadableRuleFile } from "@hapsland/review-definition/rules/loader"
 import { inspectResidentEffect } from "@hapsland/resident-transport/resident/client"
 import { resolveCredential } from "@hapsland/credential-storage/credentials/owner"
 import { readActivity } from "@hapsland/activity-observation/activity/status"
 import type { StatusRequest } from "./request.ts"
-import { fileSelectionReadiness } from "./readiness.ts"
+import {
+  fileSelectionReadiness,
+  UNREADABLE_RULE_ACTION,
+  unreadableConfiguredRules,
+  unreadableRuleLine
+} from "./readiness.ts"
 import { PRE_EDIT_READINESS_REFUSALS, preEditRefusalReadiness } from "./pre-edit-readiness.ts"
 
 type StatusOperation = StatusRequest
@@ -41,6 +47,7 @@ const preEditHookLines = (preEditHook: ReturnType<typeof preEditHookReadiness>) 
 
 const statusReadiness = (
   settings: ReviewSettings | undefined,
+  unreadableRules: ReadonlyArray<UnreadableRuleFile>,
   credential: StatusCredential,
   activity: ActivityStatus
 ) => {
@@ -54,6 +61,7 @@ const statusReadiness = (
         ? "ready"
         : "not-ready",
     configuration,
+    ...(unreadableRules.length === 0 ? {} : { unreadableRules }),
     fileSelection,
     preEditHook,
     credentials: {
@@ -102,6 +110,7 @@ const humanStatusReceipt = (
       output.readiness.status,
       `readiness: ${output.readiness.status} (configuration=${output.readiness.configuration}, files=${output.readiness.fileSelection}, credentials=${output.readiness.credentials.present ? "present" : "absent"}, pre-edit-hook=${output.readiness.preEditHook.status})`
     ),
+    ...(output.readiness.unreadableRules ?? []).map((rule) => `${unreadableRuleLine(rule)}; ${UNREADABLE_RULE_ACTION}`),
     ...preEditHookLines(output.readiness.preEditHook)
   ].join(
     "\n"
@@ -131,6 +140,7 @@ export const runStatusOperation = Effect.fn("Cli.runStatusOperation")(function* 
   userConfigPath: string | undefined
 ) {
   const settings = yield* statusConfiguration(root, userConfigPath)
+  const unreadableRules = settings === undefined ? yield* unreadableConfiguredRules(root, userConfigPath) : []
   const { readAnalytics, formatAnalyticsHuman } = yield* Effect.promise(
     () => import("@hapsland/activity-observation/activity/analytics")
   )
@@ -143,7 +153,7 @@ export const runStatusOperation = Effect.fn("Cli.runStatusOperation")(function* 
     sessionId: operation.sessionId ?? "",
     resident
   })
-  const readiness = statusReadiness(settings, credential, residentActivity)
+  const readiness = statusReadiness(settings, unreadableRules, credential, residentActivity)
   const analytics = readAnalytics({
     enabled: settings !== undefined && effectiveSessionAnalytics(settings.configuration.policy),
     statePath: activityPath,

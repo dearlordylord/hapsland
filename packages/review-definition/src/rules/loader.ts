@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect"
-import { readFile, realpath } from "node:fs/promises"
+import { constants } from "node:fs"
+import { access, readFile, realpath, stat } from "node:fs/promises"
 import { dirname, isAbsolute, relative, resolve } from "node:path"
 import { configurationError, ConfigurationError } from "@hapsland/runtime-inputs/configuration/errors"
 import type { ConfigurationLayer } from "@hapsland/runtime-inputs/configuration/resolve"
@@ -102,6 +103,8 @@ const mergeLoadedRule = (
   const merged = previous === undefined ? reference : { ...mergeSettings(previous.reference, reference), path, origin }
   return { ...decoded, path, origin, reference: merged, enabled: reference.enabled ?? previous?.enabled ?? true }
 }
+const requestedRulePath = (path: string, source: string): string =>
+  isAbsolute(path) ? resolve(path) : resolve(dirname(resolve(source)), path)
 const loadAuthoredRule = Effect.fn("Rules.loadAuthored")(function* (
   root: string,
   reference: AuthoredReference,
@@ -110,9 +113,7 @@ const loadAuthoredRule = Effect.fn("Rules.loadAuthored")(function* (
   overlays: LoadRulesOptions["overlays"]
 ) {
   const { origin } = reference
-  const requested = isAbsolute(reference.path)
-    ? resolve(reference.path)
-    : resolve(dirname(resolve(origin.source)), reference.path)
+  const requested = requestedRulePath(reference.path, origin.source)
   const directOverlay = overlays?.find((entry) => entry.path === requested)
   const path =
     directOverlay === undefined
@@ -127,17 +128,55 @@ const loadAuthoredRule = Effect.fn("Rules.loadAuthored")(function* (
   seen.add(decoded.id)
   loaded.set(decoded.id, mergeLoadedRule(decoded, reference, path, previous))
 })
+const layerRuleReferences = (layer: ConfigurationLayer): ReadonlyArray<RuleReference> =>
+  (layer.document.rules ?? []).map((value, index) => ({
+    ...(typeof value === "string" ? { path: value } : value),
+    origin: { layer: layer.name, source: layer.source, field: `rules[${index}]` }
+  }))
 export const loadRules = Effect.fn("Rules.load")(function* (options: LoadRulesOptions) {
   const loaded = new Map<string, LoadedRule>()
   const root = yield* read(options.root, "rules", () => realpath(options.root), "root is unavailable")
   for (const layer of options.layers) {
     const seen = new Set<string>()
-    for (const [index, value] of (layer.document.rules ?? []).entries()) {
-      const origin: RuleOrigin = { layer: layer.name, source: layer.source, field: `rules[${index}]` }
-      const reference: RuleReference = { ...(typeof value === "string" ? { path: value } : value), origin }
+    for (const reference of layerRuleReferences(layer)) {
       if ("id" in reference) yield* inheritRule(reference, loaded, seen)
       else yield* loadAuthoredRule(root, reference, loaded, seen, options.overlays)
     }
   }
   return [...loaded.values()]
+})
+
+export type UnreadableRuleFile = {
+  readonly path: string
+  readonly problem: "missing" | "unreadable"
+  readonly source: string
+  readonly field: string
+}
+const missingCodes: ReadonlySet<unknown> = new Set(["ENOENT", "ENOTDIR"])
+const ruleFileProblem = (path: string): Promise<UnreadableRuleFile["problem"] | undefined> =>
+  stat(path).then(
+    (file) =>
+      file.isFile()
+        ? access(path, constants.R_OK).then(
+            () => undefined,
+            () => "unreadable" as const
+          )
+        : "unreadable",
+    (error: unknown) => (missingCodes.has(Reflect.get(Object(error), "code")) ? "missing" : "unreadable")
+  )
+export const unreadableRuleFiles = Effect.fn("Rules.unreadableFiles")(function* (
+  layers: ReadonlyArray<ConfigurationLayer>
+) {
+  const files = layers
+    .flatMap(layerRuleReferences)
+    .flatMap((reference) =>
+      "path" in reference
+        ? [{ ...reference.origin, path: requestedRulePath(reference.path, reference.origin.source) }]
+        : []
+    )
+  const problems = yield* Effect.forEach(files, (file) => Effect.promise(() => ruleFileProblem(file.path)))
+  return files.flatMap(({ path, source, field }, index): ReadonlyArray<UnreadableRuleFile> => {
+    const problem = problems[index]
+    return problem === undefined ? [] : [{ path, problem, source, field }]
+  })
 })

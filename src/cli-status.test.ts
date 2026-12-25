@@ -1,7 +1,8 @@
 import { bunExecutable } from "@hapsland/runtime-environment/runtime/bun-runtime"
 import { DEFAULT_CHILD_TIMEOUT_MS } from "../scripts/test-harness/policy.mjs"
 import { spawnSync } from "../scripts/test-harness/process.mjs"
-import { rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, expect, it } from "vitest"
 import { makeGitFixture } from "@hapsland/build-tooling/test-support/test-fixtures"
@@ -12,7 +13,7 @@ const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
-const status = (root: string, format?: "human") =>
+const status = (root: string, format?: "human", environment: NodeJS.ProcessEnv = {}) =>
   spawnSync(bunExecutable(), ["packages/cli-entry/src/cli.ts", "--status"], {
     cwd: process.cwd(),
     encoding: "utf8",
@@ -22,7 +23,8 @@ const status = (root: string, format?: "human") =>
       TYPESAFE_API_KEY: "synthetic-status-marker",
       REVIEW_RESIDENT_DIR: join(root, "runtime"),
       REVIEW_ACTIVITY_PATH: join(root, "activity"),
-      REVIEW_CREDENTIAL_HELPER: join(root, "missing-helper")
+      REVIEW_CREDENTIAL_HELPER: join(root, "missing-helper"),
+      ...environment
     },
     input: JSON.stringify({
       version: 1,
@@ -46,6 +48,38 @@ it("reads the session receipt when repository configuration is malformed", async
     activity: { kind: "no-observation" }
   })
   expect(result.stdout).not.toContain("synthetic-status-marker")
+})
+
+it("names each configured rule file it cannot read and how to restore it", async () => {
+  const root = await makeGitFixture()
+  const home = mkdtempSync(join(tmpdir(), "status-home-"))
+  roots.push(root, home)
+  const defaults = join(home, ".config", "hapsland", "rules", "defaults")
+  mkdirSync(defaults, { recursive: true })
+  const missing = join(defaults, "split_correlations.json")
+  const unreadable = join(defaults, "absence_confusion.json")
+  mkdirSync(unreadable)
+  const configuration = join(home, ".config", "hapsland", "config.jsonc")
+  writeFileSync(configuration, JSON.stringify({ version: 1, rules: [missing, unreadable] }))
+  const environment = { HOME: home, XDG_CONFIG_HOME: undefined, REVIEW_USER_CONFIG_PATH: undefined }
+  const json = status(root, undefined, environment)
+  expect(json.status, json.stderr).toBe(0)
+  expect(JSON.parse(json.stdout).readiness).toMatchObject({
+    status: "not-ready",
+    configuration: "invalid",
+    unreadableRules: [
+      { path: missing, problem: "missing", source: configuration, field: "rules[0]" },
+      { path: unreadable, problem: "unreadable", source: configuration, field: "rules[1]" }
+    ]
+  })
+  const human = status(root, "human", environment)
+  expect(human.status, human.stderr).toBe(0)
+  const lines = human.stdout.split("\n")
+  for (const [path, problem] of [
+    [missing, "missing"],
+    [unreadable, "unreadable"]
+  ] as const)
+    expect(lines.find((line) => line.includes(path))).toMatch(new RegExp(`rule file ${problem}: .*restore`))
 })
 
 it("reports empty file selection independently of credential presence", async () => {
