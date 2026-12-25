@@ -170,12 +170,12 @@ function departAndResume(action: "disconnect" | "remove", seed = 7, delay = 20) 
   ])
   expect(run.observations.some((frame) => frame.workload?.revision === 90)).toBe(false)
   expect(run.projection.work.some((work) => work.operation === old.operation)).toBe(false)
-  expect(run.projection.global).toEqual({ items: 2, bytes: 12 })
+  expect(run.projection.global).toEqual({ items: 0, bytes: 0 })
   expect(
     run.projection.partitions.map((owner) => [owner.partition, owner.items, owner.bytes]).sort((a, b) => a[0]! - b[0]!)
   ).toEqual([
-    [1, 1, 5],
-    [2, 1, 7]
+    [1, 0, 0],
+    [2, 0, 0]
   ])
   expect(run.projection.dispatch.reviewServiceRequests).toEqual([])
   expect(run.projection.dispatch.running).toEqual([])
@@ -272,7 +272,7 @@ it("resumes after an accepted explicit lifetime without reparenting prequeued ac
     [22, 2],
     [25, 1]
   ])
-  expect(run.projection.global).toEqual({ items: 2, bytes: 12 })
+  expect(run.projection.global).toEqual({ items: 0, bytes: 0 })
   expect(run.projection.dispatch.reviewServiceRequests).toEqual([])
   expect(run.projection.dispatch.running).toEqual([])
   expect(restoreReplay(JSON.parse(JSON.stringify(run.exportReplay()))).observe()).toEqual(run.observe())
@@ -429,7 +429,7 @@ function preparationDeparture(): Run {
       [22, 2],
       [23, 1]
     ])
-    expect(candidate.projection.global).toEqual({ items: 2, bytes: 12 })
+    expect(candidate.projection.global).toEqual({ items: 0, bytes: 0 })
     expect(candidate.projection.dispatch.running).toEqual([])
     expect(candidate.projection.dispatch.reviewServiceRequests).toEqual([])
     expect(candidate.projection.collection.leases).toEqual([])
@@ -677,7 +677,7 @@ it.each([
     ) as number[][]
     expect(native.filter((row) => [97, 98, 99].includes(row[0]!))).toEqual([])
     expect(native.length).toBeLessThan(120)
-    expect(native.at(-1)!.slice(16, 24)).toEqual([2, 12, 1, 5, 1, 7, 0, 0])
+    expect(native.at(-1)!.slice(16, 24)).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
     expect(native).toEqual(lifecycleTrace(departAndResume(action)))
   },
   250000
@@ -690,7 +690,7 @@ it("native shared driver agrees on original preparation completion after departu
   ) as number[][]
   expect(native.filter((row) => [97, 98, 99].includes(row[0]!))).toEqual([])
   expect(native.length).toBeLessThan(120)
-  expect(native.at(-1)!.slice(16, 24)).toEqual([2, 12, 1, 5, 1, 7, 0, 0])
+  expect(native.at(-1)!.slice(16, 24)).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
   expect(native.filter((row) => row[0] === 6 && row[4] === 1 && row[24] === 1)).toHaveLength(1)
   expect(native).toEqual(lifecycleTrace(preparationDeparture()))
 }, 250000)
@@ -706,7 +706,7 @@ it.each([
     }) as number[][]
     expect(emitted.filter((row) => [97, 98, 99].includes(row[0]!))).toEqual([])
     expect(emitted.length).toBeLessThan(120)
-    expect(emitted.at(-1)!.slice(16, 24)).toEqual([2, 12, 1, 5, 1, 7, 0, 0])
+    expect(emitted.at(-1)!.slice(16, 24)).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
     expect(emitted).toEqual(lifecycleTrace(departAndResume(action)))
   },
   WORKLOAD_EMITTED_CONFORMANCE_TIMEOUT_MS
@@ -721,7 +721,7 @@ it(
     ) as number[][]
     expect(emitted.filter((row) => [97, 98, 99].includes(row[0]!))).toEqual([])
     expect(emitted.length).toBeLessThan(120)
-    expect(emitted.at(-1)!.slice(16, 24)).toEqual([2, 12, 1, 5, 1, 7, 0, 0])
+    expect(emitted.at(-1)!.slice(16, 24)).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
     expect(emitted.filter((row) => row[0] === 6 && row[4] === 1 && row[24] === 1)).toHaveLength(1)
     expect(emitted).toEqual(lifecycleTrace(preparationDeparture()))
   },

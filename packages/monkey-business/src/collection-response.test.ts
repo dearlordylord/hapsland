@@ -88,7 +88,7 @@ it("issues independent overlapping contexts and cannot reparent an ended origina
   run.advance({ untilTime: 8 })
   expect(terminal(run)).toHaveLength(1)
   expect(run.projection.collection.leases).toEqual([])
-  expect(run.projection.pendingFindings).toHaveLength(1)
+  expect(run.projection.pendingFindings).toEqual([])
   replayExact(run)
 })
 

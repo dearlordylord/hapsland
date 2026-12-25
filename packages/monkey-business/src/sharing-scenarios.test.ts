@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import { createRun, restoreReplay, type Run, type RunInput } from "./index.ts"
 import { validateSharingControl, type SharingControl, type SharingScope } from "./sharing-controls.ts"
+import { adviceRetainingOutput } from "./advice-retention.fixture.ts"
 
 // Source-only central seam. Shared preparation must route BEFORE allocating
 // unit reservations; joined members must not acquire a second review charge.
@@ -68,7 +69,8 @@ it.each(["owner", "joined"] as const)(
     run.advance({ untilTime: 33, maxEvents: 500 })
     expect(run.observations.filter((f) => f.event.kind === "reviewServiceRequestStarted")).toHaveLength(1)
     expect(run.projection.dispatch.reviewServiceRequests).toEqual([])
-    expect(run.projection.pendingFindings).toHaveLength(1)
+    expect(run.observations.filter((f) => f.event.kind === "submissionTerminal")).toHaveLength(1)
+    expect(run.projection.pendingFindings).toEqual([])
     expect(
       run.observations.some(
         (f) => f.event.kind === "reuseMemberCheck" && f.outputs.some((c) => c.kind === "reuseSetMemberFinding")
@@ -116,7 +118,7 @@ it("the same complete prepared identity in another advicee partition owns a sepa
 })
 
 it("a new matching edit joins actual live advice without a second request or retained charge", () => {
-  const run = createRun(config([edit("a"), edit("a", 10)], 5))
+  const run = createRun({ ...config([edit("a"), edit("a", 10)], 5), outputProfile: adviceRetainingOutput })
   run.advance({ untilTime: 7, maxEvents: 500 })
   expect(run.projection.pendingFindings).toHaveLength(1)
   expect(run.projection.global).toEqual({ items: 1, bytes: 5 })
@@ -129,13 +131,14 @@ it("a new matching edit joins actual live advice without a second request or ret
 })
 
 it("a superseded joined member cannot consume the current owner's finding", () => {
-  const run = createRun(
-    config([
+  const run = createRun({
+    ...config([
       edit("a", 0, "shared", "owner-subject", "owner-input"),
       edit("a", 0, "shared", "member-subject", "old"),
       edit("a", 3, "changed", "member-subject", "new")
-    ])
-  )
+    ]),
+    outputProfile: adviceRetainingOutput
+  })
   run.advance({ untilTime: 2, maxEvents: 500 })
   const captured = member(run, 1)
   run.advance({ untilTime: 33, maxEvents: 800 })
