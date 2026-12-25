@@ -74,6 +74,49 @@ export const ProspectiveFactsSchema = Schema.Struct({
 })
 export type ProspectiveFacts = typeof ProspectiveFactsSchema.Type
 
+export const EditRegistrationRefusalSchema = Schema.Literals([
+  "permit-late",
+  "permit-expired",
+  "permit-rejected",
+  "root-changed"
+])
+export type EditRegistrationRefusal = typeof EditRegistrationRefusalSchema.Type
+
+export const RegistrationCheckSchema = Schema.Literals([
+  "configuration-unreadable",
+  "root-changed",
+  "root-unanswered",
+  "advicee-unmappable",
+  "clock-unrepresentable"
+])
+export type RegistrationCheck = typeof RegistrationCheckSchema.Type
+
+export const RegistrationAttemptSchema = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("admissible"),
+    partition: PositiveNat,
+    lifetime: PositiveNat,
+    started: Nat,
+    deadline: Nat,
+    now: Nat,
+    minimumStarted: Nat,
+    facts: ProspectiveFactsSchema
+  }),
+  Schema.Struct({ status: Schema.Literal("check-failed"), check: RegistrationCheckSchema })
+])
+export type RegistrationAttempt = typeof RegistrationAttemptSchema.Type
+
+export const RefusalCauseSchema = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("admission-denied"), rejection: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("check-refused"), check: RegistrationCheckSchema }),
+  Schema.Struct({
+    kind: Schema.Literal("already-completed"),
+    reason: CompletedEditReasonSchema,
+    report: Schema.Boolean
+  })
+])
+export type RefusalCause = typeof RefusalCauseSchema.Type
+
 export const CleanupFactsSchema = Schema.Struct({
   active: Schema.Boolean,
   dispatcherIdle: Schema.Boolean,
@@ -157,6 +200,7 @@ export const CanonicalProjectionSchema = Schema.suspend(() =>
       Schema.Struct({ tool: Nat, reason: CompletedEditReasonSchema, reported: Schema.Boolean }),
       2048
     ),
+    editRefusals: boundedArray(Schema.Struct({ tool: Nat, reason: EditRegistrationRefusalSchema }), 2048),
     work: boundedArray(
       Schema.Struct({
         partition: Nat,
@@ -322,11 +366,14 @@ export const CanonicalDomainEventSchema = Schema.suspend(() =>
       reason: CompletedEditReasonSchema,
       report: Schema.Boolean
     }),
+    Schema.Struct({ category: Schema.Literal("event"), kind: Schema.Literal("completedEditRemembered") }),
     Schema.Struct({
       category: Schema.Literal("event"),
-      kind: Schema.Literal("completedEditRemembered"),
-      evicted: Schema.optionalKey(Nat)
+      kind: Schema.Literal("editRegistrationRefused"),
+      reason: EditRegistrationRefusalSchema,
+      cause: RefusalCauseSchema
     }),
+    Schema.Struct({ category: Schema.Literal("event"), kind: Schema.Literal("permitReused") }),
     Schema.Struct({
       category: Schema.Literal("event"),
       kind: Schema.Union([Schema.Literal("quietRoundBusy"), Schema.Literal("quietRoundResetRecorded")])
@@ -547,6 +594,11 @@ export const CanonicalPolicyDecisionSchema = Schema.suspend(() =>
       after: CapacityViewSchema
     }),
     Schema.Struct({ category: Schema.Literal("decision"), kind: Schema.Literal("completedEditAbsent") }),
+    Schema.Struct({
+      category: Schema.Literal("decision"),
+      kind: Schema.Literal("refusalClassified"),
+      reason: EditRegistrationRefusalSchema
+    }),
     Schema.Struct({ category: Schema.Literal("decision"), kind: Schema.Literal("quietRoundExpired"), since: Nat }),
     Schema.Struct({ category: Schema.Literal("decision"), kind: Schema.Literal("permitKept") }),
     Schema.Struct({
@@ -865,6 +917,9 @@ export const CanonicalEventSchema = Schema.Union([
     tool: PositiveNat,
     reason: CompletedEditReasonSchema
   }),
+  Schema.Struct({ kind: Schema.Literal("registerEdit"), tool: PositiveNat, attempt: RegistrationAttemptSchema }),
+  Schema.Struct({ kind: Schema.Literal("forgetEditRefusal"), tool: PositiveNat }),
+  Schema.Struct({ kind: Schema.Literal("classifyRefusal"), check: RegistrationCheckSchema }),
   Schema.Struct({
     kind: Schema.Literal("quietRoundTick"),
     partition: PositiveNat,

@@ -111,32 +111,30 @@ describe("edit settings cache", () => {
       const delivery = owner.delivery()
       const original = yield* settings.capture(f.source)
       expect(
-        yield* delivery.registerEditDecision(
-          "agent",
-          "edit",
-          100,
-          15_000,
-          110,
-          DEFAULT_EDIT_PERMIT_LIMITS,
-          DEFAULT_VIRTUAL_ROUND_QUIET_MS,
-          original
-        )
+        yield* delivery.registerEdit("agent", "edit", {
+          status: "measured",
+          startedAt: 100,
+          hostTimeoutMs: 15_000,
+          now: 110,
+          limits: DEFAULT_EDIT_PERMIT_LIMITS,
+          quietMs: DEFAULT_VIRTUAL_ROUND_QUIET_MS,
+          settings: original
+        })
       ).toEqual({ accepted: true })
       yield* TestClock.adjust("5 seconds")
       yield* Effect.promise(() => writeFile(f.rulePath, rule("updated")))
       const updated = yield* settings.capture(f.source)
       expect(updated).not.toBe(original)
       expect(
-        yield* delivery.registerEditDecision(
-          "agent",
-          "edit",
-          120,
-          15_000,
-          130,
-          DEFAULT_EDIT_PERMIT_LIMITS,
-          DEFAULT_VIRTUAL_ROUND_QUIET_MS,
-          updated
-        )
+        yield* delivery.registerEdit("agent", "edit", {
+          status: "measured",
+          startedAt: 120,
+          hostTimeoutMs: 15_000,
+          now: 130,
+          limits: DEFAULT_EDIT_PERMIT_LIMITS,
+          quietMs: DEFAULT_VIRTUAL_ROUND_QUIET_MS,
+          settings: updated
+        })
       ).toEqual({ accepted: true })
       const admission = yield* delivery.admitEdit("agent", "edit", 140, true)
       expect(admission?.settings).toBe(original)

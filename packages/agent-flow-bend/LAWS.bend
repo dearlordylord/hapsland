@@ -31,22 +31,19 @@ law completed_edit_history_starts_empty:
 
 law completed_edit_history_remembers_reason:
   {EditHistory.lookup(7n, EditHistory.State{
-    EditHistory.Completed{7n, EditHistory.Consumed{}, False{}} <> Nil{}}) ==
+    EditHistory.Completed{7n, EditHistory.Consumed{}, False{}} <> Nil{}, Nil{}}) ==
     EditHistory.Seen{EditHistory.Consumed{}, True{}} : EditHistory.Lookup}
 
 law completed_edit_history_reports_once:
   {EditHistory.lookup(7n, EditHistory.mark_reported(7n, EditHistory.State{
-    EditHistory.Completed{7n, EditHistory.Consumed{}, False{}} <> Nil{}})) ==
+    EditHistory.Completed{7n, EditHistory.Consumed{}, False{}} <> Nil{}, Nil{}})) ==
     EditHistory.Seen{EditHistory.Consumed{}, False{}} : EditHistory.Lookup}
 
 law completed_edit_history_records_source_free_id:
   {
-    EditHistory.record(7n, EditHistory.Released{}, EditHistory.initial())
-    == EditHistory.Recorded{
-      EditHistory.State{EditHistory.Completed{7n, EditHistory.Released{}, False{}} <> Nil{}},
-      None{}
-    }
-    : EditHistory.Record
+    EditHistory.complete(7n, EditHistory.Released{}, EditHistory.initial())
+    == EditHistory.State{EditHistory.Completed{7n, EditHistory.Released{}, False{}} <> Nil{}, Nil{}}
+    : EditHistory.State
   }
 
 law completed_edit_history_threshold_branch_evicts_oldest:
@@ -61,18 +58,60 @@ law completed_edit_history_threshold_branch_evicts_oldest:
       } <> EditHistory.Completed{2n, EditHistory.Released{}, False{}} <> Nil{},
       1000n
     )
-    == EditHistory.Recorded{
-      EditHistory.State{
-        EditHistory.Completed{
-          2n,
-          EditHistory.Released{},
-          False{}
-        } <> EditHistory.Completed{9n, EditHistory.Closed{}, False{}} <> Nil{}
-      },
-      Some{1n}
-    }
-    : EditHistory.Record
+    == EditHistory.Completed{
+      2n,
+      EditHistory.Released{},
+      False{}
+    } <> EditHistory.Completed{9n, EditHistory.Closed{}, False{}} <> Nil{}
+    : List<&2, EditHistory.Completed>
   }
+
+law edit_refusal_history_starts_empty:
+  {EditHistory.refusal(7n, EditHistory.initial()) == None{} : Maybe<&2, EditHistory.RefusalReason>}
+
+
+law edit_refusal_replaces_earlier_refusal_as_newest:
+  {EditHistory.refuse(7n, EditHistory.RegistrationRejected{}, EditHistory.State{Nil{},
+      EditHistory.Refusal{7n, EditHistory.RegistrationLate{}} <>
+      EditHistory.Refusal{8n, EditHistory.RegistrationLate{}} <> Nil{}}) ==
+    EditHistory.State{Nil{},
+      EditHistory.Refusal{8n, EditHistory.RegistrationLate{}} <>
+      EditHistory.Refusal{7n, EditHistory.RegistrationRejected{}} <> Nil{}}
+    : EditHistory.State}
+
+
+law edit_refusal_below_threshold_keeps_oldest:
+  {EditHistory.refuse_entries(9n, EditHistory.RegistrationRejected{},
+      EditHistory.Refusal{1n, EditHistory.RegistrationLate{}} <> Nil{}, 255n) ==
+    EditHistory.Refusal{1n, EditHistory.RegistrationLate{}} <>
+      EditHistory.Refusal{9n, EditHistory.RegistrationRejected{}} <> Nil{}
+    : List<&2, EditHistory.Refusal>}
+
+
+law edit_refusal_threshold_branch_evicts_oldest:
+  {EditHistory.refuse_entries(9n, EditHistory.RegistrationRejected{},
+      EditHistory.Refusal{1n, EditHistory.RegistrationLate{}} <>
+      EditHistory.Refusal{2n, EditHistory.RegistrationRootChanged{}} <> Nil{}, 256n) ==
+    EditHistory.Refusal{2n, EditHistory.RegistrationRootChanged{}} <>
+      EditHistory.Refusal{9n, EditHistory.RegistrationRejected{}} <> Nil{}
+    : List<&2, EditHistory.Refusal>}
+
+
+law expired_completion_is_reported_expired:
+  {EditHistory.complete(7n, EditHistory.Expired{}, EditHistory.initial()) ==
+    EditHistory.State{
+      EditHistory.Completed{7n, EditHistory.Expired{}, False{}} <> Nil{},
+      EditHistory.Refusal{7n, EditHistory.RegistrationExpired{}} <> Nil{}}
+    : EditHistory.State}
+
+
+law consumed_completion_clears_refusal:
+  {EditHistory.complete(7n, EditHistory.Consumed{}, EditHistory.State{Nil{},
+      EditHistory.Refusal{7n, EditHistory.RegistrationRootChanged{}} <> Nil{}}) ==
+    EditHistory.State{
+      EditHistory.Completed{7n, EditHistory.Consumed{}, False{}} <> Nil{}, Nil{}}
+    : EditHistory.State}
+
 
 law quiet_round_begins_only_when_quiet:
   {Quiescence.decide(None{}, 100n, 300n, False{}) == Quiescence.Busy{} : Quiescence.Decision}
@@ -1416,6 +1455,217 @@ law canonical_registration_before_round_closure_is_stale_invocation:
       Admission.ProspectiveFacts{True{}, 5000n, 2500n, 150n, 210n, 32n, 4096n}}) ==
     Canonical.Rejected{round_closed_at_200(),
       Canonical.PermitDenied{Admission.StaleInvocation{}}} : Canonical.Step}
+
+def registration_start() -> Canonical.State:
+  Canonical.initial(Ledger.Limits{3n, 100n, 2n, 60n})
+
+
+def registration_with_history(history: EditHistory.State) -> Canonical.State:
+  Canonical.with_history(registration_start(), history)
+
+
+def refused_history(tool: Nat, reason: EditHistory.RefusalReason) -> Canonical.State:
+  registration_with_history(EditHistory.State{Nil{}, EditHistory.Refusal{tool, reason} <> Nil{}})
+
+
+def check_refused(reason: EditHistory.RefusalReason,
+    check: Canonical.RegistrationCheck) -> Canonical.Output:
+  Canonical.EventEstablished{
+    Canonical.EditRegistrationRefused{reason, Canonical.CheckRefused{check}}
+  }
+
+
+def admission_denied(
+  reason: EditHistory.RefusalReason,
+  denial: Canonical.Reason
+) -> Canonical.Output:
+  Canonical.EventEstablished{Canonical.EditRegistrationRefused{reason,
+    Canonical.AdmissionDenied{denial}}}
+
+
+def admitted_registration() -> Canonical.State:
+  Canonical.State{Ledger.initial(Ledger.Limits{3n, 100n, 2n, 60n}), Nil{}, Nil{}, 1n, 1n,
+    Admission.AdmissionState{1n, 1n, 0n, False{}, 0n, 2n,
+      Admission.Permit{1n, 11n, 1n, 100n, 600100n} <> Nil{}} <> Nil{},
+    Dispatch.initial(), CollectionState.initial(), EditHistory.initial()}
+
+
+def timely_registration() -> Canonical.RegistrationAttempt:
+  Canonical.Admissible{1n, 1n, 100n, 600100n, 110n, 0n, permit_facts()}
+
+
+law registration_with_unreadable_configuration_is_remembered_rejected:
+  {
+    Canonical.step(
+      registration_start(),
+      Canonical.RegisterEdit{11n, Canonical.CheckFailed{Canonical.ConfigurationUnreadable{}}}
+    )
+    == Canonical.Advanced{
+      refused_history(11n, EditHistory.RegistrationRejected{}),
+      check_refused(
+        EditHistory.RegistrationRejected{},
+        Canonical.ConfigurationUnreadable{}
+      ) <> Nil{}
+    }
+    : Canonical.Step
+  }
+
+
+law registration_with_changed_root_is_remembered_root_changed:
+  {Canonical.step(registration_start(), Canonical.RegisterEdit{11n,
+      Canonical.CheckFailed{Canonical.RootChanged{}}}) ==
+    Canonical.Advanced{refused_history(11n, EditHistory.RegistrationRootChanged{}),
+      check_refused(EditHistory.RegistrationRootChanged{}, Canonical.RootChanged{}) <> Nil{}}
+    : Canonical.Step}
+
+
+law registration_with_unanswered_root_is_remembered_rejected:
+  {Canonical.step(registration_start(), Canonical.RegisterEdit{11n,
+      Canonical.CheckFailed{Canonical.RootUnanswered{}}}) ==
+    Canonical.Advanced{refused_history(11n, EditHistory.RegistrationRejected{}),
+      check_refused(EditHistory.RegistrationRejected{}, Canonical.RootUnanswered{}) <> Nil{}}
+    : Canonical.Step}
+
+
+law registration_with_unmappable_advicee_is_remembered_rejected:
+  {Canonical.step(registration_start(), Canonical.RegisterEdit{11n,
+      Canonical.CheckFailed{Canonical.AdviceeUnmappable{}}}) ==
+    Canonical.Advanced{refused_history(11n, EditHistory.RegistrationRejected{}),
+      check_refused(EditHistory.RegistrationRejected{}, Canonical.AdviceeUnmappable{}) <> Nil{}}
+    : Canonical.Step}
+
+
+law registration_with_unrepresentable_clock_is_remembered_rejected:
+  {Canonical.step(registration_start(), Canonical.RegisterEdit{11n,
+      Canonical.CheckFailed{Canonical.ClockUnrepresentable{}}}) ==
+    Canonical.Advanced{refused_history(11n, EditHistory.RegistrationRejected{}),
+      check_refused(EditHistory.RegistrationRejected{}, Canonical.ClockUnrepresentable{}) <> Nil{}}
+    : Canonical.Step}
+
+
+law registration_after_window_is_remembered_late:
+  {Canonical.step(registration_start(), Canonical.RegisterEdit{11n,
+      Canonical.Admissible{1n, 1n, 100n, 600100n, 2600n, 0n,
+        Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 2600n, 32n, 4096n}}}) ==
+    Canonical.Advanced{refused_history(11n, EditHistory.RegistrationLate{}),
+      admission_denied(EditHistory.RegistrationLate{},
+        Canonical.PermitDenied{Admission.LateInvocation{}}) <> Nil{}} : Canonical.Step}
+
+
+law registration_under_eviction_floor_is_remembered_rejected:
+  {Canonical.step(registration_start(), Canonical.RegisterEdit{11n,
+      Canonical.Admissible{1n, 1n, 100n, 600100n, 110n, 105n, permit_facts()}}) ==
+    Canonical.Advanced{refused_history(11n, EditHistory.RegistrationRejected{}),
+      admission_denied(EditHistory.RegistrationRejected{},
+        Canonical.PermitDenied{Admission.StaleInvocation{}}) <> Nil{}} : Canonical.Step}
+
+
+law registration_before_round_closure_is_remembered_rejected:
+  {Canonical.step(round_closed_at_200(), Canonical.RegisterEdit{11n,
+      Canonical.Admissible{1n, 1n, 150n, 600150n, 210n, 0n,
+        Admission.ProspectiveFacts{True{}, 5000n, 2500n, 150n, 210n, 32n, 4096n}}}) ==
+    Canonical.Advanced{Canonical.with_history(round_closed_at_200(), EditHistory.State{Nil{},
+        EditHistory.Refusal{11n, EditHistory.RegistrationRejected{}} <> Nil{}}),
+      admission_denied(EditHistory.RegistrationRejected{},
+        Canonical.PermitDenied{Admission.StaleInvocation{}}) <> Nil{}} : Canonical.Step}
+
+
+law registration_over_advicee_limit_is_remembered_rejected:
+  {Canonical.step(registration_start(), Canonical.RegisterEdit{11n,
+      Canonical.Admissible{1n, 1n, 100n, 600100n, 110n, 0n,
+        Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 110n, 0n, 4096n}}}) ==
+    Canonical.Advanced{refused_history(11n, EditHistory.RegistrationRejected{}),
+      admission_denied(EditHistory.RegistrationRejected{}, Canonical.AdviceePermitLimit{}) <> Nil{}}
+    : Canonical.Step}
+
+
+law registration_of_completed_edit_is_remembered_rejected:
+  {
+    Canonical.step(
+      registration_with_history(
+        EditHistory.State{
+          EditHistory.Completed{11n, EditHistory.Expired{}, False{}} <> Nil{},
+          EditHistory.Refusal{11n, EditHistory.RegistrationExpired{}} <> Nil{}
+        }
+      ),
+      Canonical.RegisterEdit{11n, timely_registration()}
+    )
+    == Canonical.Advanced{
+      registration_with_history(
+        EditHistory.State{
+          EditHistory.Completed{11n, EditHistory.Expired{}, True{}} <> Nil{},
+          EditHistory.Refusal{11n, EditHistory.RegistrationRejected{}} <> Nil{}
+        }
+      ),
+      Canonical.EventEstablished{
+        Canonical.EditRegistrationRefused{
+          EditHistory.RegistrationRejected{},
+          Canonical.AlreadyCompleted{EditHistory.Expired{}, True{}}
+        }
+      } <> Nil{}
+    }
+    : Canonical.Step
+  }
+
+
+law admitted_registration_forgets_refusal:
+  {Canonical.step(refused_history(11n, EditHistory.RegistrationLate{}),
+      Canonical.RegisterEdit{11n, timely_registration()}) ==
+    Canonical.Advanced{admitted_registration(),
+      Canonical.EventEstablished{Canonical.PermitIssued{1n, 1n}} <> Nil{}} : Canonical.Step}
+
+
+law pending_registration_reuses_permit_and_forgets_refusal:
+  {Canonical.step(Canonical.with_history(admitted_registration(), EditHistory.State{Nil{},
+        EditHistory.Refusal{11n, EditHistory.RegistrationRootChanged{}} <> Nil{}}),
+      Canonical.RegisterEdit{11n, Canonical.Admissible{1n, 1n, 100n, 600100n, 9000n, 0n,
+        Admission.ProspectiveFacts{True{}, 5000n, 2500n, 100n, 9000n, 32n, 4096n}}}) ==
+    Canonical.Advanced{admitted_registration(),
+      Canonical.EventEstablished{Canonical.PermitReused{}} <> Nil{}} : Canonical.Step}
+
+
+law expired_permit_is_remembered_expired:
+  {Canonical.step(registration_start(),
+      Canonical.RememberCompletedEdit{11n, EditHistory.Expired{}}) ==
+    Canonical.Advanced{registration_with_history(EditHistory.State{
+        EditHistory.Completed{11n, EditHistory.Expired{}, False{}} <> Nil{},
+        EditHistory.Refusal{11n, EditHistory.RegistrationExpired{}} <> Nil{}}),
+      Canonical.EventEstablished{Canonical.CompletedEditRemembered{}} <> Nil{}} : Canonical.Step}
+
+
+law retired_edit_forgets_refusal:
+  {Canonical.step(refused_history(11n, EditHistory.RegistrationLate{}),
+      Canonical.ForgetEditRefusal{11n}) ==
+    Canonical.Advanced{registration_with_history(EditHistory.initial()), Nil{}} : Canonical.Step}
+
+
+law changed_root_check_is_classified_root_changed:
+  {
+    Canonical.step(
+      refused_history(11n, EditHistory.RegistrationLate{}),
+      Canonical.ClassifyRefusal{Canonical.RootChanged{}}
+    )
+    == Canonical.Advanced{
+      refused_history(11n, EditHistory.RegistrationLate{}),
+      Canonical.PolicyDecided{
+        Canonical.RefusalClassified{EditHistory.RegistrationRootChanged{}}
+      } <> Nil{}
+    }
+    : Canonical.Step
+  }
+
+
+law unanswered_root_check_is_classified_rejected:
+  {
+    Canonical.step(registration_start(), Canonical.ClassifyRefusal{Canonical.RootUnanswered{}})
+    == Canonical.Advanced{
+      registration_start(),
+      Canonical.PolicyDecided{
+        Canonical.RefusalClassified{EditHistory.RegistrationRejected{}}
+      } <> Nil{}
+    }
+    : Canonical.Step
+  }
 
 law permit_survives_permission_prompt:
   {Admission.consume(awaiting_permission_permit(), 1n, 11n, 60000100n) ==

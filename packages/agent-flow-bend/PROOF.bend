@@ -18,6 +18,24 @@ def Laws.completed_edit_history_records_source_free_id():
 def Laws.completed_edit_history_threshold_branch_evicts_oldest():
   {==}
 
+def Laws.edit_refusal_history_starts_empty():
+  {==}
+
+def Laws.edit_refusal_replaces_earlier_refusal_as_newest():
+  {==}
+
+def Laws.edit_refusal_below_threshold_keeps_oldest():
+  {==}
+
+def Laws.edit_refusal_threshold_branch_evicts_oldest():
+  {==}
+
+def Laws.expired_completion_is_reported_expired():
+  {==}
+
+def Laws.consumed_completion_clears_refusal():
+  {==}
+
 def Laws.quiet_round_begins_only_when_quiet():
   {==}
 
@@ -1180,6 +1198,54 @@ def Laws.canonical_registration_under_eviction_floor_is_stale_invocation():
   {==}
 
 def Laws.canonical_registration_before_round_closure_is_stale_invocation():
+  {==}
+
+def Laws.registration_with_unreadable_configuration_is_remembered_rejected():
+  {==}
+
+def Laws.registration_with_changed_root_is_remembered_root_changed():
+  {==}
+
+def Laws.registration_with_unanswered_root_is_remembered_rejected():
+  {==}
+
+def Laws.registration_with_unmappable_advicee_is_remembered_rejected():
+  {==}
+
+def Laws.registration_with_unrepresentable_clock_is_remembered_rejected():
+  {==}
+
+def Laws.registration_after_window_is_remembered_late():
+  {==}
+
+def Laws.registration_under_eviction_floor_is_remembered_rejected():
+  {==}
+
+def Laws.registration_before_round_closure_is_remembered_rejected():
+  {==}
+
+def Laws.registration_over_advicee_limit_is_remembered_rejected():
+  {==}
+
+def Laws.registration_of_completed_edit_is_remembered_rejected():
+  {==}
+
+def Laws.admitted_registration_forgets_refusal():
+  {==}
+
+def Laws.pending_registration_reuses_permit_and_forgets_refusal():
+  {==}
+
+def Laws.expired_permit_is_remembered_expired():
+  {==}
+
+def Laws.retired_edit_forgets_refusal():
+  {==}
+
+def Laws.changed_root_check_is_classified_root_changed():
+  {==}
+
+def Laws.unanswered_root_check_is_classified_rejected():
   {==}
 
 def Laws.permit_survives_permission_prompt():

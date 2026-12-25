@@ -38,26 +38,20 @@ export const deliveryOperations = (
     advance: (...args) => roundStart.advance(...args),
     bendTime: (...args) => clock.bendTime(...args),
     bendUpperTime: (...args) => clock.bendUpperTime(...args),
-    dropTool: (...args) => editIdentity.dropTool(...args),
-    finishPermit: (...args) => editIdentity.finishPermit(...args),
     releaseCompletedPermit: (...args) => editAdmission.releaseCompletedPermit(...args),
     expirePermits: (...args) => editAdmission.expirePermits(...args),
     repeatPending: (...args) => editIdentity.repeatPending(...args),
-    checkCompleted: (...args) => editIdentity.checkCompleted(...args),
-    recordRefusal: (...args) => editIdentity.recordRefusal(...args),
-    forgetRefusal: (...args) => editIdentity.forgetRefusal(...args),
+    reportCompleted: (...args) => editIdentity.reportCompleted(...args),
+    forgetEditRefusal: (...args) => editIdentity.forgetEditRefusal(...args),
     toolId: (...args) => editIdentity.toolId(...args)
   })
   const editAdmission = deliveryEditAdmission(state, canonicalOwner, {
-    releaseAdmissionPermit: (...args) => permitRegistration.releaseAdmissionPermit(...args),
     finishPermit: (...args) => editIdentity.finishPermit(...args),
-    nextAdmissionRound: (...args) => permitRegistration.nextAdmissionRound(...args),
     bendTime: (...args) => clock.bendTime(...args),
     checkCompleted: (...args) => editIdentity.checkCompleted(...args),
     startRound: (...args) => roundStart.startRound(...args),
     readAdmissionRoundId: (...args) => submissionPolicy.readAdmissionRoundId(...args),
     isActive: (...args) => stopGate.isActive(...args),
-    dropTool: (...args) => editIdentity.dropTool(...args),
     toolId: (...args) => editIdentity.toolId(...args)
   })
   const stopGate = deliveryStopGate(state, canonicalOwner, {
@@ -114,9 +108,8 @@ export const deliveryOperations = (
     advance: roundStart.advance,
     ensureFromHostTurn: permitRegistration.ensureFromHostTurn,
     registerEdit: permitRegistration.registerEdit,
-    registerEditDecision: permitRegistration.registerEditDecision,
     retireEdit: permitRegistration.retireEdit,
-    rejectEditRegistration: permitRegistration.rejectEditRegistration,
+    retireEditForRoot: permitRegistration.retireEditForRoot,
     admitEdit: editAdmission.admitEdit,
     admitEditObservation: editAdmission.admitEditObservation,
     expirePermits: editAdmission.expirePermits,
@@ -155,10 +148,8 @@ export type ComposedDelivery = ReturnType<typeof deliveryOperations>
 export {
   initialDelivery,
   draftDelivery,
-  assertDeliveryState,
+  reconcileDeliveryState,
   MAX_BACKGROUND_WAITERS,
-  MAX_REGISTRATION_REFUSALS,
-  UNREGISTERED_EDIT_REFUSAL,
   BACKGROUND_WAITER_EXPIRY_MS,
   VIRTUAL_ROUND_QUIET_MS
 } from "./model.ts"
@@ -168,7 +159,8 @@ export type {
   DeliverySurface,
   EditAdmission,
   EditPermit,
-  RegistrationCheckRefusal,
+  EditRegistrationRequest,
+  RootCheck,
   RepeatEditDiagnostic
 } from "./model.ts"
 export { deliveryView } from "./view.ts"

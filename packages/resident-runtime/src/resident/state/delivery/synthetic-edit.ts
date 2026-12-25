@@ -26,7 +26,6 @@ export const deliverySyntheticEdit = (
     startRound,
     readAdmissionRoundId,
     isActive,
-    dropTool,
     toolId
   }: Pick<
     DeliveryPorts,
@@ -37,7 +36,6 @@ export const deliverySyntheticEdit = (
     | "startRound"
     | "readAdmissionRoundId"
     | "isActive"
-    | "dropTool"
     | "toolId"
   >
 ) => {
@@ -57,7 +55,6 @@ export const deliverySyntheticEdit = (
 
   function issueSyntheticPermit(
     partitionId: number,
-    key: string,
     tool: number,
     syntheticNow: number,
     limits: EditPermitLimits
@@ -81,9 +78,7 @@ export const deliverySyntheticEdit = (
       }
     })
     const permit = issued.outputs[0]
-    if (permit?.kind === "permitIssued") return permit
-    dropTool(key)
-    return undefined
+    return permit?.kind === "permitIssued" ? permit : undefined
   }
 
   function consumeSyntheticPermit(
@@ -135,7 +130,7 @@ export const deliverySyntheticEdit = (
     if (checkCompleted(key)) return undefined
     const tool = toolId(key)
     const syntheticNow = bendTime(Math.max(1, now))
-    const permit = issueSyntheticPermit(partitionId, key, tool, syntheticNow, limits)
+    const permit = issueSyntheticPermit(partitionId, tool, syntheticNow, limits)
     if (permit === undefined) return undefined
     const round = consumeSyntheticPermit(partition, partitionId, key, permit, tool, syntheticNow)
     return round === undefined ? undefined : commitSyntheticRound(partition, key, previous, round)
