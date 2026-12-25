@@ -1,4 +1,7 @@
-/** Installed hook definitions. Installers, extensions and README generation consume this catalog. */
+/**
+ * Installed hook definitions. Installers, extensions and README generation consume this catalog;
+ * the resident derives its edit-collect and background-waiter bounds from its timeouts.
+ */
 export type CommandHookEvent = "PreToolUse" | "PostToolUse" | "Stop" | "SubagentStop" | "UserPromptSubmit" | "Interrupt"
 type CommandHookDefinition = {
   readonly event: CommandHookEvent

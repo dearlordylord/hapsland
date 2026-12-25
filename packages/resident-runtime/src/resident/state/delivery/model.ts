@@ -4,12 +4,14 @@ import type { CapacityLedger } from "../capacity/operations.ts"
 import type { CompletedEditReason } from "@hapsland/canonical-policy/canonical/adapter"
 import { DEFAULT_VIRTUAL_ROUND_QUIET_MS } from "@hapsland/runtime-inputs/configuration/types"
 import type { ReviewSettingsSnapshot } from "@hapsland/review-definition/runtime/review-settings"
+import { commandHooks, commandHookTimeoutMs } from "@hapsland/runtime-environment/runtime/hook-catalog"
 
 /** Shared round and source-free handoff state for every agent runtime. */
 export const MAX_BACKGROUND_WAITERS = 64
 export const MAX_REGISTRATION_REFUSALS = 256
 export type EditRegistrationRefusal = "late" | "expired" | "rejected" | "root-changed"
-export const BACKGROUND_WAITER_EXPIRY_MS = 20_000
+/** Backstop for a background hook its host killed, which the host does at the hook timeout. */
+export const BACKGROUND_WAITER_EXPIRY_MS = commandHookTimeoutMs(commandHooks.codex.background)
 export const VIRTUAL_ROUND_QUIET_MS = DEFAULT_VIRTUAL_ROUND_QUIET_MS
 /** Settings retained for an active virtual round, not the round's identity or complete state. */
 export type VirtualRoundSettings = { readonly quietMs: number }
