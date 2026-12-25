@@ -42,7 +42,7 @@ for (const host of ["codex", "claude", "pi"] as const) {
                   tool_name: "Write",
                   tool_input: { file_path: path, content },
                   tool_response: { filePath: path, content, originalFile: null, userModified: false }
-                })
+                }).pipe(Effect.map(({ observation }) => observation))
               : adaptPiDirectEvent({
                   ...privateFields,
                   cwd: root,
@@ -53,7 +53,7 @@ for (const host of ["codex", "claude", "pi"] as const) {
                   details: {
                     patch: `--- item.ts\n+++ item.ts\n@@ -2,1 +2,1 @@\n-export interface Item { value: string }\n+${declaration}\n`
                   }
-                })
+                }).pipe(Effect.map(({ observation }) => observation))
         )
         if (observation === undefined) throw new Error(`${host}: adaptation must succeed`)
         const prepared = await Effect.runPromise(

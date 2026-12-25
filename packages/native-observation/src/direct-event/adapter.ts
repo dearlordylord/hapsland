@@ -1,4 +1,11 @@
-import { captureEditPolicy, captureNativeTarget, type DirectCaptureOptions } from "./capture-policy.ts"
+import {
+  captureEditPolicy,
+  captureNativeTarget,
+  unobserved,
+  type DirectCapture,
+  type DirectCaptureOptions
+} from "./capture-policy.ts"
+import type { ConfigurationError } from "@hapsland/runtime-inputs/configuration/errors"
 import {
   discoverPhysicalWorkingTreeRoot,
   discoverToolTargetRoot,
@@ -17,7 +24,7 @@ import type {
 import type { PostEditLocation, VerifiedPatchHunk } from "./edit-attribution.ts"
 import { changedEnvelope, changedRanges } from "./changed-ranges.ts"
 import { MAX_SOURCE_BYTES } from "./capture.ts"
-import { nativeSelection } from "./selection.ts"
+import { nativeSelection, type EditFilePolicy } from "./selection.ts"
 
 export const MAX_CODEX_COMMAND_BYTES = 65_536
 export const MAX_CODEX_CANDIDATES = 16
@@ -607,20 +614,22 @@ const claudePayload = (event: ClaudeEvent) => {
 const claudeEditOperation = (event: ClaudeEvent, response: NonNullable<ReturnType<typeof record>>) =>
   event.tool_name === "Write" && response.originalFile === null ? "add" : "update"
 /** Claude has no observed turn ID; preserve supplied child identity. */
-export const adaptClaudeDirectEvent = Effect.fn("DirectEvent.adaptClaudeDirectEvent")(function* (
+export const adaptClaudeDirectEvent = Effect.fn("DirectEvent.adaptClaudeDirectEvent")(function* <
+  Policy extends EditFilePolicy = EditFilePolicy
+>(
   value: unknown,
-  options: DirectCaptureOptions = {},
+  options: DirectCaptureOptions<Policy> = {},
   claudeVersion: string = "2.1.218"
-) {
+): Effect.fn.Return<DirectCapture<Policy>, ConfigurationError> {
   const event = record(value)
-  if (!claudeEvent(event)) return undefined
+  if (!claudeEvent(event)) return unobserved
   const payload = claudePayload(event)
-  if (payload === undefined) return undefined
+  if (payload === undefined) return unobserved
   const { input, response, path } = payload
   const root = yield* discoverToolTargetRoot(event.cwd, path).pipe(Effect.option)
-  if (root._tag === "None") return undefined
+  if (root._tag === "None") return unobserved
   const relativePath = relative(root.value.root, root.value.absolutePath).replaceAll(sep, "/")
-  const policy = yield* captureEditPolicy(
+  const { read, policy } = yield* captureEditPolicy(
     options,
     root.value.root,
     claudeAdvicee(event, claudeVersion),
@@ -629,7 +638,7 @@ export const adaptClaudeDirectEvent = Effect.fn("DirectEvent.adaptClaudeDirectEv
   const selection = yield* nativeSelection(
     root.value.root,
     { operation: "update", path: relativePath },
-    policy,
+    read,
     root.value.rootIdentity
   )
   const metadata: NativeEditMetadata = {
@@ -637,27 +646,25 @@ export const adaptClaudeDirectEvent = Effect.fn("DirectEvent.adaptClaudeDirectEv
     rootIdentity: root.value.rootIdentity,
     advicee: claudeAdvicee(event, claudeVersion),
     candidates: [{ position: 0, operation: claudeEditOperation(event, response), path: relativePath, selection }],
-    ...(policy.status === "skipped-other-root" ? { admission: policy.status } : {})
+    ...(read.status === "skipped-other-root" ? { admission: read.status } : {})
   }
-  options.observeNative?.(metadata)
-  if (selection.status !== "selected") return undefined
-  const content = yield* captureNativeTarget(metadata, relativePath, root.value.absolutePath, options)
-  if (content === undefined) return undefined
-
-  const change = verifiedClaudeChange(event, input, response, path, relativePath, content.text)
-  if (change === undefined) {
-    options.observeNative?.({
-      ...metadata,
-      diagnostic: { stage: "observation", code: "attribution-unavailable", args: {} }
-    })
-    return undefined
-  }
-  return Object.freeze({
-    nativeMetadata: [metadata],
-    root: root.value.root,
-    rootIdentity: root.value.rootIdentity,
-    advicee: claudeAdvicee(event, claudeVersion),
-    candidates: Object.freeze([Object.freeze({ ...change.candidate, path: relativePath })]),
-    ...claudeHunkEvidence(relativePath, content.contentHash, change.verifiedHunks)
-  } satisfies DirectObservation)
+  if (selection.status !== "selected") return { observation: undefined, metadata, policy }
+  const captured = yield* captureNativeTarget(
+    metadata,
+    { relativePath, absolutePath: root.value.absolutePath },
+    options.captureHooks,
+    (content): DirectObservation | undefined => {
+      const change = verifiedClaudeChange(event, input, response, path, relativePath, content.text)
+      if (change === undefined) return undefined
+      return Object.freeze({
+        nativeMetadata: [metadata],
+        root: root.value.root,
+        rootIdentity: root.value.rootIdentity,
+        advicee: claudeAdvicee(event, claudeVersion),
+        candidates: Object.freeze([Object.freeze({ ...change.candidate, path: relativePath })]),
+        ...claudeHunkEvidence(relativePath, content.contentHash, change.verifiedHunks)
+      })
+    }
+  )
+  return { ...captured, policy }
 })
