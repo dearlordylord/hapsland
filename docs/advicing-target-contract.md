@@ -264,7 +264,7 @@ The installed Claude `PostToolUse` hook also collects current advice within its
 safe synchronous deadline. If no eligible advice is ready, it returns quietly
 and leaves later opportunities to another synchronous edit response or Stop.
 Stop remains a safety net for late findings. The synchronous collection bound
-remains approximately 3.9 seconds and does not guarantee a result. Advisory output is the
+is about 3.5 seconds (the five-second host timeout less 1.5 seconds) and does not guarantee a result. Advisory output is the
 default. A synchronous `block-current-findings` response requires a user-owned
 opt-in captured in the edit settings snapshot; project policy may narrow it to
 advisory. For ordinary collection, findings from an accepted edit become ready

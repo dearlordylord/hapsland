@@ -108,7 +108,7 @@ it.effect("changes the native idle deadline on execution and removes its timeout
     const editDeadline = port.setIdleTimeout(EDIT_REQUEST_DEADLINE_MS)
     expect(accepted.timeout).toBe(4_000)
     yield* editDeadline
-    expect(accepted.timeout).toBe(3_900)
+    expect(accepted.timeout).toBe(3_500)
     expect(accepted.listenerCount("timeout")).toBe(1)
     yield* port.close
     expect(accepted.closed).toBe(true)

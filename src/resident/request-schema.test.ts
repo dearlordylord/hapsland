@@ -131,9 +131,9 @@ describe("exact resident request alternatives", () => {
       }
     }
     expect(decode(claude)).toBeDefined()
-    for (const waitMs of [0, 3_900])
+    for (const waitMs of [0, 3_500])
       expect(decode({ ...claude, requestRoute: "edit", operation: "admit-and-collect", waitMs })).toBeDefined()
-    for (const waitMs of [-1, 3_901, 1.5])
+    for (const waitMs of [-1, 3_501, 1.5])
       expect(decode({ ...claude, requestRoute: "edit", operation: "admit-and-collect", waitMs })).toBeUndefined()
   })
   it("validates credential byte bounds/generations and exact controlled dispatch", () => {
