@@ -1,7 +1,7 @@
 import * as Flag from "effect/cli/Flag"
 import type * as Command from "effect/cli/Command"
 import { switchFlag, valueFlag } from "@hapsland/runtime-environment/runtime/argument-flags"
-import { MAX_HOST_TIMEOUT_MS } from "@hapsland/resident-transport/resident/protocol"
+import { MAX_HOST_TIMEOUT_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 
 export const hookArgumentFlags = {
   "codex-hook": switchFlag("codex-hook"),
@@ -20,7 +20,7 @@ export const hookArgumentFlags = {
   "review-tool-composed-owned": valueFlag("review-tool-composed-owned").pipe(Flag.withHidden),
   "claude-version": valueFlag("claude-version").pipe(Flag.withHidden),
   "codex-version": valueFlag("codex-version").pipe(Flag.withHidden),
-  "pre-edit-host-timeout-ms": Flag.Int("pre-edit-host-timeout-ms").pipe(
+  "host-timeout-ms": Flag.Int("host-timeout-ms").pipe(
     Flag.filter(
       (value) => value > 0 && value <= MAX_HOST_TIMEOUT_MS,
       () => "a positive host timeout in milliseconds"

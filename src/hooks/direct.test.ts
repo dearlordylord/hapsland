@@ -1,6 +1,6 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import type * as FileSystem from "effect/FileSystem"
-import { ConfigProvider, Effect, Layer } from "effect"
+import { Clock, ConfigProvider, Effect, Layer } from "effect"
 import { beforeEach, expect, it, vi } from "vitest"
 import { makeDirectHookDispatch } from "../../packages/hook-runtime/src/hooks/direct.ts"
 import { ResidentStartup, type CollectedAdvice } from "@hapsland/resident-transport/resident/client"
@@ -49,11 +49,6 @@ vi.mock("@hapsland/activity-observation/activity/status", async (original) => ({
 vi.mock("@hapsland/activity-observation/activity/demo-trace", () => ({
   recordDemoTraceEffect: (...args: unknown[]) => Effect.sync(() => ports.trace(...args))
 }))
-vi.mock("@hapsland/resident-transport/resident/hook-clock", () => ({
-  get hookMonotonicMillis() {
-    return Effect.sync(() => ports.now())
-  }
-}))
 
 const observation: DirectObservation = {
   root: "/fixture",
@@ -98,9 +93,21 @@ const startup = Layer.succeed(
     diagnostic: unused
   })
 )
+const system = Clock.Clock.defaultValue()
+const portsMonotonicNanos = () => BigInt(ports.now()) * 1_000_000n
+const clock: Clock.Clock = {
+  currentTimeMillisUnsafe: () => system.currentTimeMillisUnsafe(),
+  currentTimeNanosUnsafe: () => system.currentTimeNanosUnsafe(),
+  currentTimeMillis: system.currentTimeMillis,
+  currentTimeNanos: system.currentTimeNanos,
+  sleep: (duration) => system.sleep(duration),
+  monotonicTimeNanosUnsafe: portsMonotonicNanos,
+  monotonicTimeNanos: Effect.sync(portsMonotonicNanos)
+}
 const run = <A, E>(task: Effect.Effect<A, E, ResidentStartup | FileSystem.FileSystem>) =>
   Effect.runPromise(
     task.pipe(
+      Effect.provideService(Clock.Clock, clock),
       Effect.provide(startup),
       Effect.provide(NodeFileSystem.layer),
       Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ REVIEW_DEMO_BUDGET_PATH: "/trace" })))

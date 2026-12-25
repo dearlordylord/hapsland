@@ -631,7 +631,7 @@ describe("public Codex installation operations", async () => {
     const previewCommand = (preview.proposal as { ownedChanges: { hook: { handlers: Array<{ command: string }> } } })
       .ownedChanges.hook.handlers[0]?.command
     expect(previewCommand).toBe(
-      `${shellQuote(bunExecutable())} ${shellQuote(quotedEntrypoint)} --codex-hook --controlled-writer --composed-edit-hook --review-tool-owned=codex-v1`
+      `${shellQuote(bunExecutable())} ${shellQuote(quotedEntrypoint)} --codex-hook --controlled-writer --composed-edit-hook --host-timeout-ms=10000 --review-tool-owned=codex-v1`
     )
     expect(JSON.stringify((preview.proposal as { ownedChanges: unknown }).ownedChanges)).not.toContain("keep me")
     expect(readFileSync(join(home, "config.toml"), "utf8")).not.toContain("hooks = true")

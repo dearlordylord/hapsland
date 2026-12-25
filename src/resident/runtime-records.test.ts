@@ -11,7 +11,7 @@ import { advicee } from "@hapsland/build-tooling/test-support/test-fixtures"
 import { TYPE_INPUT_CONTRACT } from "@hapsland/review-definition/rules/targets"
 import { makeResidentState, MAX_PARTITION_IDENTITIES } from "@hapsland/resident-runtime/resident/capacity"
 import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
-import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 import {
   DEFAULT_EDIT_PERMIT_LIMITS,
   DEFAULT_VIRTUAL_ROUND_QUIET_MS

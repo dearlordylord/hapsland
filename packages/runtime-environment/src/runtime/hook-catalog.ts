@@ -13,15 +13,7 @@ type CommandHookDefinition = {
   readonly purpose: string
 }
 const PRE_EDIT_HOOK_TIMEOUT_SECONDS = 15
-/**
- * How long a pre-edit permit waits for its edit. It spans the host's permission prompt, so an edit
- * the user approves minutes later is still reviewed; a 30 s lifetime lost those reviews. The cost
- * falls on edits that never run: until expiry an abandoned permit counts against the permit
- * limits, makes its advicee's finish wait its full budget, and keeps an idle resident running.
- * Claude retires such permits at Interrupt and Stop; Codex and Pi have no such signal (#306).
- */
-export const EDIT_PERMIT_EXPIRY_MS = 600_000
-const preEditHostTimeoutFlag = (timeoutMs: number) => `--pre-edit-host-timeout-ms=${timeoutMs}`
+const hostTimeoutFlag = (timeoutMs: number) => `--host-timeout-ms=${timeoutMs}`
 export const hostVersionFlag = (runtime: keyof typeof commandHooks, version: string) =>
   `--${runtime}-version=${version}`
 export const installedHostVersion = (runtime: keyof typeof commandHooks, group: unknown): string | undefined =>
@@ -144,7 +136,7 @@ export const commandHookEvents = (runtime: keyof typeof commandHooks, hostVersio
 
 const PI_HOOK_TIMEOUT_MS = 7_000
 export const piHookCommand = {
-  flags: ["--pi-hook", preEditHostTimeoutFlag(PI_HOOK_TIMEOUT_MS)],
+  flags: ["--pi-hook", hostTimeoutFlag(PI_HOOK_TIMEOUT_MS)],
   timeoutMs: PI_HOOK_TIMEOUT_MS
 } as const
 export const piHooks = {
@@ -180,7 +172,7 @@ export function commandHookFlags(
 ): string[] {
   const flags = [...definition.flags]
   if (controlledReviewer) flags.splice(definition.ownership === "edit" ? 1 : flags.length, 0, "--controlled-reviewer")
-  if (definition.event === "PreToolUse") flags.push(preEditHostTimeoutFlag(definition.timeout * 1000))
+  flags.push(hostTimeoutFlag(definition.timeout * 1000))
   return flags
 }
 

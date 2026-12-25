@@ -36,6 +36,10 @@
       "types": "./dist/runtime/hook-catalog.d.ts",
       "default": "./dist/runtime/hook-catalog.js"
     },
+    "./runtime/hook-timing": {
+      "types": "./dist/runtime/hook-timing.d.ts",
+      "default": "./dist/runtime/hook-timing.js"
+    },
     "./runtime/hook-invocation": {
       "types": "./dist/runtime/hook-invocation.d.ts",
       "default": "./dist/runtime/hook-invocation.js"
