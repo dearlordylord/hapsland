@@ -24,7 +24,10 @@ export default defineConfig({
   test: {
     reporters: ["default", join(repositoryRoot, "scripts/test-harness/immediate-errors.mjs")],
     testTimeout: UNIT_TEST_TIMEOUT_MS,
-    setupFiles: [join(repositoryRoot, "scripts/test-harness/setup.mts")],
+    setupFiles: [
+      join(repositoryRoot, "scripts/test-harness/setup.mts"),
+      join(repositoryRoot, "scripts/test-harness/resident-isolation.mts")
+    ],
     provide: { harnessInventory: inventoryTestHarness(repositoryRoot, selectedFiles) },
     ...testDiscovery(selectedFiles, nodeMtsTestFiles(repositoryRoot)),
     coverage: {
