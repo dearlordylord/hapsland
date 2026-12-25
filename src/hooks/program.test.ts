@@ -1,5 +1,8 @@
 import { ResidentUpdateNotice } from "@hapsland/resident-transport/resident/client"
 import * as Effect from "effect/Effect"
+import { writeFile } from "node:fs/promises"
+import { join } from "node:path"
+import { makeReviewGitFixture } from "@hapsland/build-tooling/test-support/test-fixtures"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { runHookProgram } from "../../packages/hook-runtime/src/hooks/program.ts"
 import { parseHookArguments } from "@hapsland/hook-runtime/hooks/command"
@@ -10,6 +13,7 @@ const ports = vi.hoisted(() => ({
   composed: vi.fn(),
   pi: vi.fn(),
   adaptClaude: vi.fn(),
+  policy: vi.fn(),
   claude: vi.fn(),
   codex: vi.fn(),
   ready: vi.fn(),
@@ -17,19 +21,27 @@ const ports = vi.hoisted(() => ({
   retire: vi.fn(),
   submit: vi.fn()
 }))
-vi.mock("node:fs", async (original) => ({ ...(await original<typeof import("node:fs")>()), readFileSync: ports.input }))
+vi.mock("node:fs", async (original) => {
+  const actual = await original<typeof import("node:fs")>()
+  return {
+    ...actual,
+    readFileSync: (...args: Parameters<typeof actual.readFileSync>) =>
+      args[0] === 0 ? ports.input(...args) : actual.readFileSync(...args)
+  }
+})
 vi.mock("../../packages/hook-runtime/src/pi/transport.ts", () => ({ runPiHook: ports.pi }))
 vi.mock("@hapsland/native-observation/direct-event/adapter", () => ({ adaptClaudeDirectEvent: ports.adaptClaude }))
-vi.mock("@hapsland/resident-transport/resident/client", async () => {
+vi.mock("@hapsland/resident-transport/resident/client", async (original) => {
   const Context = await import("effect/Context")
   class ResidentUpdateNotice extends Context.Service<
     ResidentUpdateNotice,
     { readonly eligible: boolean; readonly record: Effect.Effect<void> }
   >()("hapsland/ResidentUpdateNotice") {}
   return {
+    ...(await original<typeof import("@hapsland/resident-transport/resident/client")>()),
     ResidentUpdateNotice,
     residentStartupLayer: (await import("effect/Layer")).empty,
-    readComposedEditPolicyEffect: () => Effect.succeed({ status: "refused", reason: "resident-unavailable" })
+    readComposedEditPolicyEffect: (...args: unknown[]) => ports.policy(...args)
   }
 })
 vi.mock("../../packages/hook-runtime/src/hooks/direct.ts", () => ({
@@ -66,6 +78,7 @@ beforeEach(() => {
   ports.composed.mockReturnValue(Effect.void)
   ports.pi.mockReturnValue(Effect.succeed({ status: "empty" }))
   ports.adaptClaude.mockReturnValue(Effect.succeed(undefined))
+  ports.policy.mockReturnValue(Effect.succeed({ status: "refused", reason: "resident-unavailable" }))
   ports.claude.mockReturnValue(Effect.succeed({ channel: "claude" }))
   ports.codex.mockReturnValue(Effect.succeed({ handled: true, output: { channel: "codex" } }))
   ports.ready.mockReturnValue(false)
@@ -134,6 +147,58 @@ it("routes direct Claude with its checked observation", async () => {
   )
   expect(ports.write).toHaveBeenCalledWith('{"channel":"claude"}\n', expect.any(Number))
 })
+it.each([
+  { case: "an attributed edit", source: "export interface Item { value: number }\n", attributed: true },
+  { case: "an edit whose source no longer matches", source: "export interface Other {}\n", attributed: false }
+])(
+  "hands Claude's registered policy and final native metadata to dispatch for $case",
+  async ({ source, attributed }) => {
+    const actual = await vi.importActual<typeof import("@hapsland/native-observation/direct-event/adapter")>(
+      "@hapsland/native-observation/direct-event/adapter"
+    )
+    ports.adaptClaude.mockImplementation(actual.adaptClaudeDirectEvent)
+    const root = await makeReviewGitFixture()
+    const path = join(root, "types.ts")
+    await writeFile(path, source)
+    const registered = {
+      filePolicy: { includes: ["**/*"], excludes: [] },
+      credentialEnvVar: "FIXTURE_CREDENTIAL",
+      sessionAnalytics: true
+    }
+    ports.policy.mockReturnValue(Effect.succeed({ status: "policy", policy: registered }))
+    ports.input.mockReturnValue(
+      JSON.stringify({
+        hook_event_name: "PostToolUse",
+        cwd: root,
+        session_id: "session-a",
+        tool_use_id: "tool-a",
+        tool_name: "Edit",
+        tool_input: { file_path: path, old_string: "value: string", new_string: "value: number", replace_all: false },
+        tool_response: {
+          filePath: path,
+          oldString: "value: string",
+          newString: "value: number",
+          originalFile: "export interface Item { value: string }\n",
+          replaceAll: false,
+          userModified: false
+        }
+      })
+    )
+    await run(["--claude-hook", "--composed-edit-hook", "--claude-version=2.1.293"])
+    const [observation, , , , , editPolicy, deliveryCwd, metadata] = ports.claude.mock.calls[0]!
+    expect(observation === undefined).toBe(!attributed)
+    expect(editPolicy).toEqual(registered)
+    expect(deliveryCwd).toBe(root)
+    expect(metadata).toEqual({
+      root,
+      rootIdentity: expect.any(Object),
+      advicee: expect.objectContaining({ agentRuntime: "claude-code", toolUseId: "tool-a" }),
+      candidates: [{ position: 0, operation: "update", path: "types.ts", selection: { status: "selected" } }],
+      ...(attributed ? {} : { diagnostic: { stage: "observation", code: "attribution-unavailable", args: {} } })
+    })
+    expect(ports.retire).toHaveBeenCalledTimes(attributed ? 0 : 1)
+  }
+)
 it("routes direct Codex with its explicit supported version", async () => {
   await run(["--codex-hook", "--composed-edit-hook", "--codex-version=0.156.0"])
   expect(ports.codex).toHaveBeenCalledWith(
