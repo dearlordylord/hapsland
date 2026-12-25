@@ -4,7 +4,10 @@ import { captureWorkspaceBytes, analysisWorkspaceBytes } from "../../work-owners
 import { recordActivity } from "@hapsland/activity-observation/activity/status"
 import * as Effect from "effect/Effect"
 import * as Cause from "effect/Cause"
-import { type PreparationDiagnostic } from "@hapsland/review-definition/direct-event/model"
+import {
+  incompleteObservationReasons,
+  type PreparationDiagnostic
+} from "@hapsland/review-definition/direct-event/model"
 import { prepareObservation, type PreparedObservation } from "@hapsland/review-execution/direct-event/pipeline"
 import { MAX_IPC_FRAME_BYTES } from "@hapsland/resident-transport/resident/protocol"
 import { ResidentAdapterError } from "../../adapter-error.ts"
@@ -181,7 +184,12 @@ export const prepareCandidate = Effect.fn("ResidentRuntime.prepareCandidate")(
           root: context.job.observation.root,
           advicee: context.job.observation.advicee,
           lifetime: context.deps.lifetime,
-          stage: prepared.observation.status === "incomplete" ? "incomplete" : "skipped"
+          ...(prepared.observation.status === "incomplete"
+            ? {
+                stage: "incomplete" as const,
+                incompleteReasons: incompleteObservationReasons(prepared.observation.outcomes)
+              }
+            : { stage: "skipped" as const })
         })
       }
       return ready
