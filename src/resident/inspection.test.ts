@@ -15,6 +15,7 @@ import * as inspectionStorage from "@hapsland/inspection-records/inspection/stor
 import { nativeDeferred } from "@hapsland/build-tooling/test-support/native-deferred"
 import type { ResidentReviewExecutionContext } from "@hapsland/resident-transport/resident/protocol"
 import type { InspectionRecord } from "@hapsland/inspection-records/inspection/contract"
+import { readActivity } from "@hapsland/activity-observation/activity/status"
 
 describe("resident inspection capture", () => {
   it("records Bend parse refusal without a memory rejection or provider request", async () => {
@@ -308,8 +309,10 @@ describe("resident inspection capture", () => {
           )
       }
     })
+    const activityPath = join(root, "activity")
     const dispatch: ResidentReviewExecutionContext = {
       statePath: join(root, "consent"),
+      activityPath,
       userConfigPath: join(root, "absent-user"),
       credential: null,
       controlled: {
@@ -333,6 +336,100 @@ describe("resident inspection capture", () => {
     expect(fates[0]?.correlation.evaluationId).toBe(fates[1]?.correlation.evaluationId)
     expect(records.filter((record) => record.fact.kind === "agent-message")).toHaveLength(0)
     expect(records.filter((record) => record.fact.kind === "model-input")).toHaveLength(1)
+    const expiredFate = fates[1]?.fact
+    if (expiredFate?.kind !== "finding-fate" || expiredFate.payload.status !== "available")
+      throw new Error("missing expired finding ids")
+    expect(
+      readActivity({
+        statePath: activityPath,
+        root,
+        sessionId: observation.advicee.sessionId,
+        resident: { available: true, lifetime: server.lifetime }
+      })
+    ).toMatchObject({ expiredBeforeDelivery: { findings: expiredFate.payload.findingIds.length } })
+  })
+
+  it("ends a handed-off finding's retention as delivered rather than expired", async () => {
+    const root = await makeGitFixture()
+    await put(root, "type.ts", "type OrderCount = number;\n")
+    await writeFile(
+      join(root, ".hapsland.jsonc"),
+      JSON.stringify({ version: 1, rules: connectDefaultRuleFixture(root), sessionInspection: true })
+    )
+    let clock = 1000
+    const retained = nativeDeferred<void>()
+    const ended = nativeDeferred<void>()
+    const store = makeInspectionStorage(join(root, "inspection"), { retentionMs: 86400000, storageBytes: 1048576 })
+    const server = await acquireResidentFixture(residentPaths(join(root, "runtime")), () => clock, {
+      inspectionPersistence: {
+        write: (record, encoded, publication) =>
+          store.write(record, encoded, publication).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                if (record.fact.kind !== "finding-fate") return
+                if (record.fact.fate === "retained") retained.resolve()
+                if (record.fact.fate === "expired" || record.fact.fate === "discarded") ended.resolve()
+              })
+            )
+          )
+      }
+    })
+    const activityPath = join(root, "activity")
+    const dispatch: ResidentReviewExecutionContext = {
+      statePath: join(root, "consent"),
+      activityPath,
+      userConfigPath: join(root, "absent-user"),
+      credential: null,
+      controlled: {
+        answers: Object.fromEntries(
+          configuredRules.map((rule, index) => [rule.id, { _tag: "Probability", probability: index === 0 ? 0.9 : 0 }])
+        )
+      }
+    }
+    const observation = await Effect.runPromise(adaptCodexDirectEvent(addEvent(root)))
+    if (!observation) throw new Error("missing observation")
+    expect((await Effect.runPromise(server.admit(observation, dispatch, true))).status).toBe("accepted")
+    await Effect.runPromise(server.whenIdle())
+    await retained.promise
+    const collect = () =>
+      Effect.runPromise(
+        server.handle({
+          requestRoute: "shared",
+          operation: "collect",
+          lifetime: server.lifetime,
+          root,
+          advicee: observation.advicee,
+          dispatch,
+          mode: "ordinary",
+          composed: true
+        })
+      )
+    const delivered = await collect()
+    if (delivered.status !== "advice") throw new Error("missing advice")
+    expect((await Effect.runPromise(server.beginComposedSubmission(delivered.token, "edit"))).status).toBe("submitting")
+    expect((await Effect.runPromise(server.acknowledge(delivered.token))).status).toBe("acknowledged")
+    expect((await Effect.runPromise(server.finalize(delivered.token))).status).toBe("finalized")
+    clock += PENDING_ADVICE_EXPIRY_MS
+    expect((await collect()).status).toBe("empty")
+    await ended.promise
+    const { records } = await Effect.runPromise(store.snapshot())
+    const fates = records.flatMap((record) =>
+      record.fact.kind === "finding-fate" && record.fact.fate !== "suppressed" ? [record.fact] : []
+    )
+    expect(fates).toMatchObject([
+      { fate: "retained", reason: "pending-advice" },
+      { fate: "current", reason: "revalidated-current" },
+      { fate: "discarded", reason: "delivery-finalized" }
+    ])
+    expect(records.filter((record) => record.fact.kind === "agent-message")).toHaveLength(1)
+    expect(
+      readActivity({
+        statePath: activityPath,
+        root,
+        sessionId: observation.advicee.sessionId,
+        resident: { available: true, lifetime: server.lifetime }
+      })
+    ).toMatchObject({ expiredBeforeDelivery: { findings: 0 } })
   })
 
   it("continues the clear type review while recording incomplete and inapplicable paths", async () => {
