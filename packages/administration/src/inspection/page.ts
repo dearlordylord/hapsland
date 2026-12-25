@@ -1,10 +1,22 @@
 import { inspectionFavicon, inspectionProductIcon } from "./brand.ts"
 import { createHash } from "node:crypto"
+import type { InspectionEditPolicyRefusalReason } from "@hapsland/inspection-records/inspection/contract"
 
 export const defaultInspectionFilters = Object.freeze({ search: "", hideUnreviewed: true, identity: "", outcome: "" })
+const editPolicyRefusalLabels: Readonly<Record<typeof InspectionEditPolicyRefusalReason.Type, string>> = {
+  "permit-missing": "No pre-edit (PreToolUse) registration for this edit",
+  "permit-late": "Pre-edit hook registered too late (host was slow)",
+  "permit-expired": "Pre-edit registration expired before the edit finished (usually a long permission prompt)",
+  "permit-rejected": "Resident refused the pre-edit registration (pending limit, closed round, clock or repeated call)",
+  "root-changed": "Repository root changed after the pre-edit hook found it",
+  "resident-unavailable": "No resident was listening when the edit finished",
+  "resident-unreachable": "Resident was running but did not answer in time",
+  "resident-replaced": "Resident was being replaced, or its hook contract differs from the installed hooks"
+}
 
 const script = `
 const defaultFilters = ${JSON.stringify(defaultInspectionFilters)};
+const editPolicyRefusalLabels = ${JSON.stringify(editPolicyRefusalLabels)};
 const list = document.querySelector('#edits');
 const detail = document.querySelector('#detail');
 const files = document.querySelector('#files');
@@ -394,16 +406,7 @@ function diagnosticLabel(diagnostic) {
     'projection-invalid': 'The evidence graph does not match the review input contract',
     'request-invalid': 'The assembled provider request is invalid'
   })[args.reason] || args.reason;
-  else if (diagnostic.code === 'edit-policy-unavailable') details = ({
-    'permit-missing': 'No pre-edit (PreToolUse) registration for this edit',
-    'permit-late': 'Pre-edit hook registered too late (host was slow)',
-    'permit-expired': 'Pre-edit registration expired before the edit finished (usually a long permission prompt)',
-    'permit-rejected': 'Resident refused the pre-edit registration (pending limit, closed round, clock or repeated call)',
-    'root-changed': 'Repository root changed after the pre-edit hook found it',
-    'resident-unavailable': 'No resident was listening when the edit finished',
-    'resident-unreachable': 'Resident was running but did not answer in time',
-    'resident-replaced': 'Resident was being replaced, or its hook contract differs from the installed hooks'
-  })[args.reason] || args.reason;
+  else if (diagnostic.code === 'edit-policy-unavailable') details = editPolicyRefusalLabels[args.reason] || args.reason;
   else if (diagnostic.code === 'capture-budget-limit') details = args.resource + ': used ' + args.used + ', requested ' + args.requested + ', limit ' + args.limit;
   else if (diagnostic.code === 'preparation-resource-refused') details = args.phase + ': requested ' + args.requestedBytes + ' bytes' + (args.constraint ? '; constraint ' + args.constraint : '');
   else if (args.reason !== undefined) details = args.reason === 'unknown' ? 'precise cause not observed' : args.reason;

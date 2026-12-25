@@ -3,8 +3,7 @@ import type { makeResidentInspection } from "../inspection/observer.ts"
 import {
   type NativeEditMetadata,
   type DirectObservation,
-  type DirectAdvicee,
-  type ResidentEditPolicyRefusalReason
+  type DirectAdvicee
 } from "@hapsland/native-observation/direct-event/observation"
 import { packageBuildIdentity } from "@hapsland/runtime-environment/runtime/package-runtime"
 import { inspectionSourceId } from "@hapsland/inspection-records/inspection/contract"
@@ -39,7 +38,7 @@ import {
   type ResidentResponse,
   type CollectionMode
 } from "@hapsland/resident-transport/resident/protocol"
-import type { EditRegistrationRefusal } from "../state/delivery/operations.ts"
+import { type RegistrationCheckRefusal, UNREGISTERED_EDIT_REFUSAL } from "../state/delivery/operations.ts"
 import type { Scope } from "effect"
 import { Ref } from "effect"
 import * as Fiber from "effect/Fiber"
@@ -384,7 +383,7 @@ const residentHandleRelease = Effect.fn("ResidentRuntime.handle.release")(functi
 
 type PreEditRoot =
   | { readonly status: "current"; readonly snapshot: ReviewSettingsSnapshot }
-  | { readonly status: "refused"; readonly refusal: Extract<EditRegistrationRefusal, "root-changed" | "rejected"> }
+  | { readonly status: "refused"; readonly refusal: RegistrationCheckRefusal }
 const rootChanged: PreEditRoot = { status: "refused", refusal: "root-changed" }
 const residentPreEditRoot = Effect.fn("ResidentRuntime.preEditRoot")(function* (
   deps: Dependencies,
@@ -393,7 +392,7 @@ const residentPreEditRoot = Effect.fn("ResidentRuntime.preEditRoot")(function* (
 ): Effect.fn.Return<PreEditRoot> {
   const discovered = yield* discoverPhysicalWorkingTreeRoot(root).pipe(Effect.result)
   if (discovered._tag === "Failure")
-    return gitDidNotAnswer(discovered.failure) ? { status: "refused", refusal: "rejected" } : rootChanged
+    return gitDidNotAnswer(discovered.failure) ? { status: "refused", refusal: "permit-rejected" } : rootChanged
   if (discovered.success.root !== root) return rootChanged
   const snapshot =
     settings.rootIdentity === undefined
@@ -433,7 +432,7 @@ const residentRegisterEdit = Effect.fn("ResidentRuntime.registerEdit")(function*
   const identity = editPermitIdentity(request.root, request.advicee)
   const capture = yield* residentRegistrationSettings(deps, request, group)
   if (capture === undefined) {
-    yield* deps.residentComposedDelivery.rejectEditRegistration(group, identity, "rejected")
+    yield* deps.residentComposedDelivery.rejectEditRegistration(group, identity, "permit-rejected")
     return residentResponse({ status: "rejected-stale", reason: "InvalidConfiguration" })
   }
   const preEditRoot = yield* residentPreEditRoot(deps, request.root, capture)
@@ -632,14 +631,6 @@ const residentRequestLifetime = Effect.fn("ResidentRuntime.requestLifetime")(fun
   return undefined
 })
 
-const editPolicyRefusalReasons = {
-  missing: "permit-missing",
-  late: "permit-late",
-  expired: "permit-expired",
-  rejected: "permit-rejected",
-  "root-changed": "root-changed"
-} as const satisfies Record<"missing" | EditRegistrationRefusal, ResidentEditPolicyRefusalReason>
-
 const residentHandleEditPolicy = Effect.fn("ResidentRuntime.handle.edit-policy")(function* (
   deps: Dependencies,
   request: Extract<ResidentRequest, { operation: "recipient-root" | "edit-policy" }>
@@ -656,12 +647,12 @@ const residentHandleEditPolicy = Effect.fn("ResidentRuntime.handle.edit-policy")
   const settings = yield* deps.residentComposedDelivery.registeredEditSettings(group, identity)
   if (settings === undefined) {
     const refusal = yield* deps.residentComposedDelivery.editRegistrationRefusal(group, identity)
-    return residentResponse({ status: "edit-policy-refused", reason: editPolicyRefusalReasons[refusal ?? "missing"] })
+    return residentResponse({ status: "edit-policy-refused", reason: refusal ?? UNREGISTERED_EDIT_REFUSAL })
   }
   const root = yield* residentPreEditRoot(deps, request.root, settings)
   if (root.status === "refused") {
     yield* deps.residentComposedDelivery.retireEdit(group, identity)
-    return residentResponse({ status: "edit-policy-refused", reason: editPolicyRefusalReasons[root.refusal] })
+    return residentResponse({ status: "edit-policy-refused", reason: root.refusal })
   }
   return residentResponse({
     status: "edit-policy",

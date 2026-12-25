@@ -11,7 +11,7 @@ import {
   type AdmissionProjection,
   type PermitTransition,
   type EditDecision,
-  type EditRegistrationRefusal
+  type RegistrationCheckRefusal
 } from "./model.ts"
 import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { type DeliveryPorts } from "./ports.ts"
@@ -192,11 +192,7 @@ export const deliveryPermitRegistration = (
     forgetRefusal(key)
   }
 
-  function rejectEditRegistration(
-    partition: string,
-    eventId: string,
-    refusal: Extract<EditRegistrationRefusal, "rejected" | "root-changed">
-  ): void {
+  function rejectEditRegistration(partition: string, eventId: string, refusal: RegistrationCheckRefusal): void {
     recordRefusal(`${partition}\0${eventId}`, refusal)
   }
 
@@ -263,7 +259,7 @@ export const deliveryPermitRegistration = (
     )
     const key = `${partition}\0${eventId}`
     if (decision.accepted) forgetRefusal(key)
-    else recordRefusal(key, decision.reason === "LateInvocation" ? "late" : "rejected")
+    else recordRefusal(key, decision.reason === "LateInvocation" ? "permit-late" : "permit-rejected")
     return decision
   }
   return {

@@ -106,12 +106,6 @@ export const EDIT_POLICY_REFUSAL_REASONS = [
   "resident-replaced"
 ] as const
 export type EditPolicyRefusalReason = (typeof EDIT_POLICY_REFUSAL_REASONS)[number]
-export const PRE_EDIT_REGISTRATION_REFUSAL_REASONS = [
-  "permit-missing",
-  "permit-late",
-  "permit-expired",
-  "permit-rejected"
-] as const satisfies ReadonlyArray<ResidentEditPolicyRefusalReason>
 export type EditPolicyRead<Policy> =
   | { readonly status: "policy"; readonly policy: Policy }
   | { readonly status: "skipped-other-root" }
