@@ -119,7 +119,8 @@ const makeResidentReviewWorkflows = (resources: ResidentResources, ports: Runtim
     get residentIsCurrentWork() {
       return workLifecycle.residentIsCurrentWork
     },
-    releaseDelivery: (token) => delivery.releaseDelivery(token)
+    releaseDelivery: (token) => delivery.releaseDelivery(token),
+    residentRecordedSuppressions: new WeakMap()
   })
   const delivery = makeResidentDelivery({
     residentRecordDemoTrace,

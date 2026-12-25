@@ -15,7 +15,13 @@ import { residentEditCollectRequest } from "./workflow.ts"
 import { residentEditCollectionStatus } from "./collection-status.ts"
 
 export const finishEditHandoff = Effect.fn("ResidentRuntime.finishEditHandoff")(function* (
-  context: HandoffContext<"residentAdvice" | "residentAdviceExpired" | "residentCollectionWorkCount">,
+  context: HandoffContext<
+    | "residentAdvice"
+    | "residentAdviceExpired"
+    | "residentCollectionWorkCount"
+    | "residentComposedDelivery"
+    | "residentLedger"
+  >,
   selected: ResidentResponse
 ): Effect.fn.Return<ResidentResponse> {
   if (!residentEditCollectRequest(context.request)) return selected
