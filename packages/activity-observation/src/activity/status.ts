@@ -1,5 +1,6 @@
 import { activitySessionKey, activityRepositoryKey, pruneActivityStore } from "./storage.ts"
 import { readLifetimeEnd, type LifetimeEndCause } from "./lifetime-end.ts"
+import { namedActivityRoots, perRootLines, type ActivityRoot } from "./roots.ts"
 import { createHash, randomUUID } from "node:crypto"
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -71,6 +72,11 @@ export type ActivityKind =
   | "unavailable"
   | "incomplete"
   | "restarted/lost"
+export type RootActivity = ActivityRoot & {
+  readonly kind: ActivityKind
+  readonly counts: Readonly<Record<ActivityKind, number>>
+  readonly findings: number
+}
 export type ActivityStatus = {
   readonly kind: ActivityKind
   readonly observed: boolean
@@ -84,6 +90,7 @@ export type ActivityStatus = {
     readonly key: string
     readonly events: number
   }>
+  readonly roots: ReadonlyArray<RootActivity>
   readonly firstObservedAt?: number
   readonly lastObservedAt?: number
   readonly submission: { readonly status: "none" | "submitted"; readonly findings: number }
@@ -167,11 +174,13 @@ const atomicCreate = (directory: string, marker: Marker): void => {
   }
 }
 
+const rootEventKey = (marker: Marker) => `${marker.repositoryKey}\0${marker.eventKey}`
+
 type MarkerEntry = { readonly path: string; readonly marker: Marker }
 type MarkerGroup = { readonly at: number; readonly entries: Array<MarkerEntry> }
 const addMarkerGroup = (groups: Map<string, MarkerGroup>, path: string, marker: Marker) => {
-  const previous = groups.get(marker.eventKey)
-  groups.set(marker.eventKey, {
+  const previous = groups.get(rootEventKey(marker))
+  groups.set(rootEventKey(marker), {
     at: Math.max(previous?.at ?? 0, marker.observedAt),
     entries: [...(previous?.entries ?? []), { path, marker }]
   })
@@ -463,6 +472,7 @@ const emptyActivity = (limitation?: ActivityStatus["limitation"]): ActivityStatu
   lostByLifetimeEnd: emptyLostByLifetimeEnd(),
   findings: 0,
   children: [],
+  roots: [],
   submission: { status: "none", findings: 0 },
   expiredBeforeDelivery: { findings: 0 },
   modelReaction: { status: "unavailable", reason: "host-model-reaction-not-instrumented" },
@@ -471,7 +481,7 @@ const emptyActivity = (limitation?: ActivityStatus["limitation"]): ActivityStatu
 
 const missingDirectory = (cause: unknown) =>
   typeof cause === "object" && cause !== null && "code" in cause && cause.code === "ENOENT"
-const sessionMarkers = (directory: string, root: string) => {
+const sessionMarkers = (directory: string) => {
   let limitation: ActivityStatus["limitation"]
   try {
     const markers = readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -481,7 +491,7 @@ const sessionMarkers = (directory: string, root: string) => {
         limitation = "activity-state-unreadable"
         return []
       }
-      return marker.repositoryKey === repositoryKey(root) ? [marker] : []
+      return [marker]
     })
     return { status: "loaded" as const, markers, limitation }
   } catch (cause) {
@@ -500,22 +510,22 @@ interface ActivityIndex {
 }
 
 const indexLatest = <M extends Marker>(markers: Map<string, M>, marker: M) => {
-  const previous = markers.get(marker.eventKey)
-  if (previous === undefined || marker.observedAt >= previous.observedAt) markers.set(marker.eventKey, marker)
+  const previous = markers.get(rootEventKey(marker))
+  if (previous === undefined || marker.observedAt >= previous.observedAt) markers.set(rootEventKey(marker), marker)
 }
 
 const indexActivityMarker = (index: ActivityIndex, marker: ActivityMarker | SubmissionMarker) => {
   index.firstObservedAt = Math.min(index.firstObservedAt ?? marker.observedAt, marker.observedAt)
   index.lastObservedAt = Math.max(index.lastObservedAt ?? marker.observedAt, marker.observedAt)
   const children = index.children.get(marker.childKey) ?? new Set<string>()
-  children.add(marker.eventKey)
+  children.add(rootEventKey(marker))
   index.children.set(marker.childKey, children)
   if (marker.kind === "submission") {
     indexLatest(index.submissions, marker)
   } else {
-    const group = index.events.get(marker.eventKey) ?? []
+    const group = index.events.get(rootEventKey(marker)) ?? []
     group.push(marker)
-    index.events.set(marker.eventKey, group)
+    index.events.set(rootEventKey(marker), group)
   }
 }
 
@@ -543,19 +553,30 @@ const indexActivity = (markers: ReadonlyArray<Marker>) => {
   return index
 }
 
-type EventTally = Pick<ActivityStatus, "editPolicyRefusals" | "lostByLifetimeEnd" | "findings"> & {
-  readonly counts: Record<ActivityKind, number>
+type ActivityTally = { readonly counts: Record<ActivityKind, number>; findings: number }
+const rootTally = (tallies: Map<string, ActivityTally>, repositoryKey: string): ActivityTally => {
+  const tally = tallies.get(repositoryKey) ?? { counts: emptyCounts(), findings: 0 }
+  tallies.set(repositoryKey, tally)
+  return tally
 }
+const sessionCounts = (roots: ReadonlyArray<RootActivity>): Record<ActivityKind, number> => {
+  const counts = emptyCounts()
+  for (const root of roots)
+    for (const kind of Object.keys(counts) as Array<ActivityKind>) counts[kind] += root.counts[kind]
+  return counts
+}
+
 const activitySummary = (
   index: ActivityIndex,
   markers: ReadonlyArray<Marker>,
-  { counts, editPolicyRefusals, lostByLifetimeEnd, findings }: EventTally,
+  roots: ReadonlyArray<RootActivity>,
+  { editPolicyRefusals, lostByLifetimeEnd }: Pick<ActivityStatus, "editPolicyRefusals" | "lostByLifetimeEnd">,
   limitation: ActivityStatus["limitation"]
 ): ActivityStatus => {
   const { roundClosures, submissions, expiries, children, firstObservedAt, lastObservedAt } = index
+  const counts = sessionCounts(roots)
   const submittedFindings = [...submissions.values()].reduce((total, marker) => total + marker.findings, 0)
   const expiredFindings = [...expiries.values()].reduce((total, marker) => total + marker.findings, 0)
-  counts.submitted = submissions.size
   return {
     ...(roundClosures.length === 0 ? {} : { roundClosures }),
     kind: overallKind(counts),
@@ -565,7 +586,7 @@ const activitySummary = (
     counts,
     editPolicyRefusals,
     lostByLifetimeEnd,
-    findings,
+    findings: roots.reduce((total, root) => total + root.findings, 0),
     children: [...children.entries()]
       .map(([key, eventKeys]) => ({
         identity: key === childKey(null) ? ("root" as const) : ("child" as const),
@@ -573,6 +594,7 @@ const activitySummary = (
         events: eventKeys.size
       }))
       .sort((left, right) => left.key.localeCompare(right.key)),
+    roots,
     ...(firstObservedAt === undefined ? {} : { firstObservedAt }),
     ...(lastObservedAt === undefined ? {} : { lastObservedAt }),
     submission: { status: submissions.size > 0 ? "submitted" : "none", findings: submittedFindings },
@@ -585,23 +607,24 @@ const activitySummary = (
 export const readActivity = (options: {
   readonly statePath: string
   readonly root: string
+  readonly worktrees?: ReadonlyArray<string>
   readonly sessionId: string
   readonly resident: { readonly available: boolean; readonly lifetime?: string }
 }): ActivityStatus => {
   if (options.sessionId.length === 0) return emptyActivity("session-id-required")
   pruneActivityStore(options.statePath)
-  const result = sessionMarkers(join(options.statePath, sessionKey(options.sessionId)), options.root)
+  const result = sessionMarkers(join(options.statePath, sessionKey(options.sessionId)))
   if (result.status !== "loaded")
     return result.status === "missing" ? emptyActivity() : emptyActivity("activity-state-unreadable")
   const index = indexActivity(result.markers)
-  const counts = emptyCounts()
+  const tallies = new Map<string, ActivityTally>()
   const editPolicyRefusals: Partial<Record<EditPolicyRefusalReason, number>> = {}
   const lostByLifetimeEnd = emptyLostByLifetimeEnd()
-  let findings = 0
   for (const group of index.events.values()) {
     const event = reduceEvent(group, options.resident)
-    counts[event.kind] += 1
-    findings += event.findings
+    const tally = rootTally(tallies, group[0]!.repositoryKey)
+    tally.counts[event.kind] += 1
+    tally.findings += event.findings
     if (event.kind === "restarted/lost") {
       const recorded =
         event.lostLifetime === undefined ? undefined : readLifetimeEnd(options.statePath, event.lostLifetime)
@@ -610,24 +633,26 @@ export const readActivity = (options: {
     const refusal = eventEditPolicyRefusal(group)
     if (refusal !== undefined) editPolicyRefusals[refusal] = (editPolicyRefusals[refusal] ?? 0) + 1
   }
-  return activitySummary(
-    index,
-    result.markers,
-    { counts, editPolicyRefusals, lostByLifetimeEnd, findings },
-    result.limitation
-  )
+  for (const submission of index.submissions.values())
+    rootTally(tallies, submission.repositoryKey).counts.submitted += 1
+  const roots = namedActivityRoots(tallies, options.root, options.worktrees).map((root) => ({
+    ...root,
+    kind: overallKind(root.counts)
+  }))
+  return activitySummary(index, result.markers, roots, { editPolicyRefusals, lostByLifetimeEnd }, result.limitation)
 }
+
+const formatEventCounts = (counts: Readonly<Record<ActivityKind, number>>) =>
+  Object.entries(counts)
+    .filter(([, value]) => value > 0)
+    .map(([kind, value]) => `${kind}=${value}`)
+    .join(", ") || "none"
 
 export const formatActivityHuman = (sessionId: string, activity: ActivityStatus): string => {
   const lines = [
     `session: ${sessionId}`,
     `activity: ${activity.kind}`,
-    `events: ${
-      Object.entries(activity.counts)
-        .filter(([, value]) => value > 0)
-        .map(([kind, value]) => `${kind}=${value}`)
-        .join(", ") || "none"
-    }`,
+    `events: ${formatEventCounts(activity.counts)}`,
     ...(Object.keys(activity.editPolicyRefusals).length === 0
       ? []
       : [
@@ -650,6 +675,12 @@ export const formatActivityHuman = (sessionId: string, activity: ActivityStatus)
       : [`expired-before-delivery: findings=${activity.expiredBeforeDelivery.findings}`]),
     "model-reaction: unavailable (host model reaction is not instrumented)"
   ]
+  lines.push(
+    ...perRootLines(
+      activity.roots,
+      (root) => `${root.kind}; events: ${formatEventCounts(root.counts)}; findings: ${root.findings}`
+    )
+  )
   for (const closure of activity.roundClosures ?? []) {
     lines.push(
       `round closed: ${closure.reason}; continuations=${closure.reservedContinuations}; discarded ${Object.entries(
