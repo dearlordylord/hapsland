@@ -32,7 +32,7 @@ export const PI_FINISH_DEADLINE_MS = 4_000
 const object = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
 type Options = {
-  hostTimeoutMs?: number
+  hostTimeoutMs: number
   statePath: string
   activityPath: string
   userConfigPath?: string
@@ -48,7 +48,6 @@ type Context = {
 const empty = { status: "empty" } as const
 const incomplete = { status: "incomplete" } as const
 const before = Effect.fn("Pi.register")(function* ({ root, advicee, paths, options }: Context) {
-  if (options.hostTimeoutMs === undefined) return incomplete
   const admitted = yield* registerComposedEditEffect(
     root,
     advicee,
@@ -99,7 +98,6 @@ const close = Effect.fn("Pi.close")(function* ({ root, advicee, paths }: Context
 })
 const admitEdit = Effect.fn("Pi.admit")(function* (context: Context) {
   const { event, paths, options } = context
-  if (options.hostTimeoutMs === undefined) return undefined
   const answerBy = hookAnswerDeadline(hookProcessStartedAt, options.hostTimeoutMs)
   let metadata: NativeEditMetadata | undefined
   let policy: import("@hapsland/resident-transport/resident/protocol").ResidentEditPolicy | undefined

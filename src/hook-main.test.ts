@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { afterEach, beforeAll, expect, it } from "vitest"
 import { spawnSync } from "../scripts/test-harness/process.mjs"
 import { prepareTestSourceRuntime, type TestSourceRuntime } from "@hapsland/build-tooling/test-support/source-runtime"
+import { commandHooks, piHookCommand } from "@hapsland/runtime-environment/runtime/hook-catalog"
 
 let source: TestSourceRuntime
 beforeAll(() => {
@@ -39,18 +40,27 @@ it("quiets retired channels before input or controlled-option decoding", () => {
 it("cannot select administrative dispatch through native JSON", () => {
   expect(
     invoke(
-      ["--codex-hook", "--composed-edit-hook"],
+      ["--codex-hook", "--composed-edit-hook", "--host-timeout-ms=10000"],
       JSON.stringify({ version: 1, operation: "credentials", cwd: process.cwd() })
     )
   ).toBe("{}")
 })
 it("keeps malformed Claude input bounded and protocol-shaped", () => {
-  expect(invoke(["--claude-hook", "--composed-edit-hook"], "malformed")).toBe("{}")
+  expect(invoke(["--claude-hook", "--composed-edit-hook", "--host-timeout-ms=5000"], "malformed")).toBe("{}")
 })
 it("preserves malformed Pi input response", () => {
-  expect(JSON.parse(invoke(["--pi-hook"], "malformed"))).toMatchObject({
+  expect(JSON.parse(invoke(piHookCommand.flags, "malformed"))).toMatchObject({
     version: 1,
     error: { code: "invalid_request" }
+  })
+})
+it("tells the user to update hooks installed without their host timeout, without starting a resident", () => {
+  expect(JSON.parse(invoke(commandHooks.claude.beforeEdit.flags, "malformed"))).toEqual({
+    hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: expect.stringContaining("hapsland update") }
+  })
+  expect(JSON.parse(invoke(["--pi-hook"], "malformed"))).toEqual({
+    status: "update-required",
+    text: expect.stringContaining("hapsland update")
   })
 })
 it("refuses unsupported Codex versions before reading input", () => {

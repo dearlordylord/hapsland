@@ -74,7 +74,9 @@ or later. A package
 upgrade behind the stable hook launcher can leave older hooks in place, and those
 hooks cannot register edits for review. The check then reports `missing` and names
 the affected events. Run `hapsland update claude` and restart Claude Code. Until
-then, the hook before each edit adds an update notice to the agent's context.
+then, an older hook without the `--host-timeout-ms` flag does no work. The hooks
+before and after each edit and at each prompt add a notice to the agent's context
+that asks you to run `hapsland update`.
 
 Choose a recovery or removal command based on the problem:
 

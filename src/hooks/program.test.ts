@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { runHookProgram } from "../../packages/hook-runtime/src/hooks/program.ts"
 import { parseHookArguments } from "@hapsland/hook-runtime/hooks/command"
+import { commandHooks } from "@hapsland/runtime-environment/runtime/hook-catalog"
 
 const ports = vi.hoisted(() => ({
   input: vi.fn(),
@@ -78,16 +79,18 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
 })
-const run = async (flags: string[]) => {
+const runWithoutHostTimeout = async (flags: string[], startedAt = performance.now()) => {
   const options = await parseHookArguments(flags)
   expect(options).toBeDefined()
-  await runHookProgram(options!, performance.now())
+  await runHookProgram(options!, startedAt)
 }
+const run = (flags: string[], startedAt?: number) =>
+  runWithoutHostTimeout([...flags, "--host-timeout-ms=5000"], startedAt)
 
 it.each([{ flags: ["--opencode-hook"] }, { flags: ["--codex-hook"] }])(
   "retires $flags before reading input",
   async ({ flags }) => {
-    await run(flags)
+    await runWithoutHostTimeout(flags)
     expect(ports.input).not.toHaveBeenCalled()
     expect(ports.codex).not.toHaveBeenCalled()
     expect(ports.composed).not.toHaveBeenCalled()
@@ -110,6 +113,7 @@ it.each(["before-edit", "background", "stop", "prompt", "interrupt"])(
       agentRuntime: "claude-code",
       event: undefined,
       codexVersion: "0.155.1",
+      hostTimeoutMs: 5_000,
       statePath: "/tmp/fixture-state",
       activityPath: "/tmp/fixture-activity",
       userConfigPath: "/tmp/fixture-user.json"
@@ -169,7 +173,7 @@ it("omits absent optional runtime configuration", async () => {
   await run(["--pi-hook"])
   expect(ports.pi).toHaveBeenCalledWith(
     { fixture: true },
-    { statePath: "/tmp/fixture-state", activityPath: "/tmp/fixture-activity" }
+    { hostTimeoutMs: 5_000, statePath: "/tmp/fixture-state", activityPath: "/tmp/fixture-activity" }
   )
   expect(stdout).toHaveBeenCalledWith('{"status":"empty"}\n')
 })
@@ -186,9 +190,7 @@ it("interrupts the scoped Claude watchdog after successful writing", async () =>
 it("joins the Claude watchdog when writing times out", async () => {
   const exit = vi.spyOn(process, "exit").mockImplementation(() => undefined as never)
   ports.write.mockReturnValue(Effect.succeed("timed-out"))
-  const options = await parseHookArguments(["--claude-hook", "--composed-edit-hook"])
-  expect(options).toBeDefined()
-  await runHookProgram(options!, -10_000)
+  await run(["--claude-hook", "--composed-edit-hook"], -10_000)
   expect(exit).toHaveBeenCalledWith(0)
 })
 it.each([
@@ -196,9 +198,7 @@ it.each([
   { host: "claude", answerWithinMs: 3_900 }
 ])("answers the $host post-edit hook within $answerWithinMs ms of its start", async ({ host, answerWithinMs }) => {
   vi.spyOn(process, "exit").mockImplementation(() => undefined as never)
-  const options = await parseHookArguments([`--${host}-hook`, "--composed-edit-hook"])
-  expect(options).toBeDefined()
-  await runHookProgram(options!, 1_000)
+  await run([`--${host}-hook`, "--composed-edit-hook"], 1_000)
   expect(ports.write).toHaveBeenCalledWith(expect.any(String), 1_000 + answerWithinMs)
 })
 it.each(["claude", "codex", "pi"])("preserves the %s malformed input response", async (host) => {
@@ -262,6 +262,44 @@ it("renders Pi update guidance without inventing an advice delivery token", asyn
   const output = JSON.parse(String(stdout.mock.calls.at(-1)?.[0]))
   expect(output).toEqual({ status: "update-required", text: expect.stringContaining("hapsland update") })
   expect(output).not.toHaveProperty("deliveryToken")
+})
+
+const hooksInstalledWithoutHostTimeout = Object.entries(commandHooks).flatMap(([runtime, hooks]) =>
+  Object.entries(hooks).map(([name, { event, flags }]) => ({ hook: `${runtime} ${name}`, event, flags: [...flags] }))
+)
+const noticeOpportunities: ReadonlySet<string> = new Set(["PreToolUse", "PostToolUse", "UserPromptSubmit"])
+it.each(hooksInstalledWithoutHostTimeout)(
+  "tells the user to update the $hook hook installed without its host timeout, and does no work",
+  async ({ event, flags }) => {
+    vi.spyOn(process, "exit").mockImplementation(() => undefined as never)
+    await runWithoutHostTimeout(flags)
+    expect(ports.input).toHaveBeenCalledTimes(1)
+    expect(ports.composed).not.toHaveBeenCalled()
+    expect(ports.claude).not.toHaveBeenCalled()
+    expect(ports.codex).not.toHaveBeenCalled()
+    const written = ports.write.mock.calls.map(([value]) => (typeof value === "string" ? JSON.parse(value) : value))
+    expect(written).toEqual(
+      noticeOpportunities.has(event)
+        ? [
+            {
+              hookSpecificOutput: {
+                hookEventName: event,
+                additionalContext: expect.stringContaining("hapsland update")
+              }
+            }
+          ]
+        : []
+    )
+  }
+)
+it("tells the user to update a Pi hook run without its host timeout, and does no work", async () => {
+  const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true)
+  await runWithoutHostTimeout(["--pi-hook"])
+  expect(ports.pi).not.toHaveBeenCalled()
+  expect(JSON.parse(String(stdout.mock.calls.at(-1)?.[0]))).toEqual({
+    status: "update-required",
+    text: expect.stringContaining("hapsland update")
+  })
 })
 
 it("suppresses update notices at Stop and child Stop without producing an edit-event projection", async () => {

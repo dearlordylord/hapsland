@@ -50,8 +50,10 @@ Its `hook-definitions` check compares the installed Hapsland hooks with the ones
 `hapsland update codex` would install, keeping the Codex version recorded in them. A package upgrade
 behind the stable hook launcher can leave older hooks in place, and those hooks
 cannot register edits for review. The check then reports `missing` and names the
-affected events. Run `hapsland update codex` and restart Codex. Until then, the
-hook before each edit adds an update notice to the agent's context.
+affected events. Run `hapsland update codex` and restart Codex. Until then, an
+older hook without the `--host-timeout-ms` flag does no work. The hooks before
+and after each edit add a notice to the agent's context that asks you to run
+`hapsland update`.
 
 Run recovery or removal only for the action you intend:
 
