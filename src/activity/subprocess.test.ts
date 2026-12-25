@@ -7,6 +7,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { spawn, type ChildProcess } from "node:child_process"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
+import { commandHookFlags, commandHooks } from "@hapsland/runtime-environment/runtime/hook-catalog"
 
 type ResidentFixture = { root: string; child?: ChildProcess; spawnedPid: number | undefined }
 const fixtures: Array<ResidentFixture> = []
@@ -172,10 +173,7 @@ describe("production resident activity subprocess", () => {
       sourceRuntime.commands.hook.executable,
       [
         ...sourceRuntime.commands.hook.args,
-        "--codex-hook",
-        "--controlled-reviewer",
-        "--controlled-writer",
-        "--composed-edit-hook"
+        ...commandHookFlags(commandHooks.codex.afterEdit, { controlledReviewer: true })
       ],
       {
         cwd: process.cwd(),

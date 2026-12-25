@@ -53,30 +53,27 @@ const unsupportedCodexVersion = (options: HookArguments, kind: ComposedHookKind 
 const retiredChannel = (options: HookArguments, kind: ComposedHookKind | undefined): boolean =>
   options["opencode-hook"] || (options["codex-hook"] && !options["composed-edit-hook"] && kind === undefined)
 
-const readHookContext = Effect.fn("Hook.readContext")(function* (options: HookArguments) {
-  const input = yield* Effect.try({
-    try: () => readFileSync(0, "utf8"),
-    catch: () => new Error("could not read stdin")
-  })
+const readHookInput = Effect.try({ try: () => readFileSync(0, "utf8"), catch: () => new Error("could not read stdin") })
+
+const readHookContext = Effect.fn("Hook.readContext")(function* (options: HookArguments, hostTimeoutMs: number) {
+  const input = yield* readHookInput
   const statePath = yield* statePathConfig
   const activityPath = yield* activityPathConfig
   const userConfigPath = Option.getOrUndefined(yield* userConfigPathConfig)
   const controlled = options["controlled-reviewer"] ? yield* controlledOptions : undefined
-  return { input, statePath, activityPath, userConfigPath, controlled }
+  return { input, hostTimeoutMs, statePath, activityPath, userConfigPath, controlled }
 })
 type HookContext = Effect.Success<ReturnType<typeof readHookContext>>
 type DirectDispatch = ReturnType<typeof makeDirectHookDispatch>
 type CodexVersion = Parameters<DirectDispatch["runDirectCodexHook"]>[1]
 
-const hookRuntimeOptions = ({ statePath, activityPath, userConfigPath, controlled }: HookContext) => ({
+const hookRuntimeOptions = ({ hostTimeoutMs, statePath, activityPath, userConfigPath, controlled }: HookContext) => ({
+  hostTimeoutMs,
   statePath,
   activityPath,
   ...(userConfigPath === undefined ? {} : { userConfigPath }),
   ...(controlled === undefined ? {} : { controlled })
 })
-
-const hostTimeout = (options: HookArguments) =>
-  options["host-timeout-ms"] === undefined ? {} : { hostTimeoutMs: options["host-timeout-ms"] }
 
 const runComposed = Effect.fn("Hook.runComposed")(function* (
   options: HookArguments,
@@ -96,7 +93,6 @@ const runComposed = Effect.fn("Hook.runComposed")(function* (
     event,
     codexVersion,
     ...(options["claude-version"] === undefined ? {} : { claudeVersion: options["claude-version"] }),
-    ...hostTimeout(options),
     ...hookRuntimeOptions(context)
   })
 })
@@ -162,7 +158,7 @@ const runNative = Effect.fn("Hook.runNative")(function* (
   })
   const { statePath, activityPath, userConfigPath, controlled } = context
   if (options["pi-hook"])
-    return yield* runPiHook(event, { ...hookRuntimeOptions(context), ...hostTimeout(options) }).pipe(
+    return yield* runPiHook(event, hookRuntimeOptions(context)).pipe(
       Effect.catch(() => Effect.succeed({ status: "unavailable" }))
     )
   if (options["claude-hook"]) return yield* runClaudeNative(options, context, dispatch, event, deadline)
@@ -222,6 +218,13 @@ const writePiResult = (
     process.stdout.write(JSON.stringify(output) + "\n")
 }
 
+const answerOutdatedHook = Effect.gen(function* () {
+  // Read the event as a current hook would, so a host writing a large one never meets a closed pipe.
+  yield* Effect.ignore(readHookInput)
+  yield* (yield* ResidentUpdateNotice).record
+  return {}
+})
+
 const startWatchdog = Effect.fn("Hook.startWatchdog")(function* (options: HookArguments, startedAt: number) {
   if (!options["claude-hook"] && !options["opencode-hook"]) return undefined
   return yield* Effect.sleep(Math.max(0, startedAt + 4_500 - (yield* hookMonotonicMillis))).pipe(
@@ -240,7 +243,7 @@ const attachUpdateNotice = Effect.fn("Hook.attachUpdateNotice")(function* (
   output: unknown,
   deadline: number
 ) {
-  if (kind === "background" && (yield* Ref.get(granted))) yield* noticeOutput.write({}, deadline)
+  if (kind !== undefined && (yield* Ref.get(granted))) yield* noticeOutput.write({}, deadline)
   if (options["pi-hook"] && (yield* Ref.getAndSet(granted, false)))
     return { status: "update-required", text: UPDATE_REQUIRED_TEXT }
   return output
@@ -260,7 +263,9 @@ export const runHookProgram = async (options: HookArguments, startedAt: number):
   const program = Effect.gen(function* () {
     // Retired channels cannot read input, start a resident or dispatch work.
     if (retiredChannel(options, kind)) return {}
-    const context = yield* readHookContext(options)
+    const hostTimeoutMs = options["host-timeout-ms"]
+    if (hostTimeoutMs === undefined) return yield* answerOutdatedHook
+    const context = yield* readHookContext(options, hostTimeoutMs)
     if (kind !== undefined) return yield* runComposed(options, kind, codexVersion, context)
     return yield* runNative(options, codexVersion, context, dispatch, deadline)
   }).pipe(Effect.catchCause(() => Effect.succeed(invalidInputOutput(options, kind))))
