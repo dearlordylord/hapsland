@@ -411,6 +411,8 @@ it("human doctor reports an empty registry without requiring a terminal", () => 
   roots.push(root)
   const environment: NodeJS.ProcessEnv = { ...process.env, HOME: root, NO_COLOR: "1" }
   delete environment.CODEX_HOME
+  delete environment.CLAUDE_CONFIG_DIR
+  delete environment.PI_CODING_AGENT_DIR
   delete environment.HAPSLAND_ACTIVE_DISPATCH
   const result = spawnSync(bunExecutable(), [join(process.cwd(), "packages/cli-entry/src/cli.ts"), "doctor"], {
     cwd: root,

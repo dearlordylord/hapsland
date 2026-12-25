@@ -6,11 +6,12 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { strict as assert } from "node:assert"
+import { piHookCommand } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { installedCommands } from "./measure-hook-startup-commands.mjs"
 
 export const runtimeClockCommand = (variant) => ({
   executable: installedCommands(resolve(variant.prefix), variant.hookRole).launcher,
-  args: ["--pi-hook", "--pre-edit-host-timeout-ms=7000"]
+  args: [...piHookCommand.flags]
 })
 
 export async function checkRuntimeClock() {

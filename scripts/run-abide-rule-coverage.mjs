@@ -47,6 +47,7 @@ const scripts = [
   "abide-rule-coverage-fixtures.mjs",
   "score-abide-rule-coverage.mjs",
   "run-abide-quality.mjs",
+  "harness-hook-flags.mjs",
   "abide-quality-capture.mjs",
   "abide-quality-observer.mjs"
 ]

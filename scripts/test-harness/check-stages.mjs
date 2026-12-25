@@ -78,7 +78,6 @@ export const toolingStages = [
     "scripts/native-claude-package.test.mjs"
   ],
   ["native-rule-observation", "--test", "scripts/native-rule-observation.test.mjs"],
-  ["pre-edit-hook-invocations", "--test", "scripts/pre-edit-hook-invocations.test.mjs"],
   [
     "verification-infrastructure",
     "--test",

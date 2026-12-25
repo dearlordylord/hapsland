@@ -44,7 +44,8 @@ import { verifyCodexPostEditHunks } from "@hapsland/native-observation/direct-ev
 import { COEXISTENCE_CASES, TASK_CANARY, setupAbideCoexistence } from "./native-abide-coexistence.mjs"
 
 import { faultProfile, assessPreFault } from "./native-hook-faults.mjs"
-import { commandHooks, preEditHostTimeoutFlag } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { commandHooks } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { harnessHookFlags } from "./harness-hook-flags.mjs"
 import { runPiNativeProfile } from "./native-pi-profile.mjs"
 
 const project = resolve(import.meta.dirname, "..")
@@ -498,9 +499,7 @@ if(fault && (fault.phase==='pre'?kind==='before-edit':kind==='edit'||kind==='bac
   if(fault.exitCode===0)process.stdout.write('{}\\n');
   process.exit(fault.exitCode);
 }
-const flags=kind==='edit' ? ['--${host === "codex" ? "codex" : "claude"}-hook','--controlled-writer','--composed-edit-hook']
-  : ['--composed-'+kind+'-hook','--composed-host=${host === "codex" ? "codex-cli" : "claude-code"}'];
-if(kind==='before-edit')flags.push(${JSON.stringify(preEditHostTimeoutFlag(preEditTimeoutSeconds * 1000))});
+const flags=${JSON.stringify(harnessHookFlags(host === "codex" ? "codex" : "claude", { preEditTimeoutSeconds }))}[kind];
 ${mode === "controlled-offline" ? "flags.push('--controlled-reviewer');" : ""}
 ${
   installedClaude
