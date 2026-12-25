@@ -1,6 +1,6 @@
 import { establishNativeTrust } from "./native-codex-trust.mjs"
 import { BUN_VERSION } from "./pinned-bun.mjs"
-import { commandHooks } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { commandHooks, commandHookFlags } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { cleanupOwnedResident } from "./test-harness/cleanup-owned-resident.mjs"
 import { standaloneEnvironment } from "./test-harness/standalone-environment.mjs"
 import { preparePackageInstall } from "./test-harness/package-install.mjs"
@@ -566,18 +566,14 @@ try {
     const residentCommand = residentProcessCommand(profileDirectory)
     ownedResidents.set(isolatedRuntime, [residentCommand])
     try {
-      await mustRun(
-        hook,
-        [
-          "--composed-before-edit-hook",
-          "--composed-host=codex-cli",
-          "--pre-edit-host-timeout-ms=15000",
-          "--controlled-reviewer"
-        ],
-        { cwd: repository, env, input: JSON.stringify(event), requireQuiet: true }
-      )
+      await mustRun(hook, [...commandHookFlags(commandHooks.codex.beforeEdit), "--controlled-reviewer"], {
+        cwd: repository,
+        env,
+        input: JSON.stringify(event),
+        requireQuiet: true
+      })
       await writeFile(join(repository, entry), source)
-      await mustRun(hook, ["--codex-hook", "--controlled-reviewer", "--controlled-writer", "--composed-edit-hook"], {
+      await mustRun(hook, commandHookFlags(commandHooks.codex.afterEdit, { controlledReviewer: true }), {
         cwd: repository,
         env,
         input: JSON.stringify({ ...event, hook_event_name: "PostToolUse" }),
@@ -589,7 +585,7 @@ try {
         if (await readFile(summaryPath, "utf8").catch(() => "")) break
         await new Promise((resolveWait) => setTimeout(resolveWait, 50))
       }
-      await mustRun(hook, ["--composed-stop-hook", "--composed-host=codex-cli", "--controlled-reviewer"], {
+      await mustRun(hook, commandHookFlags(commandHooks.codex.stop, { controlledReviewer: true }), {
         cwd: repository,
         env,
         input: JSON.stringify({ ...event, hook_event_name: "Stop", stop_hook_active: false }),
@@ -1067,16 +1063,12 @@ appendFileSync(process.env.INDEPENDENT_HOOK_LOG, JSON.stringify(record) + "\\n")
       .digest("hex") !== selectedResidentSha256
   )
     throw new Error("ready resident process executable bytes differ from the independently selected resident")
-  const retainedStop = await mustRun(
-    hook,
-    ["--composed-stop-hook", "--composed-host=codex-cli", "--controlled-reviewer"],
-    {
-      cwd: temporary,
-      env: installedHostEnvironment,
-      input: JSON.stringify({ ...addEvent, hook_event_name: "Stop", stop_hook_active: false }),
-      requireQuiet: true
-    }
-  )
+  const retainedStop = await mustRun(hook, commandHookFlags(commandHooks.codex.stop, { controlledReviewer: true }), {
+    cwd: temporary,
+    env: installedHostEnvironment,
+    input: JSON.stringify({ ...addEvent, hook_event_name: "Stop", stop_hook_active: false }),
+    requireQuiet: true
+  })
   if (
     retainedStop.stdout.trim() !== "" &&
     nativeFindingLines([parseJson(retainedStop.stdout, "retained hook stop output")], "profile.ts :: Delivery").length >
@@ -1147,11 +1139,12 @@ appendFileSync(process.env.INDEPENDENT_HOOK_LOG, JSON.stringify(record) + "\\n")
       { ...restartEvent, hook_event_name: "PreToolUse" },
       { cwd: temporary, env: credentialRestartEnvironment }
     )
-    await mustRun(
-      activeHook,
-      ["--codex-hook", "--controlled-reviewer", "--controlled-writer", "--composed-edit-hook"],
-      { cwd: temporary, env: credentialRestartEnvironment, input: JSON.stringify(restartEvent), requireQuiet: true }
-    )
+    await mustRun(activeHook, commandHookFlags(commandHooks.codex.afterEdit, { controlledReviewer: true }), {
+      cwd: temporary,
+      env: credentialRestartEnvironment,
+      input: JSON.stringify(restartEvent),
+      requireQuiet: true
+    })
     let replacementOwner
     for (let attempt = 0; attempt < 100; attempt += 1) {
       const encoded = await readFile(join(runtime, "owner.json"), "utf8").catch(() => undefined)
@@ -1339,7 +1332,7 @@ appendFileSync(process.env.INDEPENDENT_HOOK_LOG, JSON.stringify(record) + "\\n")
     { ...restartEvent, hook_event_name: "PreToolUse" },
     { cwd: temporary, env: restartEnvironment }
   )
-  await mustRun(activeHook, ["--codex-hook", "--controlled-reviewer", "--controlled-writer", "--composed-edit-hook"], {
+  await mustRun(activeHook, commandHookFlags(commandHooks.codex.afterEdit, { controlledReviewer: true }), {
     cwd: temporary,
     env: restartEnvironment,
     input: JSON.stringify(restartEvent)

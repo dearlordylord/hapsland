@@ -14,7 +14,11 @@ import {
   ResidentRuntimeService
 } from "@hapsland/resident-runtime/resident/server"
 import { advicee } from "@hapsland/build-tooling/test-support/test-fixtures"
-import { decodeCurrentResidentRequest, MAX_UPDATE_NOTICE_KEYS } from "@hapsland/resident-transport/resident/protocol"
+import {
+  decodeCurrentResidentRequest,
+  encodeCurrentResidentRequest,
+  MAX_UPDATE_NOTICE_KEYS
+} from "@hapsland/resident-transport/resident/protocol"
 import { residentPaths, resolveResidentPaths } from "@hapsland/resident-transport/resident/paths"
 
 it.effect("separate acquisitions own separate resident lifetimes", () =>
@@ -207,8 +211,7 @@ it.effect("disconnected update disposes the fenced owner even when its acknowled
             socket.once("error", reject)
             socket.once("connect", () =>
               socket.write(
-                JSON.stringify({ version: 1, hookContract: 1, operation: "replace", lifetime: runtime.lifetime }) +
-                  "\n",
+                `${encodeCurrentResidentRequest({ requestRoute: "shared", operation: "replace", lifetime: runtime.lifetime })}\n`,
                 () => resolve()
               )
             )

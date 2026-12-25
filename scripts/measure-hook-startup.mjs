@@ -15,6 +15,7 @@ import {
 import { connect } from "node:net"
 import { tmpdir, availableParallelism, cpus, loadavg, release } from "node:os"
 import { join, resolve } from "node:path"
+import { piHookCommand } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { summarizeStartup } from "./measure-hook-startup-summary.mjs"
 import { installedCommands } from "./measure-hook-startup-commands.mjs"
 import { archiveInventory } from "./archive-inventory.mjs"
@@ -169,10 +170,7 @@ const call = (fixture, operation, id) =>
   new Promise((done) => {
     const timeoutMs = Math.min(7_000, remainingMs())
     const start = performance.now()
-    const child = spawn(fixture.hook, ["--pi-hook", "--pre-edit-host-timeout-ms=7000"], {
-      env: fixture.env,
-      stdio: ["pipe", "pipe", "ignore"]
-    })
+    const child = spawn(fixture.hook, piHookCommand.flags, { env: fixture.env, stdio: ["pipe", "pipe", "ignore"] })
     let output = ""
     let timedOut = false
     let handlerReadyMs
