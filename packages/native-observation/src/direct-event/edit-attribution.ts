@@ -33,8 +33,8 @@ export type AmbiguousSpan = {
    * select roots. `outside-declaration`: the span touches no supported root, or holds
    * non-whitespace material outside the roots it touches (imports, comments, other top-level
    * statements). `crosses-declaration`: the span covers only part of a root and no root encloses
-   * it. `ambiguous-attribution`: an empty deletion outside every selected root, a root without a
-   * unique identity, or more than one equally small enclosing root.
+   * it. `ambiguous-attribution`: an empty deletion not strictly inside a selected root, a root
+   * without a unique identity, or more than one equally small enclosing root.
    */
   readonly reason: "ambiguous-attribution" | "outside-declaration" | "crosses-declaration"
 }
@@ -217,13 +217,12 @@ export const selectEditedRoots = (
       for (const declaration of attribution.selected) select(declaration)
       for (const reason of attribution.reasons) ambiguous.push(ambiguousSpan(snapshot.path, hunk.location, reason))
     }
-    // A deletion strictly inside a declaration that another span selects is reviewed with it.
-    for (const { hunk, at } of deletions) {
-      const reviewed = roots.some(
+    const insideSelectedRoot = (at: number): boolean =>
+      roots.some(
         ({ declaration, bounds: [start, end] }) => selected.has(declarationKey(declaration)) && start < at && at < end
       )
-      if (!reviewed) ambiguous.push(ambiguousSpan(snapshot.path, hunk.location, "ambiguous-attribution"))
-    }
+    for (const { hunk, at } of deletions)
+      if (!insideSelectedRoot(at)) ambiguous.push(ambiguousSpan(snapshot.path, hunk.location, "ambiguous-attribution"))
   }
   return Object.freeze({ selected: Object.freeze([...selected.values()]), ambiguous: Object.freeze(ambiguous) })
 }

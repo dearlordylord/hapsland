@@ -406,7 +406,6 @@ const forwardLocator = (source: string) => {
   return (start: number, end: number): PostEditLocation => ({ start: advance(start), end: advance(end) })
 }
 
-/** Exact post-image ranges of the text a verified Claude replacement changed. */
 const replacementHunks = (
   path: string,
   original: string,
@@ -443,7 +442,6 @@ const replacementHunks = (
   )
 }
 
-/** A Write replaces the whole file, so its changed ranges are those between the two versions. */
 const writeHunks = (path: string, original: string, expected: string): ReadonlyArray<VerifiedPatchHunk> => {
   const locate = forwardLocator(expected)
   return boundedChangedRanges(original, expected).map(([start, end]) => ({

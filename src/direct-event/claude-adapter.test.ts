@@ -167,8 +167,7 @@ describe("Claude Code direct adapter", () => {
       )
     const preparedWrite = (original: string, content: string) =>
       preparedChange(content, "Write", { content }, { content, originalFile: original })
-    /** The type branch reports this for a fixture that declares only functions. */
-    const noTypes = [{ root: undefined, reason: "no-declarations" }]
+    const functionOnlyTypeFailures = [{ root: undefined, reason: "no-declarations" }]
 
     it("reviews a type edited in a file that imports types from a workspace package", async () => {
       const original = [
@@ -252,7 +251,7 @@ describe("Claude Code direct adapter", () => {
         `${first(10)}\n${second(20)}`
       )
       expect(result.ready).toEqual(["first", "second"])
-      expect(result.failures).toEqual(noTypes)
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
     })
 
     it("reviews adjacent one-line declarations that one Edit rewrites", async () => {
@@ -273,7 +272,7 @@ describe("Claude Code direct adapter", () => {
         `${fn("anchor", 1)}\n${fn("added", 2)}`
       )
       expect(result.ready).toEqual(["added"])
-      expect(result.failures).toEqual(noTypes)
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
     })
 
     it.each(["Edit", "Write"] as const)("reviews the changes of one %s, not what lies between them", async (tool) => {
@@ -282,7 +281,7 @@ describe("Claude Code direct adapter", () => {
       const after = file(10, 30)
       const result = await (tool === "Edit" ? preparedEdit(before, before, after) : preparedWrite(before, after))
       expect(result.ready).toEqual(["a", "c"])
-      expect(result.failures).toEqual(noTypes)
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
     })
 
     it("reviews a declaration inserted after another beside an unrelated change", async () => {
@@ -290,7 +289,7 @@ describe("Claude Code direct adapter", () => {
       const after = `${fn("parse", 10)}\n\n${fn("render", 2)}\n\n${fn("format", 3)}\n`
       const result = await preparedWrite(before, after)
       expect(result.ready).toEqual(["parse", "format"])
-      expect(result.failures).toEqual(noTypes)
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
     })
 
     it("reviews each declaration one Write inserts", async () => {
@@ -298,7 +297,7 @@ describe("Claude Code direct adapter", () => {
       const after = `${fn("parse", 1)}\n\n${fn("lex", 4)}\n\n${fn("render", 2)}\n\n${fn("format", 3)}\n`
       const result = await preparedWrite(before, after)
       expect(result.ready).toEqual(["lex", "format"])
-      expect(result.failures).toEqual(noTypes)
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
     })
 
     it("keeps a change complete beside a deletion in the same function and a blank line", async () => {
@@ -306,7 +305,7 @@ describe("Claude Code direct adapter", () => {
       const after = `function total(): number {\n  const kept = 2\n  return kept + 1\n}\n\n${fn("other", 1)}\n`
       const result = await preparedWrite(before, after)
       expect(result.ready).toEqual(["total"])
-      expect(result.failures).toEqual(noTypes)
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
     })
 
     it("reviews the function a Write only deletes from", async () => {
@@ -315,7 +314,7 @@ describe("Claude Code direct adapter", () => {
         "function sum(a: number): number {\n  return a\n}\n"
       )
       expect(result.ready).toEqual(["sum"])
-      expect(result.failures).toEqual(noTypes)
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
     })
 
     it("reviews the function an Edit deletes a line from", async () => {
@@ -325,7 +324,7 @@ describe("Claude Code direct adapter", () => {
         "  return 2"
       )
       expect(result.ready).toEqual(["total"])
-      expect(result.failures).toEqual(noTypes)
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
     })
   })
 

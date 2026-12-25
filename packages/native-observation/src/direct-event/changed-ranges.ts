@@ -1,10 +1,8 @@
-/** Changed post-image character ranges of one text replacement, found by a bounded line diff. */
 type Range = readonly [start: number, end: number]
 type LinePair = readonly [before: number, after: number]
 
 const MAX_EDIT_DISTANCE = 256
 
-/** The one range of `after` left once the characters it shares with both ends of `before` are removed. */
 export const changedEnvelope = (before: string, after: string): Range => {
   let start = 0
   while (start < before.length && start < after.length && before[start] === after[start]) start += 1
@@ -144,6 +142,8 @@ const compacted = (
   return pairs(script)
 }
 
+const changesOnlyWhitespace = (removed: string, added: string): boolean => removed.trim() === "" && added.trim() === ""
+
 const lineStarts = (lines: ReadonlyArray<string>): number[] => {
   const starts = [0]
   for (const line of lines) starts.push(starts.at(-1)! + line.length + 1)
@@ -184,8 +184,7 @@ export const changedRanges = (before: string, after: string): ReadonlyArray<Rang
   for (const [x, y] of [...matches, [beforeLines.length, afterLines.length] as const]) {
     const removed = text(before, beforeStarts, nextBefore, x)
     const added = text(after, afterStarts, nextAfter, y)
-    // A block that only adds or removes whitespace changes nothing a rule reviews.
-    if ((x > nextBefore || y > nextAfter) && (removed.trim() !== "" || added.trim() !== ""))
+    if ((x > nextBefore || y > nextAfter) && !changesOnlyWhitespace(removed, added))
       ranges.push(
         blockRange(
           removed,
