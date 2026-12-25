@@ -2,12 +2,17 @@ import type { CaptureDiagnostic } from "./capture.ts"
 import type { PathEligibilityReason } from "./selection.ts"
 import type { VerifiedPatchHunk } from "./edit-attribution.ts"
 
+import { hostVersionAtLeast } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import type { CodexAgentRuntimeVersion } from "./codex-version.ts"
 export { isCodexAgentRuntimeVersion, type CodexAgentRuntimeVersion } from "./codex-version.ts"
 
 export type ClaudeAgentRuntimeVersion = string
 export const isClaudeAgentRuntimeVersion = (value: unknown): value is ClaudeAgentRuntimeVersion =>
   typeof value === "string" && /^\d+\.\d+\.\d+$/.test(value)
+
+/** Claude Code 2.1.69 added `agent_id` to the tool hooks that fire inside a subagent. */
+export const claudeHooksIdentifySubagents = (version: ClaudeAgentRuntimeVersion): boolean =>
+  hostVersionAtLeast(version, "2.1.69")
 
 /** Identifies the advice recipient and correlates the originating tool call and runtime turn. */
 export type DirectAdvicee =
