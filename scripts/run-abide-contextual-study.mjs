@@ -17,6 +17,7 @@ fs.mkdirSync(root, { recursive: true })
 const protectedPaths = [
   "scripts/run-abide-contextual-study.mjs",
   "scripts/run-abide-quality.mjs",
+  "scripts/harness-hook-flags.mjs",
   "scripts/abide-quality-capture.mjs",
   "scripts/abide-quality-observer.mjs",
   "scripts/abide-contextual-fixtures.mjs",

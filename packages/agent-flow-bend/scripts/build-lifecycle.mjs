@@ -17,7 +17,11 @@ const root = resolve(import.meta.dirname, "..")
 const temporary = mkdtempSync(join(tmpdir(), "hapsland-lifecycle-bend-"))
 try {
   const compiled = join(temporary, "lifecycle.mjs")
-  execFileSync("bend", [join(root, "LifecycleRuntime.bend"), "-o", compiled], { stdio: "pipe" })
+  execFileSync("bend", [join(root, "LifecycleRuntime.bend"), "-o", compiled], {
+    stdio: "pipe",
+    timeout: 120_000,
+    env: { ...process.env, BEND_NO_TELEMETRY: "1" }
+  })
   let source = bendJavaScriptRuntime(readFileSync(compiled, "utf8"), join(root, "LifecycleRuntime.bend")).source
   if (!source.includes("function $Lifecycle_apply(") || !source.includes("function $Lifecycle_initial(")) {
     throw new Error("Bend lifecycle JavaScript layout changed; inspect generated runtime")
@@ -59,7 +63,11 @@ const lifecycleEvent = (event) => normalize({ ...event, $: "Lifecycle." + event.
 export const bendLifecycleApply = (state, partition, lifetime, round, event) =>
   resultForCaller(run_loop($Lifecycle_apply(state, nat(partition), nat(lifetime), nat(round), lifecycleEvent(event))));
 `
-  writeFileSync(join(root, "lifecycle.generated.js"), source)
+  const output = join(root, "lifecycle.generated.js")
+  if (!process.argv.includes("--check")) writeFileSync(output, source)
+  else if (readFileSync(output, "utf8") !== source) {
+    throw new Error("Stale lifecycle bindings; run node packages/agent-flow-bend/scripts/build-lifecycle.mjs")
+  }
 } finally {
   rmSync(temporary, { recursive: true, force: true })
 }

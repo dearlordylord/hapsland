@@ -19,7 +19,10 @@ import {
 import { residentRequestEffect as residentRequest } from "@hapsland/resident-transport/resident/client"
 import { residentPaths } from "@hapsland/resident-transport/resident/paths"
 import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
-import type { ResidentReviewExecutionContext } from "@hapsland/resident-transport/resident/protocol"
+import {
+  encodeCurrentResidentRequest,
+  type ResidentReviewExecutionContext
+} from "@hapsland/resident-transport/resident/protocol"
 
 const marker = "SYNTHETIC_SOURCE_MARKER_7fb741a1"
 const processes: number[] = []
@@ -105,8 +108,8 @@ describe("security sink prototype", () => {
       controlled: { failure: `synthetic backend error contains ${marker}`, capturePath: join(temporary, "called") }
     }
     // Write the observed frame through the real resident Unix socket.
-    const admissionFrame = `${JSON.stringify({
-      version: 1,
+    const admissionFrame = `${encodeCurrentResidentRequest({
+      requestRoute: "shared",
       operation: "admit",
       lifetime: owner.lifetime,
       composed: true,

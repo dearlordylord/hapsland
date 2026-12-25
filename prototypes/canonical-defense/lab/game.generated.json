@@ -1,8 +1,8 @@
 {
   "format": 1,
   "compiler": "Bend 2.0.39: check, run, build and publish Bend programs.",
-  "sourceIdentity": "sha256:92e3ec6c72c74601a91ba86834dca8db44ac06d8d743c3c7ca89203eafaeb72b",
-  "moduleIdentity": "sha256:5c760fe40b02a9b2ed655f6b4439f8eba425f87d5da76e94e1141268839df853",
+  "sourceIdentity": "sha256:8eca1a11902e74b026142e06b5b48904f1df92ef3309e030e42ab3d1437b7658",
+  "moduleIdentity": "sha256:5c532ff7788f7394022e0c31f097aef0db83a7f34f63761a1174dc2503bdfe9a",
   "sources": [
     "packages/agent-flow-bend/Admission.bend",
     "packages/agent-flow-bend/Canonical.bend",

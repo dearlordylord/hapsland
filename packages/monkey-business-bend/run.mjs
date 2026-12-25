@@ -31448,16 +31448,6 @@ function $NativeRun_after_snapshot(_state_0) {
   return {$: "NativeRunTypes.RuntimeSnapshot", "core": _core_0, "items": _items_0, "next": _next_0, "count": nat_chk(_count_0 + 1), "seed": _seed_0, "environment": _environment_0, "valid": _valid_0, "jobs": _jobs_0, "host": _host_0};
 }
 
-function $NativeRun_provided_job(_job_0) {
-  if (_job_0.$ === "Some") {
-    const _t_0 = _job_0["value"];
-    const _partition_0 = _t_0["partition"];
-    return {$: "Some", "value": _partition_0};
-  } else {
-    return {$: "None"};
-  }
-}
-
 function $NativeRun_scope_commands(_outputs_0, _before_0, _after_0, _provided_0) {
   if (_outputs_0.$ === "Nil") {
     return {$: "Nil"};
@@ -33614,8 +33604,8 @@ function $NativeRun_quiet_after_window(_window_0, _state_0, _event_0, _scope_0) 
   }
 }
 
-function $NativeRun_quiet_after_native(_state_0, _event_0, _job_0) {
-  return $NativeRun_quiet_after_window(($NativeRun_quiet_window(($NativeRun_runtime(_state_0)))), _state_0, _event_0, ($Engine_scope_event(($NativeRun_core(_state_0)), ($NativeRun_core(_state_0)), _event_0, ($NativeRun_provided_job(_job_0)))));
+function $NativeRun_quiet_after_native(_state_0, _event_0, _before_0) {
+  return $NativeRun_quiet_after_window(($NativeRun_quiet_window(($NativeRun_runtime(_state_0)))), _state_0, _event_0, ($Engine_scope_event(_before_0, ($NativeRun_core(_state_0)), _event_0, {$: "None"})));
 }
 
 function $NativeRun_finalized_payload(_state_0, _event_0, _accepted_0, _job_0, _source_0, _source_jobs_0) {
@@ -33816,9 +33806,10 @@ function $NativeRun_product_jobs_box(_states_0, _values_0) {
         const _t_1 = _values_0["head"];
         const _event_0 = _t_1["event"];
         const _before_0 = _t_1["before"];
+        const _runtime_before_0 = _t_1["runtime_before"];
         const _t_2 = _values_0["tail"];
         if (_t_2.$ === "Nil") {
-          return {$: "Con", "head": ($NativeRun_quiet_after_native(($NativeRun_event_jobs(_state_0, _event_0, _before_0)), _event_0, {$: "None"})), "tail": {$: "Nil"}};
+          return {$: "Con", "head": ($NativeRun_quiet_after_native(($NativeRun_event_jobs(_state_0, _event_0, _before_0)), _event_0, ($NativeRun_snapshot_core(_runtime_before_0)))), "tail": {$: "Nil"}};
         } else {
           return {$: "Nil"};
         }
@@ -38912,7 +38903,7 @@ function $List_contains_0_c30(_t_0,_x_0) {
     return $List_contains_0(_t_0, _x_0);
   }
 }
-export const SOURCE_IDENTITY = "shared-monkey-business-runner-sha256:55e3637bb67b198653ae957b0ef6acec87a936bcdca531231d748cb3a383e618";
+export const SOURCE_IDENTITY = "shared-monkey-business-runner-sha256:2c45816a72813c0172ae7062b5f0842b2c602d752dc5286975d84feea2d788c7";
 const facts = value => {
   if (typeof value === "bigint") { if (value < 0n || value >= 281474976710656n) throw new RangeError("invalid immediate Nat"); return Number(value); }
   if (typeof value === "number") { if (!Number.isSafeInteger(value) || value < 0 || value >= 281474976710656) throw new RangeError("invalid immediate Nat"); return value; }

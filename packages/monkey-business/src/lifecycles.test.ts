@@ -6,6 +6,7 @@ const complete = (config: RunConfig) => {
   return run
 }
 const edits = [0, 0, 4].map((at) => ({ at, kind: "edit" as const, bytes: 10, unitBytes: [5] }))
+const adviceRetainingOutput = { outcome: "uncertain", delayMs: 0, leaseMs: 30000 } as const
 it("permits refuse shared saturation and recover after consumption with exact replay", () => {
   const run = complete({
     inputs: edits,
@@ -95,7 +96,12 @@ it("finding reuse supplies retained advice and eviction releases cached charges"
     unitBytes: [5],
     evaluationInputs: [index === 3 ? "changed" : "same"]
   }))
-  const run = complete({ inputs, outcome: "finding", lifecycles: { reuse: { entryLimit: 1, byteLimit: 10 } } })
+  const run = complete({
+    inputs,
+    outcome: "finding",
+    outputProfile: adviceRetainingOutput,
+    lifecycles: { reuse: { entryLimit: 1, byteLimit: 10 } }
+  })
   const frames = run.observations
   const issued = frames.flatMap((frame) =>
     frame.outputs.filter((command) => command.kind === "reviewServiceRequestIssued")
@@ -758,7 +764,7 @@ it("the original two-agent late-join case drains with the default history retent
   expect(run.projection.global.bytes).toBe(run.projection.reuse.cache.reduce((bytes, entry) => bytes + entry.bytes, 0))
   expect(run.observations).toHaveLength(1000)
   expect(restoreReplay(run.exportReplay()).observations).toEqual(run.observations)
-}, 30000)
+})
 it("unavailable owner results terminate joined work without leaving a fulfilled claim", () => {
   const run = complete({
     inputs: [0, 0].map((at) => ({ at, kind: "edit" as const, bytes: 10, unitBytes: [5], evaluationInputs: ["same"] })),
