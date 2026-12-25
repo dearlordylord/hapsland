@@ -261,6 +261,84 @@ describe("registry-free Claude edit response", () => {
     }
   })
 
+  it.each([
+    { later: "no review work", reviewRunning: false, expected: { status: "empty", second: false } },
+    { later: "a review still running", reviewRunning: true, expected: { status: "advice", second: true } }
+  ])(
+    "a later edit response with $later records a submitted finding's suppression once",
+    async ({ reviewRunning, expected }) => {
+      const data = await fixture()
+      const configurationPath = join(data.root, ".hapsland.jsonc")
+      writeFileSync(
+        configurationPath,
+        JSON.stringify({ ...JSON.parse(readFileSync(configurationPath, "utf8")), sessionInspection: true })
+      )
+      const entered = deferred()
+      const release = deferred()
+      const barrierRecorded = deferred()
+      let holdEvaluation = false
+      let suppressions = 0
+      const server = await acquireResidentFixture(residentPaths(join(data.root, "runtime")), undefined, {
+        reviewControls: reviewControlsLayer({
+          beforeEvaluate: Effect.fn("NativeFixture.beforeEvaluate")(function* () {
+            if (!holdEvaluation) return
+            yield* entered.complete(undefined)
+            yield* release.wait
+          })
+        }),
+        inspectionPersistence: {
+          write: (record) =>
+            Effect.sync(() => {
+              if (record.fact.kind === "finding-fate" && record.fact.reason === "collection-suppression") suppressions++
+              if (record.fact.kind === "edit-received" && record.fact.candidates[0]?.path === "barrier.ts")
+                barrierRecorded.resolve()
+            })
+        }
+      })
+      await Effect.runPromise(server.listen())
+      try {
+        const first = await data.observation()
+        await admitReady(server, first, data.dispatch)
+        const delivery = collectorObservation(first)
+        await permit(server, delivery)
+        const delivered = await send(server, delivery, data.dispatch)
+        if (delivered.status !== "advice") throw new Error("missing first advice")
+        expect((await Effect.runPromise(server.beginComposedSubmission(delivered.token, "edit"))).status).toBe(
+          "submitting"
+        )
+        expect((await Effect.runPromise(server.acknowledge(delivered.token))).status).toBe("acknowledged")
+        expect((await Effect.runPromise(server.finalize(delivered.token))).status).toBe("finalized")
+        await Effect.runPromise(server.whenIdle())
+        expect(suppressions).toBe(0)
+
+        holdEvaluation = reviewRunning
+        const second = await data.observation("second")
+        const edit = reviewRunning ? second : collectorObservation(second)
+        await permit(server, edit)
+        const response = send(server, edit, data.dispatch, 2_000)
+        if (reviewRunning) {
+          await entered.promise
+          await new Promise((resolve) => setTimeout(resolve, 300))
+          release.resolve()
+        }
+        const collected = await response
+
+        holdEvaluation = false
+        await admitReady(server, await data.observation("barrier"), quietDispatch(data.dispatch))
+        await barrierRecorded.promise
+        expect({
+          status: collected.status,
+          first: text(collected).includes("firstCount"),
+          second: text(collected).includes("secondCount"),
+          suppressions
+        }).toEqual({ ...expected, first: false, suppressions: 1 })
+      } finally {
+        release.resolve()
+        await Effect.runPromise(server.close)
+      }
+    }
+  )
+
   it.each(["session", "child"])("never collects another %s's advice", async (scope) => {
     const data = await fixture()
     const first = await data.observation()
