@@ -32,7 +32,10 @@ import {
   residentPaths,
   validateEndpointMetadata
 } from "@hapsland/resident-transport/resident/paths"
-import type { DirectObservation } from "@hapsland/native-observation/direct-event/observation"
+import {
+  RESIDENT_EDIT_POLICY_REFUSAL_REASONS,
+  type DirectObservation
+} from "@hapsland/native-observation/direct-event/observation"
 import { hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
 import { CLIENT_REQUEST_DEADLINE_MS, EDIT_REQUEST_DEADLINE_MS } from "@hapsland/resident-transport/resident/protocol"
 
@@ -893,12 +896,9 @@ describe("post-edit policy read names why no policy is available", () => {
     expect((await readPolicy({ status: "skipped-other-root" })).read).toEqual({ status: "skipped-other-root" })
   })
 
-  it.each(["permit-missing", "permit-late", "permit-expired", "permit-rejected", "root-changed"] as const)(
-    "keeps the resident refusal reason %s",
-    async (reason) => {
-      expect((await readPolicy({ status: "edit-policy-refused", reason })).read).toEqual({ status: "refused", reason })
-    }
-  )
+  it.each(RESIDENT_EDIT_POLICY_REFUSAL_REASONS)("keeps the resident refusal reason %s", async (reason) => {
+    expect((await readPolicy({ status: "edit-policy-refused", reason })).read).toEqual({ status: "refused", reason })
+  })
 
   it.each([
     ["no resident endpoint", "absent", "resident-unavailable"],

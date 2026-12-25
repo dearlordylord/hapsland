@@ -1292,7 +1292,7 @@ def journey_permit(
             ReuseState.State{[], []},
             NoticeState.State{[]}
           },
-          EditHistory.State{[]}
+          EditHistory.State{[], []}
         },
         Canonical.issue_result(
           Canonical.State{
@@ -1312,7 +1312,7 @@ def journey_permit(
               ReuseState.State{[], []},
               NoticeState.State{[]}
             },
-            EditHistory.State{[]}
+            EditHistory.State{[], []}
           },
           1n+partition,
           Admission.step.partition(
@@ -1462,7 +1462,7 @@ def journey_consume(
           ReuseState.State{[], []},
           NoticeState.State{[]}
         },
-        EditHistory.State{[]}
+        EditHistory.State{[], []}
       }
     }
     : Maybe<&2, Canonical.State>
@@ -2639,7 +2639,7 @@ def journey_request_started(
           ReuseState.State{[], []},
           NoticeState.State{[]}
         },
-        EditHistory.State{[]}
+        EditHistory.State{[], []}
       }
     }
     : Maybe<&2, Canonical.State>
@@ -2735,7 +2735,7 @@ def journey_request_interrupted(
           ReuseState.State{[], []},
           NoticeState.State{[]}
         },
-        EditHistory.State{[]}
+        EditHistory.State{[], []}
       }
     }
     : Maybe<&2, Canonical.State>
@@ -2910,7 +2910,7 @@ def journey_result_NeverSent(
               ReuseState.State{[], []},
               NoticeState.State{[]}
             },
-            EditHistory.State{[]}
+            EditHistory.State{[], []}
           },
           1n+partition,
           1n,
@@ -2972,7 +2972,7 @@ def journey_result_NeverSent(
                 ReuseState.State{[], []},
                 NoticeState.State{[]}
               },
-              EditHistory.State{[]}
+              EditHistory.State{[], []}
             },
             3n,
             Canonical.Unavailable{},
@@ -3159,7 +3159,7 @@ def journey_result_RequestFinding(
               ReuseState.State{[], []},
               NoticeState.State{[]}
             },
-            EditHistory.State{[]}
+            EditHistory.State{[], []}
           },
           1n+partition,
           1n,
@@ -3222,7 +3222,7 @@ def journey_result_RequestFinding(
                   ReuseState.State{[], []},
                   NoticeState.State{[]}
                 },
-                EditHistory.State{[]}
+                EditHistory.State{[], []}
               },
               3n,
               Canonical.Finding{},
@@ -3287,7 +3287,7 @@ def journey_result_RequestFinding(
                   ReuseState.State{[], []},
                   NoticeState.State{[]}
                 },
-                EditHistory.State{[]}
+                EditHistory.State{[], []}
               },
               3n,
               Ledger.resize_for.check(
@@ -3481,7 +3481,7 @@ def journey_result_RequestClear(
               ReuseState.State{[], []},
               NoticeState.State{[]}
             },
-            EditHistory.State{[]}
+            EditHistory.State{[], []}
           },
           1n+partition,
           1n,
@@ -3544,7 +3544,7 @@ def journey_result_RequestClear(
                   ReuseState.State{[], []},
                   NoticeState.State{[]}
                 },
-                EditHistory.State{[]}
+                EditHistory.State{[], []}
               },
               3n,
               Canonical.Clear{},
@@ -3733,7 +3733,7 @@ def journey_result_RequestBackendFailure(
               ReuseState.State{[], []},
               NoticeState.State{[]}
             },
-            EditHistory.State{[]}
+            EditHistory.State{[], []}
           },
           1n+partition,
           1n,
@@ -3795,7 +3795,7 @@ def journey_result_RequestBackendFailure(
                 ReuseState.State{[], []},
                 NoticeState.State{[]}
               },
-              EditHistory.State{[]}
+              EditHistory.State{[], []}
             },
             3n,
             Canonical.Unavailable{},
@@ -3984,7 +3984,7 @@ def journey_result_RequestTimeout(
               ReuseState.State{[], []},
               NoticeState.State{[]}
             },
-            EditHistory.State{[]}
+            EditHistory.State{[], []}
           },
           1n+partition,
           1n,
@@ -4046,7 +4046,7 @@ def journey_result_RequestTimeout(
                 ReuseState.State{[], []},
                 NoticeState.State{[]}
               },
-              EditHistory.State{[]}
+              EditHistory.State{[], []}
             },
             3n,
             Canonical.Unavailable{},
@@ -4235,7 +4235,7 @@ def journey_result_RequestInterrupted(
               ReuseState.State{[], []},
               NoticeState.State{[]}
             },
-            EditHistory.State{[]}
+            EditHistory.State{[], []}
           },
           1n+partition,
           1n,
@@ -4297,7 +4297,7 @@ def journey_result_RequestInterrupted(
                 ReuseState.State{[], []},
                 NoticeState.State{[]}
               },
-              EditHistory.State{[]}
+              EditHistory.State{[], []}
             },
             3n,
             Canonical.Interrupted{},
@@ -4637,7 +4637,7 @@ def journey_offer(
             ReuseState.State{[], []},
             NoticeState.State{[]}
           },
-          EditHistory.State{[]}
+          EditHistory.State{[], []}
         },
         Bool.pick(
           Canonical.Step,
@@ -4682,7 +4682,7 @@ def journey_offer(
                 ReuseState.State{[], []},
                 NoticeState.State{[]}
               },
-              EditHistory.State{[]}
+              EditHistory.State{[], []}
             },
             [Canonical.PolicyDecided{Canonical.SubmissionRefused{}}]
           }
@@ -4726,7 +4726,7 @@ def journey_offer(
             ReuseState.State{[], []},
             NoticeState.State{[]}
           },
-          EditHistory.State{[]}
+          EditHistory.State{[], []}
         },
         Bool.pick(
           Canonical.Step,
@@ -4757,7 +4757,7 @@ def journey_offer(
                 ReuseState.State{[], []},
                 NoticeState.State{[]}
               },
-              EditHistory.State{[]}
+              EditHistory.State{[], []}
             },
             [Canonical.PolicyDecided{Canonical.SubmissionRefused{}}]
           }
@@ -5043,7 +5043,7 @@ def journey_authorize(
           ReuseState.State{[], []},
           NoticeState.State{[]}
         },
-        EditHistory.State{[]}
+        EditHistory.State{[], []}
       }
     }
     : Maybe<&2, Canonical.State>
@@ -5325,7 +5325,7 @@ def journey_submit(
           ReuseState.State{[], []},
           NoticeState.State{[]}
         },
-        EditHistory.State{[]}
+        EditHistory.State{[], []}
       }
     }
     : Maybe<&2, Canonical.State>

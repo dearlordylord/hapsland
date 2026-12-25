@@ -162,6 +162,12 @@ def event_reference(value: Canonical.CanonicalEvent) -> Reference:
     case Canonical.IssuePermit{partition, _, _, _, _, _, _, _}: Direct{partition}
     case Canonical.CheckCompletedEdit{_}: Context{}
     case Canonical.RememberCompletedEdit{_, _}: Context{}
+    case Canonical.RegisterEdit{_, Canonical.Admissible{partition, _, _, _, _, _, _}}: Direct{
+      partition
+    }
+    case Canonical.RegisterEdit{_, Canonical.CheckFailed{_}}: Context{}
+    case Canonical.ForgetEditRefusal{_}: Context{}
+    case Canonical.ClassifyRefusal{_}: Context{}
     case Canonical.QuietRoundTick{partition, _, _, _, _, _}: Direct{partition}
     case Canonical.QuietRoundReset{partition, _, _}: Direct{partition}
     case Canonical.ConsumePermit{partition, _, _, _, _}: Direct{partition}
@@ -318,7 +324,10 @@ def command_reference(value: Canonical.Output) -> Reference:
     case Canonical.EventEstablished{Canonical.PermitIssued{_, _}}: Context{}
     case Canonical.PolicyDecided{Canonical.CompletedEditAbsent{}}: Context{}
     case Canonical.EventEstablished{Canonical.CompletedEditSeen{_, _}}: Context{}
-    case Canonical.EventEstablished{Canonical.CompletedEditRemembered{_}}: Context{}
+    case Canonical.EventEstablished{Canonical.CompletedEditRemembered{}}: Context{}
+    case Canonical.EventEstablished{Canonical.EditRegistrationRefused{_, _}}: Context{}
+    case Canonical.EventEstablished{Canonical.PermitReused{}}: Context{}
+    case Canonical.PolicyDecided{Canonical.RefusalClassified{_}}: Context{}
     case Canonical.EventEstablished{Canonical.QuietRoundBusy{}}: Context{}
     case Canonical.EventEstablished{Canonical.QuietRoundWaiting{_}}: Context{}
     case Canonical.PolicyDecided{Canonical.QuietRoundExpired{_}}: Context{}

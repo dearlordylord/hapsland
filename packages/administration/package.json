@@ -375,6 +375,10 @@
     "./rules/mcp/server": {
       "types": "./dist/rules/mcp/server.d.ts",
       "default": "./dist/rules/mcp/server.js"
+    },
+    "./status/pre-edit-readiness": {
+      "types": "./dist/status/pre-edit-readiness.d.ts",
+      "default": "./dist/status/pre-edit-readiness.js"
     }
   },
   "dependencies": {

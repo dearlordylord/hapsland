@@ -22,6 +22,9 @@ import {
   CanonicalOutputSchema,
   type ReviewServiceRequestOutcome,
   type CompletedEditReason,
+  type EditRegistrationRefusal,
+  type RegistrationCheck,
+  type RefusalCause,
   type CapacityPurpose,
   type CollectorReason,
   type ReuseMemberState,
@@ -66,25 +69,44 @@ export type {
 export const CANONICAL_MAX_BYTES = 2 ** 47 - 1
 export const CANONICAL_MAX_UNITS = 1024
 
+const tagDecoder =
+  <T extends string>(tags: Record<T, string>, invalid: string) =>
+  (value: unknown, decode: typeof decodeCanonicalConstructor = decodeCanonicalConstructor): T => {
+    const entry = (Object.entries(tags) as [T, string][]).find(([, name]) => tag(value) === name)
+    if (entry === undefined) throw new TypeError(invalid)
+    decode(value, entry[1])
+    return entry[0]
+  }
 const completedEditTags: Record<CompletedEditReason, string> = {
-  consumed: "Consumed",
-  released: "Released",
-  expired: "Expired",
-  closed: "Closed"
+  consumed: "EditHistory.Consumed",
+  released: "EditHistory.Released",
+  expired: "EditHistory.Expired",
+  closed: "EditHistory.Closed"
 }
-const encodeCompletedEditReason = (reason: CompletedEditReason): unknown => ({
-  $: `EditHistory.${completedEditTags[reason]}`
-})
-const decodeCompletedEditReason = (
-  value: unknown,
-  decode: typeof decodeCanonicalConstructor = decodeCanonicalConstructor
-): CompletedEditReason => {
-  const entry = (Object.entries(completedEditTags) as [CompletedEditReason, string][]).find(
-    ([, name]) => tag(value) === `EditHistory.${name}`
-  )
-  if (entry === undefined) throw new TypeError("invalid completed edit reason")
-  decode(value, `EditHistory.${entry[1]}`)
-  return entry[0]
+const encodeCompletedEditReason = (reason: CompletedEditReason): unknown => ({ $: completedEditTags[reason] })
+const decodeCompletedEditReason = tagDecoder(completedEditTags, "invalid completed edit reason")
+const decodeEditRegistrationRefusal = tagDecoder<EditRegistrationRefusal>(
+  {
+    "permit-late": "EditHistory.RegistrationLate",
+    "permit-expired": "EditHistory.RegistrationExpired",
+    "permit-rejected": "EditHistory.RegistrationRejected",
+    "root-changed": "EditHistory.RegistrationRootChanged"
+  },
+  "invalid edit registration refusal"
+)
+const registrationCheckTags: Record<RegistrationCheck, string> = {
+  "configuration-unreadable": "Canonical.ConfigurationUnreadable",
+  "root-changed": "Canonical.RootChanged",
+  "root-unanswered": "Canonical.RootUnanswered",
+  "advicee-unmappable": "Canonical.AdviceeUnmappable",
+  "clock-unrepresentable": "Canonical.ClockUnrepresentable"
+}
+const decodeRegistrationCheck = tagDecoder(registrationCheckTags, "invalid registration check")
+const rejectionName = (value: unknown): string => {
+  const reason = decodeCanonicalRejection(value)
+  return reason.$ === "Canonical.PermitDenied"
+    ? reason.reason.$.slice("Admission.".length)
+    : reason.$.slice("Canonical.".length)
 }
 const object = readRecord
 const tag = (value: unknown): string => {
@@ -226,6 +248,32 @@ const encodeCheckCompletedEdit = (event: Extract<CanonicalEvent, { kind: "checkC
 }
 const encodeRememberCompletedEdit = (event: Extract<CanonicalEvent, { kind: "rememberCompletedEdit" }>): unknown => {
   return { $: "Canonical.RememberCompletedEdit", tool: event.tool, reason: encodeCompletedEditReason(event.reason) }
+}
+const encodeRegisterEdit = (event: Extract<CanonicalEvent, { kind: "registerEdit" }>): unknown => {
+  const attempt = event.attempt
+  return {
+    $: "Canonical.RegisterEdit",
+    tool: event.tool,
+    attempt:
+      attempt.status === "check-failed"
+        ? { $: "Canonical.CheckFailed", check: { $: registrationCheckTags[attempt.check] } }
+        : {
+            $: "Canonical.Admissible",
+            partition: attempt.partition,
+            lifetime: attempt.lifetime,
+            started: attempt.started,
+            deadline: attempt.deadline,
+            now: attempt.now,
+            minimum_started: attempt.minimumStarted,
+            facts: encodeFacts(attempt.facts)
+          }
+  }
+}
+const encodeForgetEditRefusal = (event: Extract<CanonicalEvent, { kind: "forgetEditRefusal" }>): unknown => {
+  return { $: "Canonical.ForgetEditRefusal", tool: event.tool }
+}
+const encodeClassifyRefusal = (event: Extract<CanonicalEvent, { kind: "classifyRefusal" }>): unknown => {
+  return { $: "Canonical.ClassifyRefusal", check: { $: registrationCheckTags[event.check] } }
 }
 const encodeQuietRoundTick = (event: Extract<CanonicalEvent, { kind: "quietRoundTick" }>): unknown => {
   return {
@@ -1161,6 +1209,9 @@ const eventEncoders: { [Kind in keyof EventByKind]: (event: EventByKind[Kind]) =
   issuePermit: encodeIssuePermit,
   checkCompletedEdit: encodeCheckCompletedEdit,
   rememberCompletedEdit: encodeRememberCompletedEdit,
+  registerEdit: encodeRegisterEdit,
+  forgetEditRefusal: encodeForgetEditRefusal,
+  classifyRefusal: encodeClassifyRefusal,
   quietRoundTick: encodeQuietRoundTick,
   quietRoundReset: encodeQuietRoundReset,
   consumePermit: encodeConsumePermit,
@@ -1441,10 +1492,40 @@ const decodeCompletedEditSeen = (value: unknown): DecodedOutputFields => {
   return { kind: "completedEditSeen", reason: decodeCompletedEditReason(x.reason), report: bool(x.report) }
 }
 const decodeCompletedEditRemembered = (value: unknown): DecodedOutputFields => {
-  const x = decodeCanonicalConstructor(value, "Canonical.CompletedEditRemembered")
-  const evicted = tag(x.evicted) === "Some" ? nat(decodeCanonicalConstructor(x.evicted, "Some").value, true) : undefined
-  if (evicted === undefined) decodeCanonicalConstructor(x.evicted, "None")
-  return { kind: "completedEditRemembered", ...(evicted === undefined ? {} : { evicted }) }
+  decodeCanonicalConstructor(value, "Canonical.CompletedEditRemembered")
+  return { kind: "completedEditRemembered" }
+}
+const decodeRefusalCause = (value: unknown): RefusalCause => {
+  switch (tag(value)) {
+    case "Canonical.AdmissionDenied": {
+      const x = decodeCanonicalConstructor(value, "Canonical.AdmissionDenied")
+      return { kind: "admission-denied", rejection: rejectionName(x.reason) }
+    }
+    case "Canonical.AlreadyCompleted": {
+      const x = decodeCanonicalConstructor(value, "Canonical.AlreadyCompleted")
+      return { kind: "already-completed", reason: decodeCompletedEditReason(x.reason), report: bool(x.report) }
+    }
+    default: {
+      const x = decodeCanonicalConstructor(value, "Canonical.CheckRefused")
+      return { kind: "check-refused", check: decodeRegistrationCheck(x.check) }
+    }
+  }
+}
+const decodeEditRegistrationRefused = (value: unknown): DecodedOutputFields => {
+  const x = decodeCanonicalConstructor(value, "Canonical.EditRegistrationRefused")
+  return {
+    kind: "editRegistrationRefused",
+    reason: decodeEditRegistrationRefusal(x.reason),
+    cause: decodeRefusalCause(x.cause)
+  }
+}
+const decodePermitReused = (value: unknown): DecodedOutputFields => {
+  decodeCanonicalConstructor(value, "Canonical.PermitReused")
+  return { kind: "permitReused" }
+}
+const decodeRefusalClassified = (value: unknown): DecodedOutputFields => {
+  const x = decodeCanonicalConstructor(value, "Canonical.RefusalClassified")
+  return { kind: "refusalClassified", reason: decodeEditRegistrationRefusal(x.reason) }
 }
 const decodeQuietRoundBusy = (value: unknown): DecodedOutputFields => {
   decodeCanonicalConstructor(value, "Canonical.QuietRoundBusy")
@@ -2076,6 +2157,9 @@ const outputDecoders: Readonly<Record<string, (value: unknown) => DecodedOutputF
   "Canonical.CompletedEditAbsent": decodeCompletedEditAbsent,
   "Canonical.CompletedEditSeen": decodeCompletedEditSeen,
   "Canonical.CompletedEditRemembered": decodeCompletedEditRemembered,
+  "Canonical.EditRegistrationRefused": decodeEditRegistrationRefused,
+  "Canonical.PermitReused": decodePermitReused,
+  "Canonical.RefusalClassified": decodeRefusalClassified,
   "Canonical.QuietRoundBusy": decodeQuietRoundBusy,
   "Canonical.QuietRoundResetRecorded": decodeQuietRoundResetRecorded,
   "Canonical.QuietRoundWaiting": decodeQuietRoundWaiting,
@@ -2325,7 +2409,7 @@ const decodeState = (value: unknown) => decodeCanonicalProjectionConstructor(val
 const decodeLedger = (value: unknown) => decodeCanonicalProjectionConstructor(value, "Ledger.Ledger")
 const decodeLedgerLimits = (value: unknown) => decodeCanonicalProjectionConstructor(value, "Ledger.Limits")
 
-const projectCompletedEdits = (value: unknown) => {
+const projectEditHistory = (value: unknown) => {
   const history = decodeCanonicalProjectionConstructor(value, "EditHistory.State")
   const completedEdits = readList(
     history.entries,
@@ -2341,7 +2425,20 @@ const projectCompletedEdits = (value: unknown) => {
   )
   if (new Set(completedEdits.map((entry) => entry.tool)).size !== completedEdits.length)
     throw new TypeError("duplicate completed edit identity")
-  return completedEdits
+  const editRefusals = readList(
+    history.refusals,
+    (value) => {
+      const entry = decodeCanonicalProjectionConstructor(value, "EditHistory.Refusal")
+      return {
+        tool: nat(entry.tool, true),
+        reason: decodeEditRegistrationRefusal(entry.reason, decodeCanonicalProjectionConstructor)
+      }
+    },
+    256
+  )
+  if (new Set(editRefusals.map((entry) => entry.tool)).size !== editRefusals.length)
+    throw new TypeError("duplicate edit refusal identity")
+  return { completedEdits, editRefusals }
 }
 
 const projectDispatch = (value: unknown) => {
@@ -2751,7 +2848,7 @@ export const projectCanonical = (state: unknown): CanonicalProjection => {
     const s = decodeState(state)
     nat(s.next_round, true)
     nat(s.next_operation, true)
-    const completedEdits = projectCompletedEdits(s.history)
+    const { completedEdits, editRefusals } = projectEditHistory(s.history)
     const dispatch = projectDispatch(s.dispatch)
     const collectionState = decodeCanonicalProjectionConstructor(s.collection, "CollectionState.State")
     const notices = projectNotices(collectionState.notices)
@@ -2892,6 +2989,7 @@ export const projectCanonical = (state: unknown): CanonicalProjection => {
       rounds,
       admissions,
       completedEdits,
+      editRefusals,
       work,
       pendingFindings,
       dispatch,
@@ -2939,11 +3037,7 @@ export const decodeTrustedCanonicalStep = (
     }
     case "Canonical.Rejected": {
       const x = decodeCanonicalConstructor(raw, "Canonical.Rejected")
-      const reason = decodeCanonicalRejection(x.reason)
-      const rejection =
-        reason.$ === "Canonical.PermitDenied"
-          ? reason.reason.$.slice("Admission.".length)
-          : reason.$.slice("Canonical.".length)
+      const rejection = rejectionName(x.reason)
       registerCanonical(x.state)
       return { state: x.state, outputs: [], rejection }
     }

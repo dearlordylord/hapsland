@@ -56,6 +56,17 @@ const editPolicy = ({ root, server }: { root: string; server: ResidentRuntime },
     })
   )
 
+const retire = ({ root, server }: { root: string; server: ResidentRuntime }, toolUseId: string) =>
+  Effect.runPromise(
+    server.handle({
+      requestRoute: "shared",
+      operation: "retire-edit",
+      lifetime: server.lifetime,
+      root,
+      advicee: advicee({ toolUseId })
+    })
+  )
+
 describe("pre-edit registration timing", () => {
   it("measures the late-registration window from the declared host timeout", async () => {
     const fixture = await resident()
@@ -154,6 +165,38 @@ describe("pre-edit registration timing", () => {
     await register(fixture, "edit", 13_000)
     expect(await register(fixture, "edit", 100)).toEqual({ status: "advanced" })
     expect((await editPolicy(fixture, "edit")).status).toBe("edit-policy")
+  })
+
+  it("answers every read of a refused edit with the same refusal", async () => {
+    const fixture = await resident()
+    await register(fixture, "edit", 13_000)
+    expect(await editPolicy(fixture, "edit")).toEqual({ status: "edit-policy-refused", reason: "permit-late" })
+    expect(await editPolicy(fixture, "edit")).toEqual({ status: "edit-policy-refused", reason: "permit-late" })
+  })
+
+  it("names an unreadable configuration in the registration answer", async () => {
+    const fixture = await resident()
+    await put(fixture.root, ".hapsland.jsonc", "{ not json")
+    expect(await register(fixture, "edit", 100)).toEqual({ status: "rejected-stale", reason: "InvalidConfiguration" })
+  })
+
+  it("names a repeat registration of an expired edit a rejection", async () => {
+    const fixture = await resident()
+    await register(fixture, "edit", 100)
+    clock.offset = EDIT_PERMIT_EXPIRY_MS
+    expect(await editPolicy(fixture, "edit")).toEqual({ status: "edit-policy-refused", reason: "permit-expired" })
+    expect(await register(fixture, "edit", 100)).toEqual({ status: "rejected-stale", reason: "DuplicateTool" })
+    expect(await editPolicy(fixture, "edit")).toEqual({ status: "edit-policy-refused", reason: "permit-rejected" })
+  })
+
+  it.each([
+    ["refused", 13_000],
+    ["registered", 100]
+  ] as const)("reports a %s edit missing once it is retired", async (_case, registrationAgeMs) => {
+    const fixture = await resident()
+    await register(fixture, "edit", registrationAgeMs)
+    expect(await retire(fixture, "edit")).toEqual({ status: "advanced" })
+    expect(await editPolicy(fixture, "edit")).toEqual({ status: "edit-policy-refused", reason: "permit-missing" })
   })
 })
 

@@ -71,6 +71,23 @@ type WriteOutcome is Data:
   Failed{}
   Unknown{}
 
+type RegistrationCheck is Data:
+  ConfigurationUnreadable{}
+  RootChanged{}
+  RootUnanswered{}
+  AdviceeUnmappable{}
+  ClockUnrepresentable{}
+
+type RefusalCause is Data:
+  AdmissionDenied{reason: Reason}
+  CheckRefused{check: RegistrationCheck}
+  AlreadyCompleted{reason: EditHistory.Reason, report: Bool}
+
+type RegistrationAttempt is Data:
+  Admissible{partition: Nat, lifetime: Nat, started: Nat, deadline: Nat, now: Nat,
+    minimum_started: Nat, facts: Admission.ProspectiveFacts}
+  CheckFailed{check: RegistrationCheck}
+
 type CanonicalEvent is Data:
   ReserveCapacity{partition: Nat, bytes: Nat, purpose: Ledger.Purpose}
   ResizeCapacity{reservation: Nat, bytes: Nat, purpose: Ledger.Purpose}
@@ -81,6 +98,9 @@ type CanonicalEvent is Data:
     facts: Admission.ProspectiveFacts}
   CheckCompletedEdit{tool: Nat}
   RememberCompletedEdit{tool: Nat, reason: EditHistory.Reason}
+  RegisterEdit{tool: Nat, attempt: RegistrationAttempt}
+  ForgetEditRefusal{tool: Nat}
+  ClassifyRefusal{check: RegistrationCheck}
   QuietRoundTick{partition: Nat, lifetime: Nat, round: Nat, now: Nat,
     window: Nat, facts: Quiescence.Facts}
   QuietRoundReset{partition: Nat, lifetime: Nat, round: Nat}
@@ -293,7 +313,9 @@ type DomainEvent is Data:
   CapacityUnitAdmitted{reservation: Nat, position: Nat, bytes: Nat, after: CapacityView}
   PermitIssued{token: Nat, round: Nat}
   CompletedEditSeen{reason: EditHistory.Reason, report: Bool}
-  CompletedEditRemembered{evicted: Maybe<&2, Nat>}
+  CompletedEditRemembered{}
+  PermitReused{}
+  EditRegistrationRefused{reason: EditHistory.RefusalReason, cause: RefusalCause}
   QuietRoundBusy{}
   QuietRoundWaiting{since: Nat}
   QuietRoundResetRecorded{}
@@ -381,6 +403,7 @@ type PolicyDecision is Data:
   CapacityUnitRefused{position: Nat, bytes: Nat, reason: Ledger.FitDecision,
     after: CapacityView}
   CompletedEditAbsent{}
+  RefusalClassified{reason: EditHistory.RefusalReason}
   QuietRoundExpired{since: Nat}
   PermitKept{}
   PreparationRefused{}
@@ -556,24 +579,19 @@ def checked_completed_edit(+state: State, tool: Nat, result: EditHistory.Lookup)
 def check_completed_edit(+state: State, +tool: Nat) -> Step:
   checked_completed_edit(state, tool, EditHistory.lookup(tool, history_of(state)))
 
-def remembered_completed_edit(state: State, result: EditHistory.Record) -> Step:
-  match result:
-    case EditHistory.Recorded{replacement, evicted}:
-      Advanced{
-        with_history(state, replacement),
-        EventEstablished{CompletedEditRemembered{evicted}} <> Nil{}
-      }
+def tool_pending(+tool: Nat, admissions: List<&2, Admission.AdmissionState>) -> Bool:
+  match admissions:
+    case Nil{}:
+      False{}
+    case Admission.AdmissionState{_, _, _, _, _, _, permits} <> rest:
+      Bool.or(Admission.has_tool(tool, permits), tool_pending(tool, rest))
 
-def remember_completed_checked(+state: State, tool: Nat, reason: EditHistory.Reason,
-    lookup: EditHistory.Lookup) -> Step:
-  match lookup:
-    case EditHistory.Absent{}:
-      remembered_completed_edit(state, EditHistory.record(tool, reason, history_of(state)))
-    case EditHistory.Seen{_, _}:
-      Advanced{state, EventEstablished{CompletedEditRemembered{None{}}} <> Nil{}}
+def remember_completed_edit(+state: State, +tool: Nat, +reason: EditHistory.Reason) -> Step:
+  Advanced{with_history(state, EditHistory.complete(tool, reason, history_of(state))),
+    EventEstablished{CompletedEditRemembered{}} <> Nil{}}
 
-def remember_completed_edit(+state: State, +tool: Nat, reason: EditHistory.Reason) -> Step:
-  remember_completed_checked(state, tool, reason, EditHistory.lookup(tool, history_of(state)))
+def forget_edit_refusal(+state: State, +tool: Nat) -> Step:
+  Advanced{with_history(state, EditHistory.forget(tool, history_of(state))), Nil{}}
 
 def same_round(+partition: Nat, +lifetime: Nat, +id: Nat, round: Round) -> Bool:
   match round:
@@ -806,7 +824,74 @@ def issue_permit(+state: State, +partition: Nat, +lifetime: Nat,
             host_margin, started_upper, now_lower, advicee_limit, resident_limit}, started, now)),
         Rejected{state, PermitDenied{Admission.StaleInvocation{}}})
 
+def check_refusal(check: RegistrationCheck) -> EditHistory.RefusalReason:
+  match check:
+    case ConfigurationUnreadable{}:
+      EditHistory.RegistrationRejected{}
+    case RootChanged{}:
+      EditHistory.RegistrationRootChanged{}
+    case RootUnanswered{}:
+      EditHistory.RegistrationRejected{}
+    case AdviceeUnmappable{}:
+      EditHistory.RegistrationRejected{}
+    case ClockUnrepresentable{}:
+      EditHistory.RegistrationRejected{}
 
+def admission_refusal(reason: Reason) -> EditHistory.RefusalReason:
+  match reason:
+    case PermitDenied{Admission.LateInvocation{}}:
+      EditHistory.RegistrationLate{}
+    case _:
+      EditHistory.RegistrationRejected{}
+
+def refuse_registration(+state: State, +tool: Nat, +reason: EditHistory.RefusalReason,
+    cause: RefusalCause) -> Step:
+  Advanced{with_history(state, EditHistory.refuse(tool, reason, history_of(state))),
+    EventEstablished{EditRegistrationRefused{reason, cause}} <> Nil{}}
+
+def registration_issued(+tool: Nat, result: Step) -> Step:
+  match result:
+    case Advanced{+issued, outputs}:
+      Advanced{with_history(issued, EditHistory.forget(tool, history_of(issued))), outputs}
+    case Rejected{+unchanged, +reason}:
+      refuse_registration(unchanged, tool, admission_refusal(reason), AdmissionDenied{reason})
+
+def register_not_pending(+state: State, +tool: Nat, +partition: Nat, +lifetime: Nat,
+    +started: Nat, +deadline: Nat, +now: Nat, +minimum_started: Nat,
+    facts: Admission.ProspectiveFacts, lookup: EditHistory.Lookup) -> Step:
+  match lookup:
+    case EditHistory.Seen{reason, report}:
+      refuse_registration(with_history(state, EditHistory.mark_reported(tool, history_of(state))),
+        tool, EditHistory.RegistrationRejected{}, AlreadyCompleted{reason, report})
+    case EditHistory.Absent{}:
+      registration_issued(tool, issue_permit(state, partition, lifetime, tool, started,
+        deadline, now, minimum_started, facts))
+
+def register_admissible(+state: State, +tool: Nat, +partition: Nat, +lifetime: Nat,
+    +started: Nat, +deadline: Nat, +now: Nat, +minimum_started: Nat,
+    facts: Admission.ProspectiveFacts, pending: Bool) -> Step:
+  match pending:
+    case True{}:
+      Advanced{with_history(state, EditHistory.forget(tool, history_of(state))),
+        EventEstablished{PermitReused{}} <> Nil{}}
+    case False{}:
+      register_not_pending(state, tool, partition, lifetime, started, deadline, now,
+        minimum_started, facts, EditHistory.lookup(tool, history_of(state)))
+
+def admissions_of(state: State) -> List<&2, Admission.AdmissionState>:
+  match state:
+    case State{_, _, _, _, _, admissions, _, _, _}: admissions
+
+def register_edit(+state: State, +tool: Nat, attempt: RegistrationAttempt) -> Step:
+  match attempt:
+    case CheckFailed{+check}:
+      refuse_registration(state, tool, check_refusal(check), CheckRefused{check})
+    case Admissible{partition, lifetime, started, deadline, now, minimum_started, facts}:
+      register_admissible(state, tool, partition, lifetime, started, deadline, now,
+        minimum_started, facts, tool_pending(tool, admissions_of(state)))
+
+def classify_refusal(+state: State, check: RegistrationCheck) -> Step:
+  Advanced{state, PolicyDecided{RefusalClassified{check_refusal(check)}} <> Nil{}}
 
 def release_permit(+state: State, +partition: Nat, +lifetime: Nat,
     +token: Nat) -> Step:
@@ -4062,6 +4147,12 @@ def step_unchecked(+state: State, event: CanonicalEvent) -> Step:
       check_completed_edit(state, tool)
     case RememberCompletedEdit{tool, reason}:
       remember_completed_edit(state, tool, reason)
+    case RegisterEdit{tool, attempt}:
+      register_edit(state, tool, attempt)
+    case ForgetEditRefusal{tool}:
+      forget_edit_refusal(state, tool)
+    case ClassifyRefusal{check}:
+      classify_refusal(state, check)
     case QuietRoundTick{partition, lifetime, round, now, window, facts}:
       quiet_round_tick(state, partition, lifetime, round, now, window, facts)
     case QuietRoundReset{partition, lifetime, round}:

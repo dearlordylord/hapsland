@@ -187,7 +187,8 @@ describe("inspection recorded outcome filtering", () => {
 
 describe("inspection edit-policy diagnostics", () => {
   const diagnosticLabel = new Script(
-    script.slice(script.indexOf("function omissionLabel("), script.indexOf("function editReviewBadges(")) +
+    script.match(/^const editPolicyRefusalLabels = .*;$/mu)![0] +
+      script.slice(script.indexOf("function omissionLabel("), script.indexOf("function editReviewBadges(")) +
       "\ndiagnosticLabel"
   ).runInNewContext()
   const label = (reason: string) =>

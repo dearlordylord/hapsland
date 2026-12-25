@@ -12,6 +12,10 @@ export type { ProbabilityWords } from "./canonical-boundary.ts"
 export type {
   ReviewServiceRequestOutcome,
   CompletedEditReason,
+  EditRegistrationRefusal,
+  RegistrationAttempt,
+  RegistrationCheck,
+  RefusalCause,
   QuietRoundFacts,
   CapacityPurpose,
   CollectorReason,

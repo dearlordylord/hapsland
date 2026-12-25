@@ -2,7 +2,7 @@ import {
   draftDelivery,
   deliveryOperations,
   deliveryView,
-  assertDeliveryState,
+  reconcileDeliveryState,
   type ComposedDelivery,
   type RepeatEditDiagnostic
 } from "../delivery/operations.ts"
@@ -32,7 +32,7 @@ export const residentDelivery =
           )
           const operations = deliveryOperations(delivery, owner, (diagnostic) => diagnostics.push(diagnostic))
           const value = operation(operations)
-          assertDeliveryState(delivery, owner)
+          reconcileDeliveryState(delivery, owner)
           return [[value, diagnostics] as const, { ...records, delivery }]
         })
         // Diagnostics run after publication, outside the atomic commit. A
@@ -90,13 +90,9 @@ export const residentDelivery =
         (...args: Parameters<ComposedDelivery["registeredEditSettings"]>) =>
           deliveryRead((view) => view.registeredEditSettings(...args))
       ),
-      editRegistrationRefusal: Effect.fn("ComposedDelivery.editRegistrationRefusal")(
-        (...args: Parameters<ComposedDelivery["editRegistrationRefusal"]>) =>
-          deliveryRead((view) => view.editRegistrationRefusal(...args))
-      ),
-      rejectEditRegistration: Effect.fn("ComposedDelivery.rejectEditRegistration")(
-        (...args: Parameters<ComposedDelivery["rejectEditRegistration"]>) =>
-          deliveryCommitEffect((operations) => operations.rejectEditRegistration(...args))
+      editRegistration: Effect.fn("ComposedDelivery.editRegistration")(
+        (...args: Parameters<ComposedDelivery["editRegistration"]>) =>
+          deliveryRead((view) => view.editRegistration(...args))
       ),
       registerEdit: Effect.fn("ComposedDelivery.registerEdit")(
         (...args: Parameters<ComposedDelivery["registerEdit"]>) =>
@@ -105,9 +101,9 @@ export const residentDelivery =
       retireEdit: Effect.fn("ComposedDelivery.retireEdit")((...args: Parameters<ComposedDelivery["retireEdit"]>) =>
         deliveryCommitEffect((operations) => operations.retireEdit(...args))
       ),
-      registerEditDecision: Effect.fn("ComposedDelivery.registerEditDecision")(
-        (...args: Parameters<ComposedDelivery["registerEditDecision"]>) =>
-          deliveryCommitEffect((operations) => operations.registerEditDecision(...args))
+      retireEditForRoot: Effect.fn("ComposedDelivery.retireEditForRoot")(
+        (...args: Parameters<ComposedDelivery["retireEditForRoot"]>) =>
+          deliveryCommitEffect((operations) => operations.retireEditForRoot(...args))
       ),
       admitEditObservation: Effect.fn("ComposedDelivery.admitEditObservation")(
         (...args: Parameters<ComposedDelivery["admitEditObservation"]>) =>

@@ -1542,7 +1542,7 @@ function $___agent_flow_bend_Admission_main() {
 }
 
 function $___agent_flow_bend_EditHistory_initial() {
-  return {$: "EditHistory.State", "entries": {$: "Nil"}};
+  return {$: "EditHistory.State", "entries": {$: "Nil"}, "refusals": {$: "Nil"}};
 }
 
 function $___agent_flow_bend_EditHistory_count(_state_0) {
@@ -1584,25 +1584,125 @@ function $___agent_flow_bend_EditHistory_mark_entries(_tool_0, _entries_0) {
 
 function $___agent_flow_bend_EditHistory_mark_reported(_tool_0, _state_0) {
   const _entries_0 = _state_0["entries"];
-  return {$: "EditHistory.State", "entries": ($___agent_flow_bend_EditHistory_mark_entries(_tool_0, _entries_0))};
+  const _refusals_0 = _state_0["refusals"];
+  return {$: "EditHistory.State", "entries": ($___agent_flow_bend_EditHistory_mark_entries(_tool_0, _entries_0)), "refusals": _refusals_0};
+}
+
+function $___agent_flow_bend_EditHistory_refusal_entries(_tool_0, _refusals_0) {
+  if (_refusals_0.$ === "Nil") {
+    return {$: "None"};
+  } else {
+    const _t_0 = _refusals_0["head"];
+    const _current_0 = _t_0["tool"];
+    const _reason_0 = _t_0["reason"];
+    const _rest_0 = _refusals_0["tail"];
+    return $Bool_pick(($Nat_is_eq(_tool_0, _current_0)), {$: "Some", "value": _reason_0}, ($___agent_flow_bend_EditHistory_refusal_entries(_tool_0, _rest_0)));
+  }
+}
+
+function $___agent_flow_bend_EditHistory_refusal(_tool_0, _state_0) {
+  const _refusals_0 = _state_0["refusals"];
+  return $___agent_flow_bend_EditHistory_refusal_entries(_tool_0, _refusals_0);
+}
+
+function $___agent_flow_bend_EditHistory_completed_holds(_tool_0, _entries_0) {
+  if (_entries_0.$ === "Nil") {
+    return false;
+  } else {
+    const _t_0 = _entries_0["head"];
+    const _current_0 = _t_0["tool"];
+    const _rest_0 = _entries_0["tail"];
+    const _x_0 = ($Nat_is_eq(_tool_0, _current_0));
+    const _x_1 = ($___agent_flow_bend_EditHistory_completed_holds(_tool_0, _rest_0));
+    return (_x_0 || _x_1);
+  }
 }
 
 function $___agent_flow_bend_EditHistory_record_entries(_tool_0, _reason_0, _entries_0, _size_0) {
   if (_entries_0.$ === "Nil") {
-    return {$: "EditHistory.Recorded", "state": {$: "EditHistory.State", "entries": {$: "Con", "head": {$: "EditHistory.Completed", "tool": _tool_0, "reason": _reason_0, "reported": false}, "tail": {$: "Nil"}}}, "evicted": {$: "None"}};
+    return {$: "Con", "head": {$: "EditHistory.Completed", "tool": _tool_0, "reason": _reason_0, "reported": false}, "tail": {$: "Nil"}};
   } else {
     const _t_0 = _entries_0["head"];
     const _oldest_0 = _t_0["tool"];
     const _old_reason_0 = _t_0["reason"];
     const _reported_0 = _t_0["reported"];
     const _tail_0 = _entries_0["tail"];
-    return $Bool_pick((_size_0 < 1000), {$: "EditHistory.Recorded", "state": {$: "EditHistory.State", "entries": ($List_append({$: "Con", "head": {$: "EditHistory.Completed", "tool": _oldest_0, "reason": _old_reason_0, "reported": _reported_0}, "tail": _tail_0}, {$: "Con", "head": {$: "EditHistory.Completed", "tool": _tool_0, "reason": _reason_0, "reported": false}, "tail": {$: "Nil"}}))}, "evicted": {$: "None"}}, {$: "EditHistory.Recorded", "state": {$: "EditHistory.State", "entries": ($List_append(_tail_0, {$: "Con", "head": {$: "EditHistory.Completed", "tool": _tool_0, "reason": _reason_0, "reported": false}, "tail": {$: "Nil"}}))}, "evicted": {$: "Some", "value": _oldest_0}});
+    return $Bool_pick((_size_0 < 1000), ($List_append({$: "Con", "head": {$: "EditHistory.Completed", "tool": _oldest_0, "reason": _old_reason_0, "reported": _reported_0}, "tail": _tail_0}, {$: "Con", "head": {$: "EditHistory.Completed", "tool": _tool_0, "reason": _reason_0, "reported": false}, "tail": {$: "Nil"}})), ($List_append(_tail_0, {$: "Con", "head": {$: "EditHistory.Completed", "tool": _tool_0, "reason": _reason_0, "reported": false}, "tail": {$: "Nil"}})));
   }
 }
 
-function $___agent_flow_bend_EditHistory_record(_tool_0, _reason_0, _state_0) {
+function $___agent_flow_bend_EditHistory_prepend_unless(_same_0, _entry_0, _rest_0) {
+  if (_same_0) {
+    return _rest_0;
+  } else {
+    return {$: "Con", "head": _entry_0, "tail": _rest_0};
+  }
+}
+
+function $___agent_flow_bend_EditHistory_without_refusal(_tool_0, _refusals_0) {
+  if (_refusals_0.$ === "Nil") {
+    return {$: "Nil"};
+  } else {
+    const _t_0 = _refusals_0["head"];
+    const _current_0 = _t_0["tool"];
+    const _reason_0 = _t_0["reason"];
+    const _rest_0 = _refusals_0["tail"];
+    return $___agent_flow_bend_EditHistory_prepend_unless(($Nat_is_eq(_tool_0, _current_0)), {$: "EditHistory.Refusal", "tool": _current_0, "reason": _reason_0}, ($___agent_flow_bend_EditHistory_without_refusal(_tool_0, _rest_0)));
+  }
+}
+
+function $___agent_flow_bend_EditHistory_refuse_entries(_tool_0, _reason_0, _refusals_0, _size_0) {
+  if (_refusals_0.$ === "Nil") {
+    return {$: "Con", "head": {$: "EditHistory.Refusal", "tool": _tool_0, "reason": _reason_0}, "tail": {$: "Nil"}};
+  } else {
+    const _t_0 = _refusals_0["head"];
+    const _oldest_0 = _t_0["tool"];
+    const _old_reason_0 = _t_0["reason"];
+    const _tail_0 = _refusals_0["tail"];
+    return $Bool_pick((_size_0 < 256), ($List_append({$: "Con", "head": {$: "EditHistory.Refusal", "tool": _oldest_0, "reason": _old_reason_0}, "tail": _tail_0}, {$: "Con", "head": {$: "EditHistory.Refusal", "tool": _tool_0, "reason": _reason_0}, "tail": {$: "Nil"}})), ($List_append(_tail_0, {$: "Con", "head": {$: "EditHistory.Refusal", "tool": _tool_0, "reason": _reason_0}, "tail": {$: "Nil"}})));
+  }
+}
+
+function $___agent_flow_bend_EditHistory_refuse_remaining(_tool_0, _reason_0, _remaining_0) {
+  return $___agent_flow_bend_EditHistory_refuse_entries(_tool_0, _reason_0, _remaining_0, ($List_length(_remaining_0)));
+}
+
+function $___agent_flow_bend_EditHistory_refuse_list(_tool_0, _reason_0, _refusals_0) {
+  return $___agent_flow_bend_EditHistory_refuse_remaining(_tool_0, _reason_0, ($___agent_flow_bend_EditHistory_without_refusal(_tool_0, _refusals_0)));
+}
+
+function $___agent_flow_bend_EditHistory_refuse(_tool_0, _reason_0, _state_0) {
   const _entries_0 = _state_0["entries"];
-  return $___agent_flow_bend_EditHistory_record_entries(_tool_0, _reason_0, _entries_0, ($List_length(_entries_0)));
+  const _refusals_0 = _state_0["refusals"];
+  return {$: "EditHistory.State", "entries": _entries_0, "refusals": ($___agent_flow_bend_EditHistory_refuse_list(_tool_0, _reason_0, _refusals_0))};
+}
+
+function $___agent_flow_bend_EditHistory_forget(_tool_0, _state_0) {
+  const _entries_0 = _state_0["entries"];
+  const _refusals_0 = _state_0["refusals"];
+  return {$: "EditHistory.State", "entries": _entries_0, "refusals": ($___agent_flow_bend_EditHistory_without_refusal(_tool_0, _refusals_0))};
+}
+
+function $___agent_flow_bend_EditHistory_complete_entries(_tool_0, _reason_0, _entries_0, _seen_0) {
+  if (_seen_0) {
+    return _entries_0;
+  } else {
+    return $___agent_flow_bend_EditHistory_record_entries(_tool_0, _reason_0, _entries_0, ($List_length(_entries_0)));
+  }
+}
+
+function $___agent_flow_bend_EditHistory_complete_refusals(_tool_0, _reason_0, _refusals_0) {
+  if (_reason_0.$ === "EditHistory.Expired") {
+    return $___agent_flow_bend_EditHistory_refuse_list(_tool_0, {$: "EditHistory.RegistrationExpired"}, _refusals_0);
+  } else {
+    return $___agent_flow_bend_EditHistory_without_refusal(_tool_0, _refusals_0);
+  }
+}
+
+function $___agent_flow_bend_EditHistory_complete(_tool_0, _reason_0, _state_0) {
+  const _entries_0 = _state_0["entries"];
+  const _refusals_0 = _state_0["refusals"];
+  return {$: "EditHistory.State", "entries": ($___agent_flow_bend_EditHistory_complete_entries(_tool_0, _reason_0, _entries_0, ($___agent_flow_bend_EditHistory_completed_holds(_tool_0, _entries_0)))), "refusals": ($___agent_flow_bend_EditHistory_complete_refusals(_tool_0, _reason_0, _refusals_0))};
 }
 
 function $___agent_flow_bend_Quiescence_facts_quiet(_facts_0) {
@@ -7672,22 +7772,25 @@ function $___agent_flow_bend_Canonical_check_completed_edit(_state_0, _tool_0) {
   return $___agent_flow_bend_Canonical_checked_completed_edit(_state_0, _tool_0, ($___agent_flow_bend_EditHistory_lookup(_tool_0, ($___agent_flow_bend_Canonical_history_of(_state_0)))));
 }
 
-function $___agent_flow_bend_Canonical_remembered_completed_edit(_state_0, _result_0) {
-  const _replacement_0 = _result_0["state"];
-  const _evicted_0 = _result_0["evicted"];
-  return {$: "Canonical.Advanced", "state": ($___agent_flow_bend_Canonical_with_history(_state_0, _replacement_0)), "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.CompletedEditRemembered", "evicted": _evicted_0}}, "tail": {$: "Nil"}}};
-}
-
-function $___agent_flow_bend_Canonical_remember_completed_checked(_state_0, _tool_0, _reason_0, _lookup_0) {
-  if (_lookup_0.$ === "EditHistory.Absent") {
-    return $___agent_flow_bend_Canonical_remembered_completed_edit(_state_0, ($___agent_flow_bend_EditHistory_record(_tool_0, _reason_0, ($___agent_flow_bend_Canonical_history_of(_state_0)))));
+function $___agent_flow_bend_Canonical_tool_pending(_tool_0, _admissions_0) {
+  if (_admissions_0.$ === "Nil") {
+    return false;
   } else {
-    return {$: "Canonical.Advanced", "state": _state_0, "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.CompletedEditRemembered", "evicted": {$: "None"}}}, "tail": {$: "Nil"}}};
+    const _t_0 = _admissions_0["head"];
+    const _permits_0 = _t_0["permits"];
+    const _rest_0 = _admissions_0["tail"];
+    const _x_0 = ($___agent_flow_bend_Admission_has_tool(_tool_0, _permits_0));
+    const _x_1 = ($___agent_flow_bend_Canonical_tool_pending(_tool_0, _rest_0));
+    return (_x_0 || _x_1);
   }
 }
 
 function $___agent_flow_bend_Canonical_remember_completed_edit(_state_0, _tool_0, _reason_0) {
-  return $___agent_flow_bend_Canonical_remember_completed_checked(_state_0, _tool_0, _reason_0, ($___agent_flow_bend_EditHistory_lookup(_tool_0, ($___agent_flow_bend_Canonical_history_of(_state_0)))));
+  return {$: "Canonical.Advanced", "state": ($___agent_flow_bend_Canonical_with_history(_state_0, ($___agent_flow_bend_EditHistory_complete(_tool_0, _reason_0, ($___agent_flow_bend_Canonical_history_of(_state_0)))))), "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.CompletedEditRemembered"}}, "tail": {$: "Nil"}}};
+}
+
+function $___agent_flow_bend_Canonical_forget_edit_refusal(_state_0, _tool_0) {
+  return {$: "Canonical.Advanced", "state": ($___agent_flow_bend_Canonical_with_history(_state_0, ($___agent_flow_bend_EditHistory_forget(_tool_0, ($___agent_flow_bend_Canonical_history_of(_state_0)))))), "outputs": {$: "Nil"}};
 }
 
 function $___agent_flow_bend_Canonical_same_round(_partition_0, _lifetime_0, _id_0, _round_0) {
@@ -7973,6 +8076,92 @@ function $___agent_flow_bend_Canonical_issue_permit(_state_0, _partition_0, _lif
   const _advicee_limit_0 = _facts_0["advicee_permit_limit"];
   const _resident_limit_0 = _facts_0["resident_permit_limit"];
   return $Bool_pick(($Nat_is_gt(_started_0, _minimum_started_0)), ($___agent_flow_bend_Canonical_issue_permit_gate(_state_0, _partition_0, _lifetime_0, _tool_0, _started_0, _deadline_0, _now_0, _advicee_limit_0, _resident_limit_0, ($___agent_flow_bend_Admission_prospective_gate({$: "Admission.ProspectiveFacts", "clock_valid": _clock_valid_0, "host_timeout": _host_timeout_0, "host_margin": _host_margin_0, "started_upper": _started_upper_0, "now_lower": _now_lower_0, "advicee_permit_limit": _advicee_limit_0, "resident_permit_limit": _resident_limit_0}, _started_0, _now_0)))), {$: "Canonical.Rejected", "state": _state_0, "reason": {$: "Canonical.PermitDenied", "reason": {$: "Admission.StaleInvocation"}}});
+}
+
+function $___agent_flow_bend_Canonical_check_refusal(_check_0) {
+  if (_check_0.$ === "Canonical.ConfigurationUnreadable") {
+    return {$: "EditHistory.RegistrationRejected"};
+  } else if (_check_0.$ === "Canonical.RootChanged") {
+    return {$: "EditHistory.RegistrationRootChanged"};
+  } else if (_check_0.$ === "Canonical.RootUnanswered") {
+    return {$: "EditHistory.RegistrationRejected"};
+  } else if (_check_0.$ === "Canonical.AdviceeUnmappable") {
+    return {$: "EditHistory.RegistrationRejected"};
+  } else {
+    return {$: "EditHistory.RegistrationRejected"};
+  }
+}
+
+function $___agent_flow_bend_Canonical_admission_refusal(_reason_0) {
+  if (_reason_0.$ === "Canonical.PermitDenied") {
+    const _t_0 = _reason_0["reason"];
+    if (_t_0.$ === "Admission.LateInvocation") {
+      return {$: "EditHistory.RegistrationLate"};
+    } else {
+      return {$: "EditHistory.RegistrationRejected"};
+    }
+  } else {
+    return {$: "EditHistory.RegistrationRejected"};
+  }
+}
+
+function $___agent_flow_bend_Canonical_refuse_registration(_state_0, _tool_0, _reason_0, _cause_0) {
+  return {$: "Canonical.Advanced", "state": ($___agent_flow_bend_Canonical_with_history(_state_0, ($___agent_flow_bend_EditHistory_refuse(_tool_0, _reason_0, ($___agent_flow_bend_Canonical_history_of(_state_0)))))), "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.EditRegistrationRefused", "reason": _reason_0, "cause": _cause_0}}, "tail": {$: "Nil"}}};
+}
+
+function $___agent_flow_bend_Canonical_registration_issued(_tool_0, _result_0) {
+  if (_result_0.$ === "Canonical.Advanced") {
+    const _issued_0 = _result_0["state"];
+    const _outputs_0 = _result_0["outputs"];
+    return {$: "Canonical.Advanced", "state": ($___agent_flow_bend_Canonical_with_history(_issued_0, ($___agent_flow_bend_EditHistory_forget(_tool_0, ($___agent_flow_bend_Canonical_history_of(_issued_0)))))), "outputs": _outputs_0};
+  } else {
+    const _unchanged_0 = _result_0["state"];
+    const _reason_0 = _result_0["reason"];
+    return $___agent_flow_bend_Canonical_refuse_registration(_unchanged_0, _tool_0, ($___agent_flow_bend_Canonical_admission_refusal(_reason_0)), {$: "Canonical.AdmissionDenied", "reason": _reason_0});
+  }
+}
+
+function $___agent_flow_bend_Canonical_register_not_pending(_state_0, _tool_0, _partition_0, _lifetime_0, _started_0, _deadline_0, _now_0, _minimum_started_0, _facts_0, _lookup_0) {
+  if (_lookup_0.$ === "EditHistory.Seen") {
+    const _reason_0 = _lookup_0["reason"];
+    const _report_0 = _lookup_0["report"];
+    return $___agent_flow_bend_Canonical_refuse_registration(($___agent_flow_bend_Canonical_with_history(_state_0, ($___agent_flow_bend_EditHistory_mark_reported(_tool_0, ($___agent_flow_bend_Canonical_history_of(_state_0)))))), _tool_0, {$: "EditHistory.RegistrationRejected"}, {$: "Canonical.AlreadyCompleted", "reason": _reason_0, "report": _report_0});
+  } else {
+    return $___agent_flow_bend_Canonical_registration_issued(_tool_0, ($___agent_flow_bend_Canonical_issue_permit(_state_0, _partition_0, _lifetime_0, _tool_0, _started_0, _deadline_0, _now_0, _minimum_started_0, _facts_0)));
+  }
+}
+
+function $___agent_flow_bend_Canonical_register_admissible(_state_0, _tool_0, _partition_0, _lifetime_0, _started_0, _deadline_0, _now_0, _minimum_started_0, _facts_0, _pending_0) {
+  if (_pending_0) {
+    return {$: "Canonical.Advanced", "state": ($___agent_flow_bend_Canonical_with_history(_state_0, ($___agent_flow_bend_EditHistory_forget(_tool_0, ($___agent_flow_bend_Canonical_history_of(_state_0)))))), "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.PermitReused"}}, "tail": {$: "Nil"}}};
+  } else {
+    return $___agent_flow_bend_Canonical_register_not_pending(_state_0, _tool_0, _partition_0, _lifetime_0, _started_0, _deadline_0, _now_0, _minimum_started_0, _facts_0, ($___agent_flow_bend_EditHistory_lookup(_tool_0, ($___agent_flow_bend_Canonical_history_of(_state_0)))));
+  }
+}
+
+function $___agent_flow_bend_Canonical_admissions_of(_state_0) {
+  const _admissions_0 = _state_0["admissions"];
+  return _admissions_0;
+}
+
+function $___agent_flow_bend_Canonical_register_edit(_state_0, _tool_0, _attempt_0) {
+  if (_attempt_0.$ === "Canonical.CheckFailed") {
+    const _check_0 = _attempt_0["check"];
+    return $___agent_flow_bend_Canonical_refuse_registration(_state_0, _tool_0, ($___agent_flow_bend_Canonical_check_refusal(_check_0)), {$: "Canonical.CheckRefused", "check": _check_0});
+  } else {
+    const _partition_0 = _attempt_0["partition"];
+    const _lifetime_0 = _attempt_0["lifetime"];
+    const _started_0 = _attempt_0["started"];
+    const _deadline_0 = _attempt_0["deadline"];
+    const _now_0 = _attempt_0["now"];
+    const _minimum_started_0 = _attempt_0["minimum_started"];
+    const _facts_0 = _attempt_0["facts"];
+    return $___agent_flow_bend_Canonical_register_admissible(_state_0, _tool_0, _partition_0, _lifetime_0, _started_0, _deadline_0, _now_0, _minimum_started_0, _facts_0, ($___agent_flow_bend_Canonical_tool_pending(_tool_0, ($___agent_flow_bend_Canonical_admissions_of(_state_0)))));
+  }
+}
+
+function $___agent_flow_bend_Canonical_classify_refusal(_state_0, _check_0) {
+  return {$: "Canonical.Advanced", "state": _state_0, "outputs": {$: "Con", "head": {$: "Canonical.PolicyDecided", "decision": {$: "Canonical.RefusalClassified", "reason": ($___agent_flow_bend_Canonical_check_refusal(_check_0))}}, "tail": {$: "Nil"}}};
 }
 
 function $___agent_flow_bend_Canonical_release_permit(_state_0, _partition_0, _lifetime_0, _token_0) {
@@ -11663,6 +11852,16 @@ function $___agent_flow_bend_Canonical_step_unchecked(_state_0, _event_0) {
     const _tool_2 = _event_0["tool"];
     const _reason_0 = _event_0["reason"];
     return $___agent_flow_bend_Canonical_remember_completed_edit(_state_0, _tool_2, _reason_0);
+  } else if (_event_0.$ === "Canonical.RegisterEdit") {
+    const _tool_3 = _event_0["tool"];
+    const _attempt_0 = _event_0["attempt"];
+    return $___agent_flow_bend_Canonical_register_edit(_state_0, _tool_3, _attempt_0);
+  } else if (_event_0.$ === "Canonical.ForgetEditRefusal") {
+    const _tool_4 = _event_0["tool"];
+    return $___agent_flow_bend_Canonical_forget_edit_refusal(_state_0, _tool_4);
+  } else if (_event_0.$ === "Canonical.ClassifyRefusal") {
+    const _check_0 = _event_0["check"];
+    return $___agent_flow_bend_Canonical_classify_refusal(_state_0, _check_0);
   } else if (_event_0.$ === "Canonical.QuietRoundTick") {
     const _partition_2 = _event_0["partition"];
     const _lifetime_1 = _event_0["lifetime"];
@@ -11680,9 +11879,9 @@ function $___agent_flow_bend_Canonical_step_unchecked(_state_0, _event_0) {
     const _partition_4 = _event_0["partition"];
     const _lifetime_3 = _event_0["lifetime"];
     const _token_0 = _event_0["token"];
-    const _tool_3 = _event_0["tool"];
+    const _tool_5 = _event_0["tool"];
     const _now_2 = _event_0["now"];
-    return $___agent_flow_bend_Canonical_consume_permit(_state_0, _partition_4, _lifetime_3, _token_0, _tool_3, _now_2);
+    return $___agent_flow_bend_Canonical_consume_permit(_state_0, _partition_4, _lifetime_3, _token_0, _tool_5, _now_2);
   } else if (_event_0.$ === "Canonical.ReleasePermit") {
     const _partition_5 = _event_0["partition"];
     const _lifetime_4 = _event_0["lifetime"];
@@ -11981,7 +12180,7 @@ function $___agent_flow_bend_Canonical_step_unchecked(_state_0, _event_0) {
     const _group_5 = _event_0["group"];
     const _lifetime_35 = _event_0["lifetime"];
     const _round_28 = _event_0["round"];
-    const _attempt_0 = _event_0["attempt"];
+    const _attempt_1 = _event_0["attempt"];
     const _token_9 = _event_0["token"];
     const _selected_1 = _event_0["selected"];
     const _has_notice_0 = _event_0["has_notice"];
@@ -11989,34 +12188,34 @@ function $___agent_flow_bend_Canonical_step_unchecked(_state_0, _event_0) {
     const _can_write_0 = _event_0["can_write"];
     const _binding_valid_0 = _event_0["binding_valid"];
     const _deadline_reached_1 = _event_0["deadline_reached"];
-    return $___agent_flow_bend_Canonical_finish_reserve(_state_0, _group_5, _lifetime_35, _round_28, _attempt_0, _token_9, _selected_1, _has_notice_0, _pass_notices_0, _can_write_0, _binding_valid_0, _deadline_reached_1);
+    return $___agent_flow_bend_Canonical_finish_reserve(_state_0, _group_5, _lifetime_35, _round_28, _attempt_1, _token_9, _selected_1, _has_notice_0, _pass_notices_0, _can_write_0, _binding_valid_0, _deadline_reached_1);
   } else if (_event_0.$ === "Canonical.FinishRelease") {
     const _group_6 = _event_0["group"];
     const _round_29 = _event_0["round"];
-    const _attempt_1 = _event_0["attempt"];
+    const _attempt_2 = _event_0["attempt"];
     const _token_10 = _event_0["token"];
-    return $___agent_flow_bend_Canonical_finish_release(_state_0, _group_6, _round_29, _attempt_1, _token_10);
+    return $___agent_flow_bend_Canonical_finish_release(_state_0, _group_6, _round_29, _attempt_2, _token_10);
   } else if (_event_0.$ === "Canonical.FinishAuthorize") {
     const _group_7 = _event_0["group"];
     const _round_30 = _event_0["round"];
-    const _attempt_2 = _event_0["attempt"];
+    const _attempt_3 = _event_0["attempt"];
     const _token_11 = _event_0["token"];
     const _selected_2 = _event_0["selected"];
-    return $___agent_flow_bend_Canonical_finish_authorize(_state_0, _group_7, _round_30, _attempt_2, _token_11, _selected_2);
+    return $___agent_flow_bend_Canonical_finish_authorize(_state_0, _group_7, _round_30, _attempt_3, _token_11, _selected_2);
   } else if (_event_0.$ === "Canonical.FinishTerminal") {
     const _group_8 = _event_0["group"];
     const _round_31 = _event_0["round"];
-    const _attempt_3 = _event_0["attempt"];
+    const _attempt_4 = _event_0["attempt"];
     const _token_12 = _event_0["token"];
     const _selected_3 = _event_0["selected"];
     const _outcome_3 = _event_0["outcome"];
-    return $___agent_flow_bend_Canonical_finish_terminal(_state_0, _group_8, _round_31, _attempt_3, _token_12, _selected_3, _outcome_3);
+    return $___agent_flow_bend_Canonical_finish_terminal(_state_0, _group_8, _round_31, _attempt_4, _token_12, _selected_3, _outcome_3);
   } else if (_event_0.$ === "Canonical.FinishEnd") {
     const _group_9 = _event_0["group"];
     const _round_32 = _event_0["round"];
-    const _attempt_4 = _event_0["attempt"];
+    const _attempt_5 = _event_0["attempt"];
     const _token_13 = _event_0["token"];
-    return $___agent_flow_bend_Canonical_finish_end(_state_0, _group_9, _round_32, _attempt_4, _token_13);
+    return $___agent_flow_bend_Canonical_finish_end(_state_0, _group_9, _round_32, _attempt_5, _token_13);
   } else if (_event_0.$ === "Canonical.ContinuationConsume") {
     const _group_10 = _event_0["group"];
     const _round_33 = _event_0["round"];
@@ -24143,93 +24342,105 @@ function $AdviceeScope_event_reference(_value_0) {
     return {$: "AdviceeScope.Context"};
   } else if (_value_0.$ === "Canonical.RememberCompletedEdit") {
     return {$: "AdviceeScope.Context"};
+  } else if (_value_0.$ === "Canonical.RegisterEdit") {
+    const _t_0 = _value_0["attempt"];
+    if (_t_0.$ === "Canonical.Admissible") {
+      const _partition_2 = _t_0["partition"];
+      return {$: "AdviceeScope.Direct", "partition": _partition_2};
+    } else {
+      return {$: "AdviceeScope.Context"};
+    }
+  } else if (_value_0.$ === "Canonical.ForgetEditRefusal") {
+    return {$: "AdviceeScope.Context"};
+  } else if (_value_0.$ === "Canonical.ClassifyRefusal") {
+    return {$: "AdviceeScope.Context"};
   } else if (_value_0.$ === "Canonical.QuietRoundTick") {
-    const _partition_2 = _value_0["partition"];
-    return {$: "AdviceeScope.Direct", "partition": _partition_2};
-  } else if (_value_0.$ === "Canonical.QuietRoundReset") {
     const _partition_3 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_3};
-  } else if (_value_0.$ === "Canonical.ConsumePermit") {
+  } else if (_value_0.$ === "Canonical.QuietRoundReset") {
     const _partition_4 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_4};
-  } else if (_value_0.$ === "Canonical.ReleasePermit") {
+  } else if (_value_0.$ === "Canonical.ConsumePermit") {
     const _partition_5 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_5};
-  } else if (_value_0.$ === "Canonical.ExpirePermit") {
+  } else if (_value_0.$ === "Canonical.ReleasePermit") {
     const _partition_6 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_6};
-  } else if (_value_0.$ === "Canonical.RetireFinishPermits") {
+  } else if (_value_0.$ === "Canonical.ExpirePermit") {
     const _partition_7 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_7};
-  } else if (_value_0.$ === "Canonical.ClosePermitRound") {
+  } else if (_value_0.$ === "Canonical.RetireFinishPermits") {
     const _partition_8 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_8};
-  } else if (_value_0.$ === "Canonical.ForgetAdmission") {
+  } else if (_value_0.$ === "Canonical.ClosePermitRound") {
     const _partition_9 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_9};
-  } else if (_value_0.$ === "Canonical.OpenRound") {
+  } else if (_value_0.$ === "Canonical.ForgetAdmission") {
     const _partition_10 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_10};
-  } else if (_value_0.$ === "Canonical.AdmitObservation") {
+  } else if (_value_0.$ === "Canonical.OpenRound") {
     const _partition_11 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_11};
-  } else if (_value_0.$ === "Canonical.StartObservation") {
+  } else if (_value_0.$ === "Canonical.AdmitObservation") {
     const _partition_12 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_12};
-  } else if (_value_0.$ === "Canonical.CompleteObservation") {
+  } else if (_value_0.$ === "Canonical.StartObservation") {
     const _partition_13 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_13};
-  } else if (_value_0.$ === "Canonical.InterruptObservation") {
+  } else if (_value_0.$ === "Canonical.CompleteObservation") {
     const _partition_14 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_14};
-  } else if (_value_0.$ === "Canonical.BeginPreparation") {
+  } else if (_value_0.$ === "Canonical.InterruptObservation") {
     const _partition_15 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_15};
-  } else if (_value_0.$ === "Canonical.BeginObservedPreparation") {
+  } else if (_value_0.$ === "Canonical.BeginPreparation") {
     const _partition_16 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_16};
-  } else if (_value_0.$ === "Canonical.InterruptPreparation") {
+  } else if (_value_0.$ === "Canonical.BeginObservedPreparation") {
     const _partition_17 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_17};
-  } else if (_value_0.$ === "Canonical.PreparationCompleted") {
+  } else if (_value_0.$ === "Canonical.InterruptPreparation") {
     const _partition_18 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_18};
-  } else if (_value_0.$ === "Canonical.StartReview") {
+  } else if (_value_0.$ === "Canonical.PreparationCompleted") {
     const _partition_19 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_19};
-  } else if (_value_0.$ === "Canonical.ReviewServiceRequestReady") {
+  } else if (_value_0.$ === "Canonical.StartReview") {
     const _partition_20 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_20};
-  } else if (_value_0.$ === "Canonical.ReviewServiceRequestStarted") {
+  } else if (_value_0.$ === "Canonical.ReviewServiceRequestReady") {
     const _partition_21 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_21};
-  } else if (_value_0.$ === "Canonical.ReviewServiceRequestInterrupted") {
+  } else if (_value_0.$ === "Canonical.ReviewServiceRequestStarted") {
     const _partition_22 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_22};
-  } else if (_value_0.$ === "Canonical.ReviewServiceRequestSettled") {
+  } else if (_value_0.$ === "Canonical.ReviewServiceRequestInterrupted") {
     const _partition_23 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_23};
-  } else if (_value_0.$ === "Canonical.ReviewCompleted") {
+  } else if (_value_0.$ === "Canonical.ReviewServiceRequestSettled") {
     const _partition_24 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_24};
-  } else if (_value_0.$ === "Canonical.RetireReview") {
+  } else if (_value_0.$ === "Canonical.ReviewCompleted") {
     const _partition_25 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_25};
-  } else if (_value_0.$ === "Canonical.CancelReview") {
+  } else if (_value_0.$ === "Canonical.RetireReview") {
     const _partition_26 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_26};
-  } else if (_value_0.$ === "Canonical.ReviewObserved") {
+  } else if (_value_0.$ === "Canonical.CancelReview") {
     const _partition_27 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_27};
-  } else if (_value_0.$ === "Canonical.FindingCountUpdated") {
+  } else if (_value_0.$ === "Canonical.ReviewObserved") {
     const _partition_28 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_28};
-  } else if (_value_0.$ === "Canonical.QueueDispatch") {
+  } else if (_value_0.$ === "Canonical.FindingCountUpdated") {
     const _partition_29 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_29};
-  } else if (_value_0.$ === "Canonical.DispatchSettled") {
+  } else if (_value_0.$ === "Canonical.QueueDispatch") {
     const _partition_30 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_30};
+  } else if (_value_0.$ === "Canonical.DispatchSettled") {
+    const _partition_31 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_31};
   } else if (_value_0.$ === "Canonical.DiscardDispatch") {
     return {$: "AdviceeScope.Shared"};
   } else if (_value_0.$ === "Canonical.DispatchScopeCheck") {
@@ -24243,8 +24454,8 @@ function $AdviceeScope_event_reference(_value_0) {
   } else if (_value_0.$ === "Canonical.ReviewFailureCheck") {
     return {$: "AdviceeScope.Context"};
   } else if (_value_0.$ === "Canonical.StopPolled") {
-    const _partition_31 = _value_0["partition"];
-    return {$: "AdviceeScope.Direct", "partition": _partition_31};
+    const _partition_32 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_32};
   } else if (_value_0.$ === "Canonical.StopGroupPolled") {
     const _group_0 = _value_0["group"];
     return {$: "AdviceeScope.Direct", "partition": _group_0};
@@ -24252,8 +24463,8 @@ function $AdviceeScope_event_reference(_value_0) {
     const _group_1 = _value_0["group"];
     return {$: "AdviceeScope.Direct", "partition": _group_1};
   } else if (_value_0.$ === "Canonical.CollectionReady") {
-    const _partition_32 = _value_0["partition"];
-    return {$: "AdviceeScope.Direct", "partition": _partition_32};
+    const _partition_33 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_33};
   } else if (_value_0.$ === "Canonical.CollectionCredentialCheck") {
     return {$: "AdviceeScope.Context"};
   } else if (_value_0.$ === "Canonical.CollectionCandidateCheck") {
@@ -24265,8 +24476,8 @@ function $AdviceeScope_event_reference(_value_0) {
   } else if (_value_0.$ === "Canonical.CollectionFitCheck") {
     return {$: "AdviceeScope.Context"};
   } else if (_value_0.$ === "Canonical.CollectionFindingCheck") {
-    const _partition_33 = _value_0["partition"];
-    return {$: "AdviceeScope.Direct", "partition": _partition_33};
+    const _partition_34 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_34};
   } else if (_value_0.$ === "Canonical.CollectionNoticeCheck") {
     return {$: "AdviceeScope.Context"};
   } else if (_value_0.$ === "Canonical.CollectionReserveLease") {
@@ -24435,19 +24646,19 @@ function $AdviceeScope_event_reference(_value_0) {
   } else if (_value_0.$ === "Canonical.CachePrepare") {
     return {$: "AdviceeScope.Context"};
   } else if (_value_0.$ === "Canonical.CacheCommit") {
-    const _partition_34 = _value_0["partition"];
-    return {$: "AdviceeScope.Direct", "partition": _partition_34};
-  } else if (_value_0.$ === "Canonical.CacheDiscardPartition") {
     const _partition_35 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_35};
+  } else if (_value_0.$ === "Canonical.CacheDiscardPartition") {
+    const _partition_36 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_36};
   } else if (_value_0.$ === "Canonical.CacheClear") {
     return {$: "AdviceeScope.Shared"};
   } else if (_value_0.$ === "Canonical.NoticeAdvance") {
     const _key_0 = _value_0["key"];
     return {$: "AdviceeScope.Notice", "key": _key_0};
   } else if (_value_0.$ === "Canonical.NoticeCommit") {
-    const _partition_36 = _value_0["partition"];
-    return {$: "AdviceeScope.Direct", "partition": _partition_36};
+    const _partition_37 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_37};
   } else if (_value_0.$ === "Canonical.NoticePrune") {
     const _key_1 = _value_0["key"];
     return {$: "AdviceeScope.Notice", "key": _key_1};
@@ -24461,17 +24672,17 @@ function $AdviceeScope_event_reference(_value_0) {
     const _key_4 = _value_0["key"];
     return {$: "AdviceeScope.Notice", "key": _key_4};
   } else if (_value_0.$ === "Canonical.NoticeSelect") {
-    const _partition_37 = _value_0["partition"];
-    return {$: "AdviceeScope.Direct", "partition": _partition_37};
-  } else if (_value_0.$ === "Canonical.OutputStarted") {
     const _partition_38 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_38};
-  } else if (_value_0.$ === "Canonical.OutputTerminal") {
+  } else if (_value_0.$ === "Canonical.OutputStarted") {
     const _partition_39 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_39};
-  } else {
+  } else if (_value_0.$ === "Canonical.OutputTerminal") {
     const _partition_40 = _value_0["partition"];
     return {$: "AdviceeScope.Direct", "partition": _partition_40};
+  } else {
+    const _partition_41 = _value_0["partition"];
+    return {$: "AdviceeScope.Direct", "partition": _partition_41};
   }
 }
 
@@ -24496,6 +24707,10 @@ function $AdviceeScope_command_reference(_value_0) {
     } else if (_t_0.$ === "Canonical.CompletedEditSeen") {
       return {$: "AdviceeScope.Context"};
     } else if (_t_0.$ === "Canonical.CompletedEditRemembered") {
+      return {$: "AdviceeScope.Context"};
+    } else if (_t_0.$ === "Canonical.EditRegistrationRefused") {
+      return {$: "AdviceeScope.Context"};
+    } else if (_t_0.$ === "Canonical.PermitReused") {
       return {$: "AdviceeScope.Context"};
     } else if (_t_0.$ === "Canonical.QuietRoundBusy") {
       return {$: "AdviceeScope.Context"};
@@ -24672,6 +24887,8 @@ function $AdviceeScope_command_reference(_value_0) {
     } else if (_t_1.$ === "Canonical.CapacityUnitRefused") {
       return {$: "AdviceeScope.Context"};
     } else if (_t_1.$ === "Canonical.CompletedEditAbsent") {
+      return {$: "AdviceeScope.Context"};
+    } else if (_t_1.$ === "Canonical.RefusalClassified") {
       return {$: "AdviceeScope.Context"};
     } else if (_t_1.$ === "Canonical.QuietRoundExpired") {
       return {$: "AdviceeScope.Context"};
@@ -29899,7 +30116,7 @@ function $List_contains_0_c24(_t_0,_x_0) {
     return $List_contains_0(_t_0, _x_0);
   }
 }
-export const SOURCE_IDENTITY = "shared-monkey-business-source-sha256:18ad11dd276589bbbd26fe1df5fc29340115f47a54cab7fdef38440fd38e27ae";
+export const SOURCE_IDENTITY = "shared-monkey-business-source-sha256:a76f1f4e559277237fd5dc27a3be76f15189bc5789a8ef4bec9cc5605833d84e";
 export const PREPARATION_SOURCE_IDENTITY = "import-preparation-sha256:82d517ada54edc4f9d73e08250583064e188c06c31810ab96e8da60d3806a93b";
 
 const facts = value => {

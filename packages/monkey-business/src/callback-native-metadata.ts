@@ -521,9 +521,39 @@ export const callbackNativeDescriptors = {
     ]
   },
   list_edithistory_completed: { kind: "list", element: "edithistory_completed", representation: "bend" },
+  edithistory_refusalreason: {
+    kind: "adt",
+    constructors: [
+      { tag: "EditHistory.RegistrationLate", fields: [] },
+      { tag: "EditHistory.RegistrationExpired", fields: [] },
+      { tag: "EditHistory.RegistrationRejected", fields: [] },
+      { tag: "EditHistory.RegistrationRootChanged", fields: [] }
+    ]
+  },
+  edithistory_refusal: {
+    kind: "adt",
+    constructors: [
+      {
+        tag: "EditHistory.Refusal",
+        fields: [
+          ["tool", "nat"],
+          ["reason", "edithistory_refusalreason"]
+        ]
+      }
+    ]
+  },
+  list_edithistory_refusal: { kind: "list", element: "edithistory_refusal", representation: "bend" },
   edithistory_state: {
     kind: "adt",
-    constructors: [{ tag: "EditHistory.State", fields: [["entries", "list_edithistory_completed"]] }]
+    constructors: [
+      {
+        tag: "EditHistory.State",
+        fields: [
+          ["entries", "list_edithistory_completed"],
+          ["refusals", "list_edithistory_refusal"]
+        ]
+      }
+    ]
   },
   canonical_state: {
     kind: "adt",
@@ -579,6 +609,62 @@ export const callbackNativeDescriptors = {
           ["global", "ledger_usage"],
           ["local", "ledger_usage"],
           ["charges", "list_ledger_reviewcapacityreservationrecord"]
+        ]
+      }
+    ]
+  },
+  admission_admissionrejection: {
+    kind: "adt",
+    constructors: [
+      { tag: "Admission.WrongPartition", fields: [] },
+      { tag: "Admission.WrongLifetime", fields: [] },
+      { tag: "Admission.StaleInvocation", fields: [] },
+      { tag: "Admission.Expired", fields: [] },
+      { tag: "Admission.DuplicateTool", fields: [] },
+      { tag: "Admission.NoPermit", fields: [] },
+      { tag: "Admission.WrongTool", fields: [] },
+      { tag: "Admission.OldRound", fields: [] },
+      { tag: "Admission.InvalidClock", fields: [] },
+      { tag: "Admission.RoundAlreadyClosed", fields: [] },
+      { tag: "Admission.LifetimeNotFresh", fields: [] },
+      { tag: "Admission.LateInvocation", fields: [] }
+    ]
+  },
+  canonical_reason: {
+    kind: "adt",
+    constructors: [
+      { tag: "Canonical.InvalidIdentity", fields: [] },
+      { tag: "Canonical.RoundLimit", fields: [] },
+      { tag: "Canonical.StaleRound", fields: [] },
+      { tag: "Canonical.StaleOperation", fields: [] },
+      { tag: "Canonical.WrongStage", fields: [] },
+      { tag: "Canonical.InconsistentLedger", fields: [] },
+      { tag: "Canonical.ProspectiveDenied", fields: [] },
+      { tag: "Canonical.AdviceePermitLimit", fields: [] },
+      { tag: "Canonical.ResidentPermitLimit", fields: [] },
+      { tag: "Canonical.PermitDenied", fields: [["reason", "admission_admissionrejection"]] }
+    ]
+  },
+  canonical_registrationcheck: {
+    kind: "adt",
+    constructors: [
+      { tag: "Canonical.ConfigurationUnreadable", fields: [] },
+      { tag: "Canonical.RootChanged", fields: [] },
+      { tag: "Canonical.RootUnanswered", fields: [] },
+      { tag: "Canonical.AdviceeUnmappable", fields: [] },
+      { tag: "Canonical.ClockUnrepresentable", fields: [] }
+    ]
+  },
+  canonical_refusalcause: {
+    kind: "adt",
+    constructors: [
+      { tag: "Canonical.AdmissionDenied", fields: [["reason", "canonical_reason"]] },
+      { tag: "Canonical.CheckRefused", fields: [["check", "canonical_registrationcheck"]] },
+      {
+        tag: "Canonical.AlreadyCompleted",
+        fields: [
+          ["reason", "edithistory_reason"],
+          ["report", "bool"]
         ]
       }
     ]
@@ -652,7 +738,15 @@ export const callbackNativeDescriptors = {
           ["report", "bool"]
         ]
       },
-      { tag: "Canonical.CompletedEditRemembered", fields: [["evicted", "maybe_nat"]] },
+      { tag: "Canonical.CompletedEditRemembered", fields: [] },
+      { tag: "Canonical.PermitReused", fields: [] },
+      {
+        tag: "Canonical.EditRegistrationRefused",
+        fields: [
+          ["reason", "edithistory_refusalreason"],
+          ["cause", "canonical_refusalcause"]
+        ]
+      },
       { tag: "Canonical.QuietRoundBusy", fields: [] },
       { tag: "Canonical.QuietRoundWaiting", fields: [["since", "nat"]] },
       { tag: "Canonical.QuietRoundResetRecorded", fields: [] },
@@ -882,6 +976,7 @@ export const callbackNativeDescriptors = {
         ]
       },
       { tag: "Canonical.CompletedEditAbsent", fields: [] },
+      { tag: "Canonical.RefusalClassified", fields: [["reason", "edithistory_refusalreason"]] },
       { tag: "Canonical.QuietRoundExpired", fields: [["since", "nat"]] },
       { tag: "Canonical.PermitKept", fields: [] },
       { tag: "Canonical.PreparationRefused", fields: [] },
@@ -1034,38 +1129,6 @@ export const callbackNativeDescriptors = {
     ]
   },
   list_canonical_output: { kind: "list", element: "canonical_output", representation: "bend" },
-  admission_admissionrejection: {
-    kind: "adt",
-    constructors: [
-      { tag: "Admission.WrongPartition", fields: [] },
-      { tag: "Admission.WrongLifetime", fields: [] },
-      { tag: "Admission.StaleInvocation", fields: [] },
-      { tag: "Admission.Expired", fields: [] },
-      { tag: "Admission.DuplicateTool", fields: [] },
-      { tag: "Admission.NoPermit", fields: [] },
-      { tag: "Admission.WrongTool", fields: [] },
-      { tag: "Admission.OldRound", fields: [] },
-      { tag: "Admission.InvalidClock", fields: [] },
-      { tag: "Admission.RoundAlreadyClosed", fields: [] },
-      { tag: "Admission.LifetimeNotFresh", fields: [] },
-      { tag: "Admission.LateInvocation", fields: [] }
-    ]
-  },
-  canonical_reason: {
-    kind: "adt",
-    constructors: [
-      { tag: "Canonical.InvalidIdentity", fields: [] },
-      { tag: "Canonical.RoundLimit", fields: [] },
-      { tag: "Canonical.StaleRound", fields: [] },
-      { tag: "Canonical.StaleOperation", fields: [] },
-      { tag: "Canonical.WrongStage", fields: [] },
-      { tag: "Canonical.InconsistentLedger", fields: [] },
-      { tag: "Canonical.ProspectiveDenied", fields: [] },
-      { tag: "Canonical.AdviceePermitLimit", fields: [] },
-      { tag: "Canonical.ResidentPermitLimit", fields: [] },
-      { tag: "Canonical.PermitDenied", fields: [["reason", "admission_admissionrejection"]] }
-    ]
-  },
   canonical_step: {
     kind: "adt",
     constructors: [
@@ -1100,6 +1163,24 @@ export const callbackNativeDescriptors = {
           ["resident_permit_limit", "nat"]
         ]
       }
+    ]
+  },
+  canonical_registrationattempt: {
+    kind: "adt",
+    constructors: [
+      {
+        tag: "Canonical.Admissible",
+        fields: [
+          ["partition", "nat"],
+          ["lifetime", "nat"],
+          ["started", "nat"],
+          ["deadline", "nat"],
+          ["now", "nat"],
+          ["minimum_started", "nat"],
+          ["facts", "admission_prospectivefacts"]
+        ]
+      },
+      { tag: "Canonical.CheckFailed", fields: [["check", "canonical_registrationcheck"]] }
     ]
   },
   quiescence_facts: {
@@ -1260,6 +1341,15 @@ export const callbackNativeDescriptors = {
           ["reason", "edithistory_reason"]
         ]
       },
+      {
+        tag: "Canonical.RegisterEdit",
+        fields: [
+          ["tool", "nat"],
+          ["attempt", "canonical_registrationattempt"]
+        ]
+      },
+      { tag: "Canonical.ForgetEditRefusal", fields: [["tool", "nat"]] },
+      { tag: "Canonical.ClassifyRefusal", fields: [["check", "canonical_registrationcheck"]] },
       {
         tag: "Canonical.QuietRoundTick",
         fields: [
@@ -5734,7 +5824,7 @@ export const callbackNativeOwnerSources = [
   },
   {
     path: "packages/agent-flow-bend/Canonical.bend",
-    sha256: "0ba4d733a4f1b85f0913bed897d7bc82fec49d6625b83d5e84b79a54fa7e42af"
+    sha256: "de139abc350341a05bf45cefb1c33d31b818905be1887ac05bd424c04dbd4680"
   },
   {
     path: "packages/agent-flow-bend/CollectionState.bend",
@@ -5762,7 +5852,7 @@ export const callbackNativeOwnerSources = [
   },
   {
     path: "packages/agent-flow-bend/EditHistory.bend",
-    sha256: "93af7be4e6acadc605ac6a2a709316bc10e84da03929da3c82cd037c213ed99a"
+    sha256: "2ef8273ac0f4b5c3c5b92ed044712961a9778cab12517786356532a50be14ca5"
   },
   {
     path: "packages/agent-flow-bend/Handoff.bend",
@@ -5926,7 +6016,7 @@ export const callbackNativeOwnerSources = [
   },
   {
     path: "packages/monkey-business-bend/conformance/advicee-lifecycle-driver.bend",
-    sha256: "225a9f33466a72a0f22bb9400846625d789e60a5f117726affe537f532f88aad"
+    sha256: "262e66a7cb57111bb2d71cfd157130fcebc645a80c0843475831ad4c7c032dde"
   },
   {
     path: "packages/monkey-business-bend/conformance/expiry-observed-driver.bend",

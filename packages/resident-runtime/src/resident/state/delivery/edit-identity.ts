@@ -1,10 +1,4 @@
-import {
-  type RepeatEditDiagnostic,
-  type DeliveryDraft,
-  type EditRegistrationRefusal,
-  MAX_REGISTRATION_REFUSALS
-} from "./model.ts"
-import { createHash } from "node:crypto"
+import { type RepeatEditDiagnostic, type DeliveryDraft, type CompletedEditReport, editDigest } from "./model.ts"
 import type { CapacityLedger } from "../capacity/operations.ts"
 import type { CompletedEditReason } from "@hapsland/canonical-policy/canonical/adapter"
 
@@ -13,10 +7,6 @@ export const deliveryEditIdentity = (
   canonicalOwner: Pick<CapacityLedger, "transition">,
   reportRepeat: (diagnostic: RepeatEditDiagnostic) => void
 ) => {
-  function editDigest(key: string): string {
-    return createHash("sha256").update(key).digest("hex")
-  }
-
   function repeatPending(key: string): void {
     const identityDigest = editDigest(key)
     const pending = state.permits.get(key)
@@ -29,69 +19,50 @@ export const deliveryEditIdentity = (
     pending.logged = true
   }
 
+  function reportCompleted(key: string, seen: CompletedEditReport): void {
+    if (!seen.report) return
+    try {
+      reportRepeat({
+        kind: "repeat-edit-id",
+        phase: "completed",
+        identityDigest: editDigest(key),
+        completedReason: seen.reason
+      })
+    } catch {
+      // Diagnostics cannot decide whether an edit is admitted.
+    }
+  }
+
   function checkCompleted(key: string): boolean {
-    const tool = toolId(key)
+    const tool = knownToolId(key)
+    if (tool === undefined) return false
     const result = canonicalOwner.transition({ kind: "checkCompletedEdit", tool })
     const command = result.outputs[0]
     if (result.rejection !== undefined || command === undefined) throw new Error("invalid Bend completed edit check")
-    if (command.kind === "completedEditAbsent") {
-      dropTool(key)
-      return false
-    }
+    if (command.kind === "completedEditAbsent") return false
     if (command.kind !== "completedEditSeen") throw new Error("invalid Bend completed edit check")
-    if (command.report) {
-      try {
-        reportRepeat({
-          kind: "repeat-edit-id",
-          phase: "completed",
-          identityDigest: editDigest(key),
-          completedReason: command.reason
-        })
-      } catch {
-        // Diagnostics cannot decide whether an edit is admitted.
-      }
-    }
+    reportCompleted(key, command)
     return true
-  }
-
-  function dropTool(key: string): void {
-    const digest = editDigest(key)
-    const id = state.toolIds.get(digest)
-    if (id !== undefined) state.toolKeys.delete(id)
-    state.toolIds.delete(digest)
-  }
-
-  function recordRefusal(key: string, refusal: EditRegistrationRefusal): void {
-    state.registrationRefusals.delete(key)
-    state.registrationRefusals.set(key, refusal)
-    for (const oldest of state.registrationRefusals.keys()) {
-      if (state.registrationRefusals.size <= MAX_REGISTRATION_REFUSALS) break
-      state.registrationRefusals.delete(oldest)
-    }
-  }
-
-  function forgetRefusal(key: string): void {
-    state.registrationRefusals.delete(key)
   }
 
   function finishPermit(key: string, reason: CompletedEditReason): void {
     state.permits.delete(key)
-    if (reason === "expired") recordRefusal(key, "expired")
-    else forgetRefusal(key)
-    const tool = state.toolIds.get(editDigest(key))
+    const tool = knownToolId(key)
     if (tool === undefined) throw new Error("missing completed edit identity")
     const result = canonicalOwner.transition({ kind: "rememberCompletedEdit", tool, reason })
-    const command = result.outputs[0]
-    if (result.rejection !== undefined || command?.kind !== "completedEditRemembered")
+    if (result.rejection !== undefined || result.outputs[0]?.kind !== "completedEditRemembered")
       throw new Error("invalid Bend completed edit record")
-    if (command.evicted !== undefined) forgetToolIdentity(command.evicted)
   }
 
-  function forgetToolIdentity(tool: number): void {
-    const digest = state.toolKeys.get(tool)
-    if (digest === undefined) throw new Error("missing evicted edit identity")
-    state.toolKeys.delete(tool)
-    state.toolIds.delete(digest)
+  function forgetEditRefusal(key: string): void {
+    const tool = knownToolId(key)
+    if (tool === undefined) return
+    if (canonicalOwner.transition({ kind: "forgetEditRefusal", tool }).rejection !== undefined)
+      throw new Error("invalid Bend edit refusal release")
+  }
+
+  function knownToolId(key: string): number | undefined {
+    return state.toolIds.get(editDigest(key))
   }
 
   function toolId(key: string): number {
@@ -104,5 +75,5 @@ export const deliveryEditIdentity = (
     }
     return id
   }
-  return { repeatPending, checkCompleted, dropTool, finishPermit, recordRefusal, forgetRefusal, toolId }
+  return { repeatPending, reportCompleted, checkCompleted, finishPermit, forgetEditRefusal, toolId }
 }

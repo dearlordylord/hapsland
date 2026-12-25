@@ -1,7 +1,6 @@
 import { formatStatusOutcome } from "../interaction/outcome.ts"
 import type { readAnalytics, formatAnalyticsHuman } from "@hapsland/activity-observation/activity/analytics"
 import type { formatActivityHuman, ActivityStatus } from "@hapsland/activity-observation/activity/status"
-import { PRE_EDIT_REGISTRATION_REFUSAL_REASONS } from "@hapsland/native-observation/direct-event/observation"
 import { effectiveSessionAnalytics } from "@hapsland/runtime-inputs/configuration/resolve"
 import * as Effect from "effect/Effect"
 import {
@@ -10,12 +9,11 @@ import {
   type ReviewSettings
 } from "@hapsland/review-definition/runtime/review-config"
 import { inspectResidentEffect } from "@hapsland/resident-transport/resident/client"
-import { PRE_EDIT_HOST_MARGIN_MS } from "@hapsland/resident-transport/resident/hook-clock"
-import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { resolveCredential } from "@hapsland/credential-storage/credentials/owner"
 import { readActivity } from "@hapsland/activity-observation/activity/status"
 import type { StatusRequest } from "./request.ts"
 import { fileSelectionReadiness } from "./readiness.ts"
+import { PRE_EDIT_READINESS_REFUSALS, preEditRefusalReadiness } from "./pre-edit-readiness.ts"
 
 type StatusOperation = StatusRequest
 
@@ -24,28 +22,8 @@ type StatusCredential = Effect.Success<ReturnType<typeof resolveCredential>>
 const statusFileSelection = (settings: ReviewSettings | undefined): string =>
   settings === undefined ? "unavailable" : fileSelectionReadiness(settings).selected ? "configured" : "none"
 
-type PreEditRegistrationRefusal = (typeof PRE_EDIT_REGISTRATION_REFUSAL_REASONS)[number]
-const preEditRefusalGuidance: Readonly<Record<PreEditRegistrationRefusal, string>> = {
-  "permit-missing":
-    "no pre-edit (PreToolUse) registration arrived; if `hapsland doctor` reports outdated hook definitions, " +
-    "run `hapsland update` and restart the agent; otherwise the pre-edit hook could not reach the resident " +
-    "before its answer deadline or could not resolve the edit's repository root, or the resident restarted " +
-    "between the two hooks",
-  "permit-late":
-    "the pre-edit hook reached the resident after its window " +
-    `(the host timeout less ${PRE_EDIT_HOST_MARGIN_MS / 1000} s) because the host was slow; check machine load`,
-  "permit-expired":
-    `the edit finished more than ${EDIT_PERMIT_EXPIRY_MS / 60_000} minutes after its pre-edit hook started, ` +
-    "usually because a permission prompt was left open",
-  "permit-rejected":
-    "the resident refused the pre-edit registration: a pending-registration limit (`editPermitLimits`) was full, " +
-    "the hook started before the agent's last round closed or before the resident discarded its idle state, " +
-    "the clock reading was invalid, the tool call repeated a recent one, the configuration was invalid, " +
-    "or Git did not answer in time when the resident checked the repository root"
-}
-
 const preEditHookReadiness = (activity: ActivityStatus) => {
-  const refusals = PRE_EDIT_REGISTRATION_REFUSAL_REASONS.flatMap((reason) => {
+  const refusals = PRE_EDIT_READINESS_REFUSALS.flatMap((reason) => {
     const events = activity.editPolicyRefusals[reason] ?? 0
     return events === 0 ? [] : [{ reason, events }]
   })
@@ -57,7 +35,7 @@ const preEditHookLines = (preEditHook: ReturnType<typeof preEditHookReadiness>) 
   preEditHook.status === "degraded"
     ? preEditHook.refusals.map(
         ({ reason, events }) =>
-          `pre-edit hook: ${events} edit${events === 1 ? "" : "s"} not reviewed (${reason}): ${preEditRefusalGuidance[reason]}`
+          `pre-edit hook: ${events} edit${events === 1 ? "" : "s"} not reviewed (${reason}): ${preEditRefusalReadiness[reason].guidance}`
       )
     : []
 

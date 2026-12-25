@@ -67,6 +67,7 @@ export async function checkRuntimeClock() {
     process.exit(0)
   }
   assert.equal(process.platform, "linux", "installed clock witness requires Linux process-ownership evidence")
+  const { decodeCurrentResidentRequest } = await import("@hapsland/resident-transport/resident/protocol")
   const root = mkdtempSync(join(tmpdir(), "hapsland-clock-conformance-"))
   const directory = join(root, "runtime")
   const bunVariant = declaration.variants.find((variant) => variant.name === declaration.healthyResidentVariant)
@@ -91,12 +92,14 @@ export async function checkRuntimeClock() {
   const pause = () => new Promise((done) => setTimeout(done, 20))
   const ipc = (request) =>
     new Promise((done, reject) => {
+      const encoded = JSON.stringify({ version: 1, ...request })
+      assert(decodeCurrentResidentRequest(encoded), `${request.operation} does not match the resident protocol`)
       const socket = connect(join(directory, "resident.sock"))
       let output = ""
       socket.setTimeout(1_000, () => socket.destroy(new Error("clock witness IPC timeout")))
       socket.on("error", reject)
       socket.on("close", () => reject(new Error("clock witness IPC closed")))
-      socket.on("connect", () => socket.write(`${JSON.stringify({ version: 1, ...request })}\n`))
+      socket.on("connect", () => socket.write(`${encoded}\n`))
       socket.on("data", (data) => {
         output += data
         if (output.length > 262_144) {
@@ -121,7 +124,9 @@ export async function checkRuntimeClock() {
         const record = JSON.parse(readFileSync(join(directory, "owner.json"), "utf8"))
         const response = await ipc({ operation: "stats", lifetime: record.lifetime })
         if (response.status === "stats") return record
-      } catch {}
+      } catch (error) {
+        if (error instanceof assert.AssertionError) throw error
+      }
       await pause()
     }
     throw new Error("clock witness resident did not become ready")

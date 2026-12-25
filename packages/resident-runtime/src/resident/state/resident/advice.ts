@@ -8,7 +8,7 @@ import {
 } from "../advice-records.ts"
 import { draftJoinedReviews, joinedReviewOperations, type JoinedReviewOutcome } from "../joined-reviews.ts"
 import { draftRevision, revisionOperations } from "../revision.ts"
-import { draftDelivery, deliveryOperations, assertDeliveryState } from "../delivery/operations.ts"
+import { draftDelivery, deliveryOperations, reconcileDeliveryState } from "../delivery/operations.ts"
 import * as Effect from "effect/Effect"
 import { type ResidentTransaction } from "./transaction.ts"
 import { capacityOperations } from "../capacity/operations.ts"
@@ -137,7 +137,7 @@ export const residentAdvice = <Pending, DispatchKey, DispatchValue>({
           }
           operations.assert()
           revisions.assert()
-          assertDeliveryState(delivery, owner)
+          reconcileDeliveryState(delivery, owner)
           return [true, { ...records, advice, delivery, adviceCaptures, revision }]
         })
     )
