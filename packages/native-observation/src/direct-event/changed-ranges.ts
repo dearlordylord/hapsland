@@ -76,6 +76,74 @@ const matchedLines = (before: ReadonlyArray<string>, after: ReadonlyArray<string
   ]
 }
 
+type Operation = "kept" | "deleted" | "inserted"
+const operations = (matches: ReadonlyArray<LinePair>, beforeLength: number, afterLength: number): Operation[] => {
+  const result: Operation[] = []
+  let x = 0
+  let y = 0
+  for (const [keptX, keptY] of [...matches, [beforeLength, afterLength] as const]) {
+    for (; x < keptX; x += 1) result.push("deleted")
+    for (; y < keptY; y += 1) result.push("inserted")
+    if (keptX < beforeLength) {
+      result.push("kept")
+      x += 1
+      y += 1
+    }
+  }
+  return result
+}
+const pairs = (script: ReadonlyArray<Operation>): LinePair[] => {
+  const result: LinePair[] = []
+  let x = 0
+  let y = 0
+  for (const operation of script) {
+    if (operation === "kept") result.push([x, y])
+    if (operation !== "inserted") x += 1
+    if (operation !== "deleted") y += 1
+  }
+  return result
+}
+/**
+ * Slide each pure insertion or deletion past following lines equal to its first one. Inserting a
+ * declaration after another one otherwise aligns the new block to start at the earlier closing brace.
+ */
+const compacted = (
+  before: ReadonlyArray<string>,
+  after: ReadonlyArray<string>,
+  matches: ReadonlyArray<LinePair>
+): LinePair[] => {
+  const script = operations(matches, before.length, after.length)
+  let x = 0
+  let y = 0
+  for (let index = 0; index < script.length;) {
+    const kind = script[index]!
+    if (kind === "kept") {
+      index += 1
+      x += 1
+      y += 1
+      continue
+    }
+    let end = index
+    while (script[end] === kind) end += 1
+    const lines = kind === "inserted" ? after : before
+    const first = kind === "inserted" ? y : x
+    const width = end - index
+    const pure = script[index - 1] !== (kind === "inserted" ? "deleted" : "inserted")
+    if (pure && script[end] === "kept" && lines[first] === lines[first + width]) {
+      script[index] = "kept"
+      script[end] = kind
+      index += 1
+      x += 1
+      y += 1
+      continue
+    }
+    if (kind === "inserted") y += width
+    else x += width
+    index = end
+  }
+  return pairs(script)
+}
+
 const lineStarts = (lines: ReadonlyArray<string>): number[] => {
   const starts = [0]
   for (const line of lines) starts.push(starts.at(-1)! + line.length + 1)
@@ -102,8 +170,9 @@ const blockRange = (before: string, after: string, start: number, oneLine: boole
 export const changedRanges = (before: string, after: string): ReadonlyArray<Range> | undefined => {
   const beforeLines = before.split("\n")
   const afterLines = after.split("\n")
-  const matches = matchedLines(beforeLines, afterLines)
-  if (matches === undefined) return undefined
+  const aligned = matchedLines(beforeLines, afterLines)
+  if (aligned === undefined) return undefined
+  const matches = compacted(beforeLines, afterLines, aligned)
   const beforeStarts = lineStarts(beforeLines)
   const afterStarts = lineStarts(afterLines)
   const text = (source: string, starts: ReadonlyArray<number>, from: number, to: number) =>
@@ -112,11 +181,14 @@ export const changedRanges = (before: string, after: string): ReadonlyArray<Rang
   let nextBefore = 0
   let nextAfter = 0
   for (const [x, y] of [...matches, [beforeLines.length, afterLines.length] as const]) {
-    if (x > nextBefore || y > nextAfter)
+    const removed = text(before, beforeStarts, nextBefore, x)
+    const added = text(after, afterStarts, nextAfter, y)
+    // A block that only adds or removes whitespace changes nothing a rule reviews.
+    if ((x > nextBefore || y > nextAfter) && (removed.trim() !== "" || added.trim() !== ""))
       ranges.push(
         blockRange(
-          text(before, beforeStarts, nextBefore, x),
-          text(after, afterStarts, nextAfter, y),
+          removed,
+          added,
           Math.min(afterStarts[nextAfter]!, after.length),
           x - nextBefore === 1 && y - nextAfter === 1
         )

@@ -33,8 +33,8 @@ export type AmbiguousSpan = {
    * select roots. `outside-declaration`: the span touches no supported root, or holds
    * non-whitespace material outside the roots it touches (imports, comments, other top-level
    * statements). `crosses-declaration`: the span covers only part of a root and no root encloses
-   * it. `ambiguous-attribution`: an empty deletion, a root without a unique identity, or more
-   * than one equally small enclosing root.
+   * it. `ambiguous-attribution`: an empty deletion outside every selected root, a root without a
+   * unique identity, or more than one equally small enclosing root.
    */
   readonly reason: "ambiguous-attribution" | "outside-declaration" | "crosses-declaration"
 }
@@ -84,7 +84,7 @@ type RootBounds = {
   readonly declaration: SupportedRootDeclaration
   readonly bounds: readonly [number, number]
   /** Absent when a change anywhere in the root selects it. */
-  readonly defining: ReadonlyArray<readonly [number, number] | undefined> | undefined
+  readonly defining: ReadonlyArray<readonly [number, number]> | undefined
 }
 type IdentifiedRoot = RootBounds & { readonly unique: boolean }
 const declarationKey = (declaration: SupportedRootDeclaration): string => `${declaration.kind}:${declaration.name}`
@@ -97,7 +97,9 @@ const boundedDeclaration = (
     throw new Error("invalid declaration identity")
   const bounds = range(declaration.location, starts, snapshot.source)
   if (bounds === undefined || bounds[0] === bounds[1]) throw new Error("invalid declaration range")
-  const defining = declaration.selectionLocations?.map((location) => range(location, starts, snapshot.source))
+  const defining = declaration.selectionLocations
+    ?.map((location) => range(location, starts, snapshot.source))
+    .filter((span) => span !== undefined)
   return { declaration, bounds, defining }
 }
 const identifiedRoots = (roots: ReadonlyArray<RootBounds>): ReadonlyArray<IdentifiedRoot> => {
@@ -136,7 +138,7 @@ type SpanAttribution = {
 }
 const unattributed = (reason: AmbiguousSpan["reason"]): SpanAttribution => ({ selected: [], reasons: [reason] })
 const definedBy = (root: RootBounds, [start, end]: readonly [number, number]): boolean =>
-  root.defining === undefined || root.defining.some((span) => span !== undefined && span[0] < end && start < span[1])
+  root.defining === undefined || root.defining.some((span) => span[0] < end && start < span[1])
 const textOutsideRoots = (
   source: string,
   roots: ReadonlyArray<RootBounds>,
@@ -178,7 +180,6 @@ const attributeSpan = (
 ): SpanAttribution => {
   // Line spans include a final line break; parser declaration spans do not.
   const contentEnd = hunkContentEnd(source, bounds)
-  if (bounds[0] === contentEnd) return unattributed("ambiguous-attribution")
   const enclosing = roots.filter(({ bounds: root }) => root[0] <= bounds[0] && contentEnd <= root[1])
   if (enclosing.length > 0) return enclosedAttribution(enclosing, bounds)
   const touched = roots.filter(({ bounds: root }) => root[0] < contentEnd && bounds[0] < root[1])
@@ -205,11 +206,23 @@ export const selectEditedRoots = (
       else ambiguous.push(ambiguousSpan(snapshot.path, declaration.location, "ambiguous-attribution"))
     }
   } else {
+    const deletions: Array<{ readonly hunk: VerifiedPatchHunk; readonly at: number }> = []
     for (const hunk of patchHunks) {
       const bounds = hunkBounds(snapshot, starts, hunk)
+      if (bounds[0] === hunkContentEnd(snapshot.source, bounds)) {
+        deletions.push({ hunk, at: bounds[0] })
+        continue
+      }
       const attribution = attributeSpan(snapshot.source, roots, bounds)
       for (const declaration of attribution.selected) select(declaration)
       for (const reason of attribution.reasons) ambiguous.push(ambiguousSpan(snapshot.path, hunk.location, reason))
+    }
+    // A deletion strictly inside a declaration that another span selects is reviewed with it.
+    for (const { hunk, at } of deletions) {
+      const reviewed = roots.some(
+        ({ declaration, bounds: [start, end] }) => selected.has(declarationKey(declaration)) && start < at && at < end
+      )
+      if (!reviewed) ambiguous.push(ambiguousSpan(snapshot.path, hunk.location, "ambiguous-attribution"))
     }
   }
   return Object.freeze({ selected: Object.freeze([...selected.values()]), ambiguous: Object.freeze(ambiguous) })

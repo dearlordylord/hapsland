@@ -95,6 +95,15 @@ describe("selectEditedRoots", () => {
         reasons: ["outside-declaration"]
       })
     })
+    it("records no deletion inside a declaration another span selects", () => {
+      const result = selectEditedRoots(
+        { path, operation: "update", source: lines.join("\n") },
+        [hunk(loc(1, 10, 1, 12)), hunk(loc(2, 1, 2, 1)), hunk(loc(5, 1, 5, 1))],
+        [fn("a", 1, 2), fn("b", 4, 5)]
+      )
+      expect(result.selected.map((root) => root.name)).toEqual(["a"])
+      expect(result.ambiguous.map((span) => span.location.start.line)).toEqual([5])
+    })
     it("does not select a contained declaration with a duplicated identity", () => {
       expect(attribute(lines, loc(1, 1, 6, 1), [fn("a", 1, 2), fn("a", 4, 5)])).toEqual({
         selected: [],

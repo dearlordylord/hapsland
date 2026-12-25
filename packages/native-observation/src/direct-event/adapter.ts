@@ -378,10 +378,15 @@ const boundedSource = (value: unknown): value is string =>
 // The resident IPC bound on verified hunks.
 const MAX_VERIFIED_HUNKS = 64
 
-/** The changed ranges of `after`, or one enclosing range when they cannot be listed within the hunk bound. */
+/**
+ * The changed ranges of `after`, or one enclosing range when only whitespace changed or the ranges
+ * cannot be listed within the hunk bound.
+ */
 const boundedChangedRanges = (before: string, after: string) => {
   const ranges = changedRanges(before, after)
-  return ranges !== undefined && ranges.length <= MAX_VERIFIED_HUNKS ? ranges : [changedEnvelope(before, after)]
+  return ranges !== undefined && ranges.length > 0 && ranges.length <= MAX_VERIFIED_HUNKS
+    ? ranges
+    : [changedEnvelope(before, after)]
 }
 
 /** Locations of increasing offsets in one source, scanned once. */
@@ -413,24 +418,29 @@ const replacementHunks = (
   const changed = boundedChangedRanges(oldText, newText)
   // A pure deletion leaves no changed text, so its whole replacement locates the declaration it left.
   const ranges = changed.every(([start, end]) => start === end) ? [[0, newText.length] as const] : changed
-  const locate = forwardLocator(expected)
-  const hunks: VerifiedPatchHunk[] = []
-  let search = 0
-  let shift = 0
-  while (true) {
-    const beforeStart = original.indexOf(oldText, search)
-    if (beforeStart < 0) break
-    // Refuse before allocating more hunk objects. A frequent-token replace_all
-    // can otherwise grow work quadratically.
-    if (hunks.length + ranges.length > MAX_VERIFIED_HUNKS) return undefined
-    const offset = beforeStart + shift
-    for (const [start, end] of ranges)
-      hunks.push({ path, verified: true, location: locate(offset + start, offset + end) })
-    if (!replaceAll) break
-    search = beforeStart + oldText.length
-    shift += newText.length - oldText.length
+  const occurrenceHunks = (perOccurrence: ReadonlyArray<readonly [number, number]>) => {
+    const locate = forwardLocator(expected)
+    const hunks: VerifiedPatchHunk[] = []
+    let search = 0
+    let shift = 0
+    while (true) {
+      const beforeStart = original.indexOf(oldText, search)
+      if (beforeStart < 0) break
+      // Refuse before allocating more hunk objects. A frequent-token replace_all
+      // can otherwise grow work quadratically.
+      if (hunks.length + perOccurrence.length > MAX_VERIFIED_HUNKS) return undefined
+      const offset = beforeStart + shift
+      for (const [start, end] of perOccurrence)
+        hunks.push({ path, verified: true, location: locate(offset + start, offset + end) })
+      if (!replaceAll) break
+      search = beforeStart + oldText.length
+      shift += newText.length - oldText.length
+    }
+    return hunks
   }
-  return hunks
+  return (
+    occurrenceHunks(ranges) ?? (ranges.length > 1 ? occurrenceHunks([changedEnvelope(oldText, newText)]) : undefined)
+  )
 }
 
 /** A Write replaces the whole file, so its changed ranges are those between the two versions. */

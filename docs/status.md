@@ -149,7 +149,7 @@ means it changes material outside every supported type or function: imports, com
 top-level test calls, constants or classes. `crosses-declaration` means it covers part of
 a declaration, for example an edit that rewrites the end of one function and the start of
 the next. Neither declaration is selected.
-`ambiguous-update` means an empty deletion, more than one equally small enclosing
+`ambiguous-update` means a deletion outside every selected declaration, more than one equally small enclosing
 declaration, or no verified span for the captured source. A language can name its own
 reason instead; Go records `constant-only-demand-gap` for constant-only edits. A declaration whose related-code graph exceeds a [graph limit](configuration.md)
 records `reference-limit`; `missing-evidence` means related code could not be read or

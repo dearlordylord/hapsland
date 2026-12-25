@@ -86,10 +86,11 @@ encloses a span, the span selects every eligible root that lies entirely inside
 it, so one edit that inserts or rewrites several whole declarations reviews each
 of them. A root that such a span covers only in part is not selected, and the span
 records that it crosses a declaration. Changed shared top-level material outside
-the selected roots, other than whitespace, stays unreviewed and is counted as
-`ambiguous-attribution`. A change only in shared top-level material, an unmatched
-deletion with no stable root location, or a location with more than one equally
-small enclosing root is `ambiguous-attribution` and selects no root for that span.
+the selected roots, other than whitespace, stays unreviewed and is counted. A
+change only in shared top-level material, an unmatched deletion with no stable
+root location, or a location with more than one equally small enclosing root is
+`ambiguous-attribution` and selects no root for that span. A deletion strictly
+inside a root that another span selects is reviewed with that root.
 Do not guess from the nearest declaration. If a candidate contains both attributed
 and ambiguous spans, the attributed roots may proceed independently; the ambiguous
 spans remain unreviewed and counted.

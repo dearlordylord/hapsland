@@ -285,6 +285,30 @@ describe("Claude Code direct adapter", () => {
       expect(result.failures).toEqual(noTypes)
     })
 
+    it("reviews a declaration inserted after another beside an unrelated change", async () => {
+      const before = `${fn("parse", 1)}\n\n${fn("render", 2)}\n`
+      const after = `${fn("parse", 10)}\n\n${fn("render", 2)}\n\n${fn("format", 3)}\n`
+      const result = await preparedWrite(before, after)
+      expect(result.ready).toEqual(["parse", "format"])
+      expect(result.failures).toEqual(noTypes)
+    })
+
+    it("reviews each declaration one Write inserts", async () => {
+      const before = `${fn("parse", 1)}\n\n${fn("render", 2)}\n`
+      const after = `${fn("parse", 1)}\n\n${fn("lex", 4)}\n\n${fn("render", 2)}\n\n${fn("format", 3)}\n`
+      const result = await preparedWrite(before, after)
+      expect(result.ready).toEqual(["lex", "format"])
+      expect(result.failures).toEqual(noTypes)
+    })
+
+    it("keeps a change complete beside a deletion in the same function and a blank line", async () => {
+      const before = `function total(): number {\n  const unused = 1\n  const kept = 2\n  return kept\n}\n${fn("other", 1)}\n`
+      const after = `function total(): number {\n  const kept = 2\n  return kept + 1\n}\n\n${fn("other", 1)}\n`
+      const result = await preparedWrite(before, after)
+      expect(result.ready).toEqual(["total"])
+      expect(result.failures).toEqual(noTypes)
+    })
+
     it("reviews the function an Edit deletes a line from", async () => {
       const result = await preparedEdit(
         "function total(): number {\n  const unused = 1\n  return 2\n}\n",
