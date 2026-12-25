@@ -8,6 +8,7 @@ import {
   type PermitTransition,
   type VirtualRoundSettings,
   type EditAdmission,
+  type AdmissionProjection,
   type EditPermitLimits
 } from "./model.ts"
 import { type DeliveryPorts } from "./ports.ts"
@@ -27,27 +28,23 @@ export const deliveryEditAdmission = (
   >,
   ports: Pick<
     DeliveryPorts,
-    | "releaseAdmissionPermit"
-    | "finishPermit"
-    | "nextAdmissionRound"
-    | "bendTime"
-    | "checkCompleted"
-    | "startRound"
-    | "readAdmissionRoundId"
-    | "isActive"
-    | "dropTool"
-    | "toolId"
+    "finishPermit" | "bendTime" | "checkCompleted" | "startRound" | "readAdmissionRoundId" | "isActive" | "toolId"
   >
 ) => {
-  const {
-    releaseAdmissionPermit,
-    finishPermit,
-    nextAdmissionRound,
-    bendTime,
-    checkCompleted,
-    startRound,
-    readAdmissionRoundId
-  } = ports
+  const { finishPermit, bendTime, checkCompleted, startRound, readAdmissionRoundId } = ports
+  function releaseAdmissionPermit(partition: string, token: number): void {
+    canonicalOwner.transition({
+      kind: "releasePermit",
+      partition: canonicalOwner.partitionId(partition),
+      lifetime: 1,
+      token
+    })
+  }
+
+  function nextAdmissionRound(admission: AdmissionProjection): number {
+    return admission.round + (admission.active ? 0 : 1)
+  }
+
   function releaseCompletedPermit(partition: string, key: string, permit: { readonly token: number }): void {
     releaseAdmissionPermit(partition, permit.token)
     finishPermit(key, "released")

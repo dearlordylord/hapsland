@@ -63,7 +63,7 @@ test("current production schemas and exports produce the maintained ledger witho
     )
   )
   const outputs = model.inventories.find((inventory) => inventory.name === "Canonical outputs")!
-  assert.equal(outputs.rows.length, 218)
+  assert.equal(outputs.rows.length, 221)
   assert.equal(outputs.rows.find((row) => row.kind === "prepare")?.category, "action")
   assert.equal(outputs.rows.find((row) => row.kind === "findingRetained")?.category, "event")
   assert.equal(outputs.rows.find((row) => row.kind === "collectionFits")?.category, "decision")

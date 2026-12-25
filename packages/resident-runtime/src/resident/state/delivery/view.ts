@@ -1,6 +1,12 @@
 import type { CapacityLedger } from "../capacity/operations.ts"
 import type { ReviewSettingsSnapshot } from "@hapsland/review-definition/runtime/review-settings"
-import { type DeliveryState, type EditRegistrationRefusal, type Submission } from "./model.ts"
+import {
+  type DeliveryState,
+  type EditRegistration,
+  type Submission,
+  UNREGISTERED_EDIT_REFUSAL,
+  editDigest
+} from "./model.ts"
 
 /** Read-only delivery views leave the owned record unchanged. */
 export const deliveryView = <Owner extends Pick<CapacityLedger, "canonicalProjection">>(
@@ -11,8 +17,15 @@ export const deliveryView = <Owner extends Pick<CapacityLedger, "canonicalProjec
     return state.permits.get(`${partition}\0${eventId}`)?.settings
   }
 
-  function editRegistrationRefusal(partition: string, eventId: string): EditRegistrationRefusal | undefined {
-    return state.registrationRefusals.get(`${partition}\0${eventId}`)
+  function editRegistration(partition: string, eventId: string): EditRegistration {
+    const settings = registeredEditSettings(partition, eventId)
+    if (settings !== undefined) return { status: "registered", settings }
+    const tool = state.toolIds.get(editDigest(`${partition}\0${eventId}`))
+    const refusal =
+      tool === undefined
+        ? undefined
+        : canonicalOwner.canonicalProjection().editRefusals.find((entry) => entry.tool === tool)?.reason
+    return { status: "refused", reason: refusal ?? UNREGISTERED_EDIT_REFUSAL }
   }
 
   function recentEditCount(): number {
@@ -56,7 +69,7 @@ export const deliveryView = <Owner extends Pick<CapacityLedger, "canonicalProjec
     canonical: canonicalOwner,
     recentEditCount,
     registeredEditSettings,
-    editRegistrationRefusal,
+    editRegistration,
     editIdentityMappingCount,
     liveAdviceHandoffIdentityKeys,
     hasFinishPermit,

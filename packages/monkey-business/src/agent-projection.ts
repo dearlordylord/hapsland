@@ -53,6 +53,7 @@ export const projectAgent = (state: CanonicalProjection, partition: number): Can
     rounds: scoped(state.rounds, partition, (item) => item.partition),
     admissions: scoped(state.admissions, partition, (item) => item.partition),
     completedEdits: [],
+    editRefusals: [],
     work,
     pendingFindings: state.pendingFindings.filter((item) => operations.has(item.operation)),
     dispatch: {

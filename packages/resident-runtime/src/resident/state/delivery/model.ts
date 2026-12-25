@@ -1,17 +1,40 @@
 import { createHash } from "node:crypto"
 import { canonicalValue } from "@hapsland/review-definition/direct-event/model"
 import type { CapacityLedger } from "../capacity/operations.ts"
-import type { CompletedEditReason } from "@hapsland/canonical-policy/canonical/adapter"
+import type {
+  CompletedEditReason,
+  EditRegistrationRefusal,
+  RefusalCause,
+  RegistrationCheck
+} from "@hapsland/canonical-policy/canonical/adapter"
 import { DEFAULT_VIRTUAL_ROUND_QUIET_MS } from "@hapsland/runtime-inputs/configuration/types"
 import type { ReviewSettingsSnapshot } from "@hapsland/review-definition/runtime/review-settings"
 import type { ResidentEditPolicyRefusalReason } from "@hapsland/native-observation/direct-event/observation"
 
 /** Shared round and source-free handoff state for every agent runtime. */
 export const MAX_BACKGROUND_WAITERS = 64
-export const MAX_REGISTRATION_REFUSALS = 256
 export const UNREGISTERED_EDIT_REFUSAL = "permit-missing" satisfies ResidentEditPolicyRefusalReason
-export type EditRegistrationRefusal = Exclude<ResidentEditPolicyRefusalReason, typeof UNREGISTERED_EDIT_REFUSAL>
-export type RegistrationCheckRefusal = Extract<EditRegistrationRefusal, "permit-rejected" | "root-changed">
+type SameLiterals<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never
+const refusalParity: SameLiterals<
+  EditRegistrationRefusal,
+  Exclude<ResidentEditPolicyRefusalReason, typeof UNREGISTERED_EDIT_REFUSAL>
+> = true
+void refusalParity
+export type RootCheck = Extract<RegistrationCheck, "root-changed" | "root-unanswered">
+export type EditRegistrationRequest =
+  | { readonly status: "check-failed"; readonly check: RootCheck | "configuration-unreadable" }
+  | {
+      readonly status: "measured"
+      readonly startedAt: number
+      readonly hostTimeoutMs: number
+      readonly now: number
+      readonly settings?: ReviewSettingsSnapshot
+      readonly limits: EditPermitLimits
+      readonly quietMs: number
+    }
+export type EditRegistration =
+  | { readonly status: "registered"; readonly settings: ReviewSettingsSnapshot }
+  | { readonly status: "refused"; readonly reason: ResidentEditPolicyRefusalReason }
 export const BACKGROUND_WAITER_EXPIRY_MS = 20_000
 export const VIRTUAL_ROUND_QUIET_MS = DEFAULT_VIRTUAL_ROUND_QUIET_MS
 /** Settings retained for an active virtual round, not the round's identity or complete state. */
@@ -37,6 +60,7 @@ export type Submission = {
 }
 export const fingerprint = (finding: unknown): string =>
   createHash("sha256").update(canonicalValue(finding)).digest("hex")
+export const editDigest = (key: string): string => createHash("sha256").update(key).digest("hex")
 export type EditAdmission = { readonly admissionRoundId: number; readonly settings?: ReviewSettingsSnapshot }
 export type EditPermit = {
   readonly settings?: ReviewSettingsSnapshot
@@ -69,7 +93,6 @@ export type FinishPermit = {
 export type DeliveryState = {
   readonly rounds: ReadonlyMap<string, VirtualRoundSettings>
   readonly permits: ReadonlyMap<string, EditPermit>
-  readonly registrationRefusals: ReadonlyMap<string, EditRegistrationRefusal>
   readonly toolIds: ReadonlyMap<string, number>
   readonly toolKeys: ReadonlyMap<number, string>
   readonly nextToolId: number
@@ -87,7 +110,6 @@ export type DeliveryDraft = {
 export const initialDelivery = (): DeliveryState => ({
   rounds: new Map(),
   permits: new Map(),
-  registrationRefusals: new Map(),
   toolIds: new Map(),
   toolKeys: new Map(),
   nextToolId: 1,
@@ -102,7 +124,6 @@ export const draftDelivery = (current: DeliveryState): DeliveryDraft => ({
   rounds: new Map(current.rounds),
   toolIds: new Map(current.toolIds),
   toolKeys: new Map(current.toolKeys),
-  registrationRefusals: new Map(current.registrationRefusals),
   permits: new Map([...current.permits].map(([key, value]) => [key, { ...value }])),
   stops: new Map([...current.stops].map(([key, value]) => [key, { ...value }])),
   submissions: new Map(
@@ -114,13 +135,23 @@ export const draftDelivery = (current: DeliveryState): DeliveryDraft => ({
   finishPermits: new Map([...current.finishPermits].map(([key, value]) => [key, { ...value }])),
   backgroundWaiters: new Map(current.backgroundWaiters)
 })
-/** Check native permit and waiter ownership before publishing the draft. */
-export const assertDeliveryState = (state: DeliveryState, owner: CapacityLedger): void => {
+/** Keep exactly the edit identities Bend still holds, then check native ownership before publishing the draft. */
+export const reconcileDeliveryState = (state: DeliveryDraft, owner: CapacityLedger): void => {
   const projection = owner.canonicalProjection()
+  const held = new Set([
+    ...projection.completedEdits.map((entry) => entry.tool),
+    ...projection.editRefusals.map((entry) => entry.tool),
+    ...projection.admissions.flatMap((admission) => admission.permits.map((permit) => permit.tool))
+  ])
+  for (const [tool, digest] of state.toolKeys) {
+    if (held.has(tool)) continue
+    state.toolKeys.delete(tool)
+    state.toolIds.delete(digest)
+  }
   if (
     state.toolIds.size !== state.toolKeys.size ||
     [...state.toolIds].some(([key, id]) => state.toolKeys.get(id) !== key) ||
-    projection.completedEdits.some((entry) => !state.toolKeys.has(entry.tool)) ||
+    [...held].some((tool) => !state.toolKeys.has(tool)) ||
     [...state.permits.values()].some((permit) => {
       const partition = owner.knownPartitionId(permit.partition)
       return !projection.admissions.some(
@@ -145,7 +176,8 @@ export const assertDeliveryState = (state: DeliveryState, owner: CapacityLedger)
 export type AdmissionProjection = ReturnType<CapacityLedger["canonicalProjection"]>["admissions"][number]
 export type PermitTransition = ReturnType<CapacityLedger["transition"]>
 export type PermitCommand = Extract<PermitTransition["outputs"][number], { kind: "permitIssued" }>
-export type EditDecision = { readonly accepted: true } | { readonly accepted: false; readonly reason: string }
+export type CompletedEditReport = { readonly reason: CompletedEditReason; readonly report: boolean }
+export type EditDecision = { readonly accepted: true } | { readonly accepted: false; readonly cause: RefusalCause }
 export type EditPermitLimits = { readonly perAdvicee: number; readonly resident: number }
 export type FinishOutputRoute =
   | { readonly kind: "reserved" | "notices" | "failed" }

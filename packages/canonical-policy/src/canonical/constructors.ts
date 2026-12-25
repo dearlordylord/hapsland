@@ -61,6 +61,29 @@ export const CanonicalConstructors = {
   "Canonical.AdmissionForgotten": Schema.suspend(() =>
     Schema.Struct({ $: Schema.Literal("Canonical.AdmissionForgotten") })
   ),
+  "Canonical.AdmissionDenied": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("Canonical.AdmissionDenied"), reason: Schema.Unknown })
+  ),
+  "Canonical.AlreadyCompleted": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("Canonical.AlreadyCompleted"), reason: Schema.Unknown, report: Schema.Boolean })
+  ),
+  "Canonical.AdviceeUnmappable": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("Canonical.AdviceeUnmappable") })
+  ),
+  "Canonical.CheckRefused": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("Canonical.CheckRefused"), check: Schema.Unknown })
+  ),
+  "Canonical.ClockUnrepresentable": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("Canonical.ClockUnrepresentable") })
+  ),
+  "Canonical.ConfigurationUnreadable": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("Canonical.ConfigurationUnreadable") })
+  ),
+  "Canonical.RefusalClassified": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("Canonical.RefusalClassified"), reason: Schema.Unknown })
+  ),
+  "Canonical.RootChanged": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Canonical.RootChanged") })),
+  "Canonical.RootUnanswered": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Canonical.RootUnanswered") })),
   "Canonical.ResidentActionRequested": Schema.suspend(() =>
     Schema.Struct({ $: Schema.Literal("Canonical.ResidentActionRequested"), command: Schema.Unknown })
   ),
@@ -224,7 +247,7 @@ export const CanonicalConstructors = {
     Schema.Struct({ $: Schema.Literal("Canonical.CompletedEditAbsent") })
   ),
   "Canonical.CompletedEditRemembered": Schema.suspend(() =>
-    Schema.Struct({ $: Schema.Literal("Canonical.CompletedEditRemembered"), evicted: Schema.Unknown })
+    Schema.Struct({ $: Schema.Literal("Canonical.CompletedEditRemembered") })
   ),
   "Canonical.CompletedEditSeen": Schema.suspend(() =>
     Schema.Struct({ $: Schema.Literal("Canonical.CompletedEditSeen"), reason: Schema.Unknown, report: Schema.Boolean })
@@ -311,6 +334,13 @@ export const CanonicalConstructors = {
     Schema.Struct({ $: Schema.Literal("Canonical.DiscardAllUnfinished") })
   ),
   "Canonical.Discarded": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Canonical.Discarded") })),
+  "Canonical.EditRegistrationRefused": Schema.suspend(() =>
+    Schema.Struct({
+      $: Schema.Literal("Canonical.EditRegistrationRefused"),
+      reason: Schema.Unknown,
+      cause: Schema.Unknown
+    })
+  ),
   "Canonical.DiscardNamedOnly": Schema.suspend(() =>
     Schema.Struct({ $: Schema.Literal("Canonical.DiscardNamedOnly") })
   ),
@@ -456,6 +486,7 @@ export const CanonicalConstructors = {
     Schema.Struct({ $: Schema.Literal("Canonical.PermitsRetired"), count: Nat })
   ),
   "Canonical.PermitKept": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Canonical.PermitKept") })),
+  "Canonical.PermitReused": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Canonical.PermitReused") })),
   "Canonical.PermitReleased": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("Canonical.PermitReleased") })),
   "Canonical.PermitRoundClosed": Schema.suspend(() =>
     Schema.Struct({ $: Schema.Literal("Canonical.PermitRoundClosed"), round: Nat })
@@ -881,8 +912,23 @@ export const CanonicalConstructors = {
   "EditHistory.Consumed": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("EditHistory.Consumed") })),
   "EditHistory.Expired": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("EditHistory.Expired") })),
   "EditHistory.Released": Schema.suspend(() => Schema.Struct({ $: Schema.Literal("EditHistory.Released") })),
+  "EditHistory.Refusal": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("EditHistory.Refusal"), tool: Nat, reason: Schema.Unknown })
+  ),
+  "EditHistory.RegistrationExpired": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("EditHistory.RegistrationExpired") })
+  ),
+  "EditHistory.RegistrationLate": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("EditHistory.RegistrationLate") })
+  ),
+  "EditHistory.RegistrationRejected": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("EditHistory.RegistrationRejected") })
+  ),
+  "EditHistory.RegistrationRootChanged": Schema.suspend(() =>
+    Schema.Struct({ $: Schema.Literal("EditHistory.RegistrationRootChanged") })
+  ),
   "EditHistory.State": Schema.suspend(() =>
-    Schema.Struct({ $: Schema.Literal("EditHistory.State"), entries: Schema.Unknown })
+    Schema.Struct({ $: Schema.Literal("EditHistory.State"), entries: Schema.Unknown, refusals: Schema.Unknown })
   ),
   "Handoff.Authorized": Schema.suspend(() =>
     Schema.Struct({ $: Schema.Literal("Handoff.Authorized"), token: Nat, surface: Schema.Unknown })
