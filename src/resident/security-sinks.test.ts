@@ -28,15 +28,32 @@ const marker = "SYNTHETIC_SOURCE_MARKER_7fb741a1"
 const processes: number[] = []
 const directories: string[] = []
 
-afterEach(async () => {
-  for (const pid of processes.splice(0)) {
+const exited = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch (cause) {
+    return cause instanceof Error && "code" in cause && cause.code === "ESRCH"
+  }
+}
+
+const stopResidents = async (pids: readonly number[]) => {
+  for (const pid of pids) {
     try {
       process.kill(pid, "SIGTERM")
     } catch {
       /* already exited */
     }
   }
-  for (const directory of directories.splice(0)) await rm(directory, { recursive: true, force: true })
+  for (const pid of pids) await expect.poll(() => exited(pid), { timeout: 5_000 }).toBe(true)
+}
+
+afterEach(async () => {
+  try {
+    await stopResidents(processes.splice(0))
+  } finally {
+    for (const directory of directories.splice(0)) await rm(directory, { recursive: true, force: true })
+  }
 })
 
 const waitFor = async (condition: () => Promise<boolean>) => {
