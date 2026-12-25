@@ -140,6 +140,7 @@ describe("ongoing public sessions", () => {
 
   it("retires a closed round’s advice and cancels obsolete expiry timers", () => {
     const run = createRun({ ...config, adviceLifetime: 600000, outputProfile: adviceRetainingOutput })
+    // Stop keeps re-offering uncertain advice until the round-continuation budget closes the round at 150.
     run.advance({ untilTime: 150, maxEvents: 1000 })
     expect(run.observations.some((frame) => frame.event.kind === "collectionRetireAdvice")).toBe(true)
     run.applyControl({ kind: "suspendArrivals", suspended: true })
