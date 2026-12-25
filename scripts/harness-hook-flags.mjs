@@ -1,8 +1,8 @@
 import { commandHooks, commandHookFlags } from "@hapsland/runtime-environment/runtime/hook-catalog"
 
 const harnessOnlyHookFlags = {
-  codex: { prompt: ["--composed-prompt-hook", "--composed-host=codex-cli"] },
-  claude: { background: ["--composed-background-hook", "--composed-host=claude-code"] }
+  codex: { prompt: ["--composed-prompt-hook", "--composed-host=codex-cli", "--host-timeout-ms=4000"] },
+  claude: { background: ["--composed-background-hook", "--composed-host=claude-code", "--host-timeout-ms=25000"] }
 }
 
 export const harnessHookFlags = (runtime, { preEditTimeoutSeconds } = {}) => {

@@ -1,8 +1,7 @@
 import { Effect, Ref } from "effect"
 import { HookOutput } from "./hook-output.ts"
 
-export const UPDATE_REQUIRED_TEXT =
-  "Hapsland hooks are incompatible with the shared resident. Update this runtime's Hapsland hooks and restart the runtime."
+export const UPDATE_REQUIRED_TEXT = "Hapsland hooks are out of date. Run `hapsland update` and restart the agent."
 
 const objectOutput = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value)

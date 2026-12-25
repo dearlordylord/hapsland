@@ -1,4 +1,5 @@
 import type { RuntimeCommand } from "@hapsland/runtime-environment/runtime/package-runtime"
+import { commandHookFlags, commandHooks } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { prepareTestPackage, type TestPackage } from "@hapsland/build-tooling/test-support/test-package"
 import { cleanupOwnedResident } from "../../scripts/test-harness/cleanup-owned-resident.mjs"
 import { runClient } from "@hapsland/build-tooling/test-support/client-runtime"
@@ -96,12 +97,7 @@ const prepareResident = async (env: NodeJS.ProcessEnv) => {
   throw new Error("fixture phase=installed resident readiness exceeded preparation bound")
 }
 
-const CLAUDE_EDIT_FLAGS = [
-  "--claude-hook",
-  "--controlled-reviewer",
-  "--controlled-writer",
-  "--composed-edit-hook"
-] as const
+const CLAUDE_EDIT_FLAGS = commandHookFlags(commandHooks.claude.afterEdit, { controlledReviewer: true })
 
 const waitForFile = async (path: string, timeoutMs = FIXTURE_READY_TIMEOUT_MS): Promise<void> => {
   const deadline = Date.now() + timeoutMs
@@ -434,7 +430,7 @@ describe.each([
     ).toBe(true)
     const stop = spawnSync(
       hookCommand.executable,
-      cliArgs(["--controlled-reviewer", "--composed-stop-hook", "--composed-host=claude-code"]),
+      cliArgs(commandHookFlags(commandHooks.claude.stop, { controlledReviewer: true })),
       {
         cwd: process.cwd(),
         encoding: "utf8",
@@ -664,7 +660,12 @@ describe.each([
     expect(performance.now() - started).toBeLessThan(5_000)
     const background = spawnSync(
       hookCommand.executable,
-      cliArgs(["--controlled-reviewer", "--composed-background-hook", "--composed-host=claude-code"]),
+      cliArgs([
+        "--controlled-reviewer",
+        "--composed-background-hook",
+        "--composed-host=claude-code",
+        "--host-timeout-ms=25000"
+      ]),
       { cwd: process.cwd(), input: JSON.stringify(event), encoding: "utf8", timeout: DEFAULT_CHILD_TIMEOUT_MS, env }
     )
     expect(background.status).toBe(0)

@@ -5,11 +5,7 @@ import { ComposedHookRuntime, runComposedHookEffect } from "@hapsland/hook-runti
 import { HookOutput } from "@hapsland/hook-runtime/resident/hook-output"
 import type { DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
 import { adaptComposedHookIdentity } from "@hapsland/native-observation/direct-event/adapter"
-import {
-  ResidentIpcError,
-  ResidentUpdateNotice,
-  type AdviceeCollectionOutcome
-} from "@hapsland/resident-transport/resident/client"
+import { ResidentIpcError, type AdviceeCollectionOutcome } from "@hapsland/resident-transport/resident/client"
 import { residentPaths } from "@hapsland/resident-transport/resident/paths"
 import { hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
 import * as TestClock from "effect/testing/TestClock"
@@ -21,6 +17,7 @@ const input = (kind: "stop" | "background", agentRuntime: "claude-code" | "codex
   kind,
   agentRuntime,
   event: {},
+  hostTimeoutMs: 5_000,
   statePath: "/fixture/state",
   activityPath: "/fixture/activity"
 })
@@ -112,7 +109,6 @@ it.effect("counts startup elapsed time against the unchanged absolute Stop budge
 it.effect.each([
   { kind: "before-edit", hostTimeoutMs: 15_000, answerBy: 14_500 },
   { kind: "before-edit", hostTimeoutMs: 7_000, answerBy: 6_500 },
-  { kind: "before-edit", hostTimeoutMs: undefined, answerBy: 3_500 },
   { kind: "stop", hostTimeoutMs: 5_000, answerBy: 5_200 },
   { kind: "prompt", hostTimeoutMs: 4_000, answerBy: 3_500 },
   { kind: "interrupt", hostTimeoutMs: 5_000, answerBy: 5_000 }
@@ -121,11 +117,7 @@ it.effect.each([
   ({ kind, hostTimeoutMs, answerBy }) =>
     Effect.gen(function* () {
       const deadlines: Array<number> = []
-      yield* runComposedHookEffect({
-        ...input("stop"),
-        kind,
-        ...(hostTimeoutMs === undefined ? {} : { hostTimeoutMs })
-      }).pipe(
+      yield* runComposedHookEffect({ ...input("stop"), kind, hostTimeoutMs }).pipe(
         Effect.provideService(ComposedHookRuntime, {
           ...runtime({}),
           startedAt: 1_000,
@@ -462,42 +454,6 @@ it.effect("registers before-edit evidence with the installed host timeout withou
   })
 )
 
-it.effect("grants the hook update notice instead of registering a before-edit hook without its host timeout", () =>
-  Effect.gen(function* () {
-    const calls: string[] = []
-    yield* runComposedHookEffect({ ...input("stop"), kind: "before-edit" }).pipe(
-      Effect.provideService(
-        ComposedHookRuntime,
-        runtime({
-          registerComposedEditEffect: () =>
-            Effect.sync(() => {
-              calls.push("register")
-              return true
-            })
-        })
-      ),
-      Effect.provideService(ResidentUpdateNotice, {
-        eligible: true,
-        record: Effect.sync(() => {
-          calls.push("notice")
-        })
-      }),
-      Effect.provideService(
-        HookOutput,
-        HookOutput.of({
-          writeEncoded: unused,
-          write: (value) =>
-            Effect.sync(() => {
-              calls.push(`write:${JSON.stringify(value)}`)
-              return "written" as const
-            })
-        })
-      )
-    )
-    expect(calls).toEqual(["notice", "write:{}"])
-  })
-)
-
 it.effect("closes an empty or unavailable Stop opportunity without attempting submission", () =>
   Effect.gen(function* () {
     for (const outcome of [{ status: "empty" as const }, undefined]) {
@@ -557,6 +513,7 @@ const interruptHook = (reason: string) =>
         reason,
         via: "terminal"
       },
+      hostTimeoutMs: 5_000,
       statePath: "/fixture/state",
       activityPath: "/fixture/activity"
     }).pipe(

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { configuredRules } from "@hapsland/build-tooling/test-support/default-rules"
+import { piHookCommand } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import {
   setupInstalledPi,
   cleanupInstalledPi,
@@ -327,7 +328,7 @@ describe.each(["source", "installed", ...(process.env.HAPSLAND_TEST_PI_ASSET ? [
         expect(existsSync(capturePath)).toBe(false)
         const child = spawnSync(
           installedCommand[0]!,
-          [...installedCommand.slice(1), "--pi-hook", "--controlled-reviewer"],
+          [...installedCommand.slice(1), ...piHookCommand.flags, "--controlled-reviewer"],
           {
             encoding: "utf8",
             env: {

@@ -4,7 +4,6 @@ import { hookAnswerDeadline } from "@hapsland/runtime-environment/runtime/hook-t
 import { createHash, randomUUID } from "node:crypto"
 import { stat } from "node:fs/promises"
 import * as Effect from "effect/Effect"
-import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Context from "effect/Context"
 import * as Layer from "effect/Layer"
@@ -17,7 +16,6 @@ import {
   type AdviceeCollectionOutcome,
   recordAdviceSubmissionAndFinalizeEffect,
   ResidentStartup,
-  ResidentUpdateNotice,
   registerComposedEditEffect,
   composedStopBoundaryEffect,
   beginComposedSubmissionEffect,
@@ -124,8 +122,8 @@ const admissionGrace = (agentRuntime: ComposedHookHost): number => (agentRuntime
 // whole budget rather than a best-effort 250 ms: the catalog gives Interrupt 5 s, and answering by
 // 4 s leaves a second for the process to exit under load.
 const INTERRUPT_HOOK_DEADLINE_MS = 4_000
-const hookDeadline = (kind: ComposedHookKind, startedAt: number, hostTimeoutMs: number | undefined): number => {
-  if (kind === "before-edit" && hostTimeoutMs !== undefined) return hookAnswerDeadline(startedAt, hostTimeoutMs)
+const hookDeadline = (kind: ComposedHookKind, startedAt: number, hostTimeoutMs: number): number => {
+  if (kind === "before-edit") return hookAnswerDeadline(startedAt, hostTimeoutMs)
   if (kind === "background") return startedAt + 20_000
   if (kind === "interrupt") return startedAt + INTERRUPT_HOOK_DEADLINE_MS
   return startedAt + (kind === "stop" ? 4_200 : 2_500)
@@ -156,18 +154,13 @@ const submissionOutput = (
 // and fires no Interrupt; that edit's permit waits for the turn's Stop.
 const settledInterruptReasons: ReadonlySet<unknown> = new Set(["permission_denied", "stop"])
 
-const noticeHooksWithoutHostTimeoutAreOutdated = Effect.gen(function* () {
-  const notice = yield* Effect.serviceOption(ResidentUpdateNotice)
-  if (Option.isSome(notice) && notice.value.eligible) yield* notice.value.record
-})
-
 export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (input: {
   readonly kind: ComposedHookKind
   readonly agentRuntime: ComposedHookHost
   readonly event: unknown
   readonly codexVersion?: CodexAgentRuntimeVersion
   readonly claudeVersion?: string
-  readonly hostTimeoutMs?: number
+  readonly hostTimeoutMs: number
   readonly statePath: string
   readonly activityPath: string
   readonly userConfigPath?: string
@@ -217,16 +210,11 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
 
   const handleNotification = Effect.fn("ComposedHook.handleNotification")(function* () {
     if (input.kind === "before-edit") {
-      const hostTimeoutMs = input.hostTimeoutMs
-      if (hostTimeoutMs === undefined) {
-        yield* noticeHooksWithoutHostTimeoutAreOutdated
-        return true
-      }
       for (const targetRoot of context.editRoots ?? [root]) {
         yield* registerComposedEditEffect(
           targetRoot,
           advicee,
-          { startedAt: runtime.startedAt, hostTimeoutMs, answerBy: deadlineAt },
+          { startedAt: runtime.startedAt, hostTimeoutMs: input.hostTimeoutMs, answerBy: deadlineAt },
           paths,
           input.activityPath,
           input.userConfigPath ?? undefined
