@@ -67,15 +67,9 @@ export const deliveryStopGate = (
       throw new Error("canonical permit retirement refused")
     if (command?.kind === "permitKept") return
     if (command?.kind !== "permitsRetired") throw new Error("invalid canonical permit retirement")
-    const kept = new Set(
-      canonicalOwner
-        .canonicalProjection()
-        .admissions.find((item) => item.partition === owner)
-        ?.permits.map((permit) => permit.token)
-    )
-    const retired = [...state.permits].filter(([, permit]) => permit.partition === partition && !kept.has(permit.token))
-    if (retired.length !== command.count) throw new Error("canonical permit retirement disagrees with resident")
-    for (const [key] of retired) finishPermit(key, "released")
+    const retired = new Set(command.tokens)
+    for (const [key, permit] of state.permits)
+      if (permit.partition === partition && retired.has(permit.token)) finishPermit(key, "released")
   }
 
   function beginStop(partition: string, token: string): boolean {

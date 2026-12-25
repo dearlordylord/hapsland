@@ -559,7 +559,7 @@ Schema owner: [packages/canonical-policy/src/canonical/models.ts](../packages/ca
 | permitReleased | event | — |
 | permitReused | event | — |
 | permitRoundClosed | event | round |
-| permitsRetired | event | count |
+| permitsRetired | event | tokens |
 | preparationRefused | decision | — |
 | preparationReleased | event | after, id |
 | prepare | action | operation, reservation |
