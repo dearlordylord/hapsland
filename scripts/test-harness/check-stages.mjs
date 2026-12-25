@@ -39,6 +39,7 @@ export const qualityCoverageConsumer = Object.freeze({
 export const precheckStages = [
   ["bend-generation", "scripts/build-bend-producers.mjs"],
   ["bend-artifacts", "scripts/verify-bend-artifacts.mjs"],
+  ["lifecycle-bindings", "packages/agent-flow-bend/scripts/build-lifecycle.mjs", "--check"],
   ["canonical-authority", "scripts/check-canonical-authority.mjs"],
   [
     "review-service-request",
