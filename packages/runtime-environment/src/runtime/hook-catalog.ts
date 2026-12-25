@@ -109,6 +109,14 @@ export const commandHooks = {
   }
 } as const satisfies Record<string, Record<string, CommandHookDefinition>>
 
+export const commandHookTimeoutMs = (definition: Pick<CommandHookDefinition, "timeout">): number =>
+  definition.timeout * 1_000
+
+/** The shortest host timeout of any installed command hook. */
+export const shortestCommandHookTimeoutMs = Math.min(
+  ...Object.values(commandHooks).flatMap((hooks) => Object.values(hooks).map(commandHookTimeoutMs))
+)
+
 const runsSince = (hostVersion: string, since: string | undefined): boolean => {
   if (since === undefined) return true
   if (!/^\d+\.\d+\.\d+$/.test(hostVersion)) return false
@@ -168,7 +176,7 @@ export function commandHookFlags(
 ): string[] {
   const flags = [...definition.flags]
   if (controlledReviewer) flags.splice(definition.ownership === "edit" ? 1 : flags.length, 0, "--controlled-reviewer")
-  flags.push(hostTimeoutFlag(definition.timeout * 1000))
+  flags.push(hostTimeoutFlag(commandHookTimeoutMs(definition)))
   return flags
 }
 
