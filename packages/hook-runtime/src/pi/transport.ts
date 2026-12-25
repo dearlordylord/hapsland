@@ -28,6 +28,7 @@ import type { DirectAdvicee } from "@hapsland/native-observation/direct-event/ob
 
 /** Pi has an awaited boundary, with a four-second Hapsland wait inside its five-second resident fence. */
 export const PI_FINISH_DEADLINE_MS = 4_000
+export const PI_EDIT_COLLECTION_WINDOW_MS = 250
 const object = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
 type Options = {
@@ -152,7 +153,7 @@ const finishFacts = (token: string | undefined, time: number, deadline: number) 
 type Collection = { deadline: number; stopToken: string | undefined; surface: "turn-end" | "ordinary" }
 const beginCollection = Effect.fn("Pi.beginCollection")(function* ({ event, root, advicee, paths }: Context) {
   const finish = event.operation === "finish"
-  const deadline = (yield* hookMonotonicMillis) + (finish ? PI_FINISH_DEADLINE_MS : 250)
+  const deadline = (yield* hookMonotonicMillis) + (finish ? PI_FINISH_DEADLINE_MS : PI_EDIT_COLLECTION_WINDOW_MS)
   const stopToken = finish ? randomUUID() : undefined
   if (
     stopToken !== undefined &&

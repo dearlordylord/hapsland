@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { configuredRules } from "@hapsland/build-tooling/test-support/default-rules"
 import { piHookCommand } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { PI_EDIT_COLLECTION_WINDOW_MS } from "@hapsland/hook-runtime/pi/transport"
 import {
   setupInstalledPi,
   cleanupInstalledPi,
@@ -159,6 +160,42 @@ describe.each(["source", "installed", ...(process.env.HAPSLAND_TEST_PI_ASSET ? [
           outcome: "completed"
         })
         expect(output ?? settled).toBeDefined()
+      })
+    }
+
+    if (mode === "source") {
+      it("offers edit advice whose resident answer arrives after the edit collection window", async () => {
+        const gates = mkdtempSync(join(tmpdir(), "haps-pi-gates-"))
+        try {
+          const admitGate = join(gates, "admit")
+          const adviceGate = join(gates, "advice")
+          const { root, call, prepareResident, waitForAdvice } = fixture(
+            false,
+            {},
+            {
+              env: {
+                REVIEW_RESIDENT_ADMIT_RESPONSE_GATE_PATH: admitGate,
+                REVIEW_RESIDENT_COLLECT_ADVICE_RESPONSE_GATE_PATH: adviceGate
+              }
+            }
+          )
+          const entered = (gate: string) =>
+            expect.poll(() => existsSync(`${gate}.entered`), { timeout: 10_000, interval: 10 }).toBe(true)
+          await prepareResident()
+          for (const gate of [admitGate, adviceGate]) writeFileSync(`${gate}.enabled`, "")
+          await call("tool_call", before)
+          writeFileSync(join(root, "type.ts"), "type OrderCount = number\n")
+          const output = call("tool_result", result)
+          await entered(admitGate)
+          await waitForAdvice()
+          writeFileSync(`${admitGate}.release`, "")
+          await entered(adviceGate)
+          await new Promise((resolve) => setTimeout(resolve, 2 * PI_EDIT_COLLECTION_WINDOW_MS))
+          writeFileSync(`${adviceGate}.release`, "")
+          expect(JSON.stringify(await output)).toContain("type.ts :: OrderCount")
+        } finally {
+          rmSync(gates, { recursive: true, force: true })
+        }
       })
     }
 
