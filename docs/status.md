@@ -40,7 +40,7 @@ nonprompting query exists. Every non-ready stage includes one action in `nextSte
 The production hooks and resident record immutable, source-free activity
 markers for each observed event. Session, child, repository, event, and semantic unit
 identities are hashed before persistence. At most 256 events and 72 current semantic
-markers per event are retained per session. Markers contain only stage,
+markers per event are retained per session; an edit that touched two roots is one event in each. Markers contain only stage,
 timestamps, resident lifetime, counts, and hashed identities; they never contain
 source, paths, credentials, advice, probabilities, or provider responses.
 <!-- activity-retention:start -->
@@ -262,7 +262,7 @@ For ordinary post-setup verification, use the [opt-in inspection dashboard](#opt
 
 The advanced `--status` API requires the original runtime session ID. Claude and Codex adapters use the native hook payload's `session_id`; Pi uses `ctx.sessionManager.getSessionId()` in its extension context. These are runtime integration inputs, not the hashed session identifiers shown in Hapsland storage. Hapsland currently has no status session-list command. If you do not already have that raw ID from your runtime integration, use the dashboard instead of guessing it.
 
-When you have the raw ID, save this request as `status-request.json`, replacing both placeholders. `cwd` must name the Git working copy whose activity you want:
+When you have the raw ID, save this request as `status-request.json`, replacing both placeholders. `cwd` names a Git working copy. It selects the configuration, file selection and credentials that readiness reports, and it decides which roots status can name:
 
 ```json
 {
@@ -281,6 +281,8 @@ hapsland --status-human < status-request.json
 ```
 
 Use the printed candidate executable path instead of `hapsland` for a local snapshot that is not on PATH. Status reads do not call a review backend. The response reports readiness and resident activity separately. Missing instrumentation is `no-observation`, never successful review; corrupt or unreadable activity state is reported as a limitation. Submission evidence does not establish model visibility or repair.
+
+Activity and analytics cover the whole session, whichever working copy `cwd` names. `activity.roots` and `analytics.roots` list each root the session touched with that root's own counts. Each root carries its full hashed `repositoryKey` and an `identity`: `cwd` for the working copy `cwd` names, `worktree` for another worktree of its repository, or `unlisted` for any other root, such as another repository or a removed worktree. `cwd` and `worktree` roots also carry their `path`. Storage keeps only the hash, so an `unlisted` root has no path, and human output names it by the first 12 hex digits of its key. Roots are ordered `cwd`, then `worktree`, then `unlisted`. An edit that touched two roots counts once in each root, and so twice in the session totals. A root also shows as `unlisted` when Git could not list the worktrees. Human output adds one line per root when the session touched a root other than the `cwd` root.
 
 ## Optional session analytics
 
@@ -308,10 +310,12 @@ Ordinary operational activity markers remain enabled independently.
 The same `status` operation above returns an `analytics` object in JSON and a session
 summary with recent details in human format. It does not make a Jev request. The current
 recording setting is reported separately from historical evidence. Missing evidence is
-`no-observation`, not a successful review; corrupt summaries are `unavailable`.
+`no-observation`, not a successful review. A corrupt or unreadable summary is skipped and
+reported as the limitation `analytics-state-unreadable`. The report stays `recorded` from
+the summaries that were read, and is `unavailable` when none could be read.
 
 Analytics retain compact totals per session, repository, and resident lifetime, plus
-at most 256 recent detail entries per lifetime. The report combines lifetimes, presents
+at most 256 recent detail entries per lifetime. The report combines lifetimes and roots, presents
 at most 256 details, and reports `detailsDropped`. Totals survive detail pruning and
 resident restarts while their session remains in storage. The shared activity retention limits above apply even when analytics is disabled.
 

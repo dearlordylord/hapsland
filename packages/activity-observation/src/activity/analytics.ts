@@ -4,6 +4,7 @@ import { join } from "node:path"
 import * as Schema from "effect/Schema"
 import type { DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
 import { activityRepositoryKey, activitySessionKey, pruneActivityStore } from "./storage.ts"
+import { namedActivityRoots, perRootLines, type ActivityRoot } from "./roots.ts"
 
 export const MAX_ANALYTICS_DETAILS = 256
 const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }))
@@ -78,6 +79,10 @@ const Summary = Schema.Struct({
   details: Schema.Array(Detail).check(Schema.isMaxLength(MAX_ANALYTICS_DETAILS))
 })
 interface Summary extends Schema.Schema.Type<typeof Summary> {}
+export type RootAnalytics = ActivityRoot & {
+  readonly totals: AnalyticsTotals
+  readonly controlledTotals: AnalyticsTotals
+}
 export type SessionAnalytics = {
   readonly enabled: boolean
   readonly coverage: "observed-while-enabled"
@@ -85,6 +90,7 @@ export type SessionAnalytics = {
   readonly status: "disabled" | "no-observation" | "recorded" | "unavailable"
   readonly totals: AnalyticsTotals
   readonly controlledTotals: AnalyticsTotals
+  readonly roots: ReadonlyArray<RootAnalytics>
   readonly details: ReadonlyArray<AnalyticsDetail>
   readonly detailsDropped: number
   readonly firstObservedAt?: number
@@ -243,17 +249,22 @@ export const recordAnalytics = (options: AnalyticsRecordOptions): void => {
   }
 }
 
-const analyticsSummaryNames = (directory: string, repositoryKey: string): ReadonlyArray<string> =>
+const analyticsSummaryNames = (directory: string): ReadonlyArray<string> =>
   readdirSync(directory, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.startsWith(`${repositoryKey}.`) && entry.name.endsWith(".summary"))
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".summary"))
     .map(({ name }) => name)
-const sessionAnalyticsSummaries = (directory: string, repositoryKey: string): ReadonlyArray<Summary> =>
-  analyticsSummaryNames(directory, repositoryKey).map((name) => {
+type SummaryRead =
+  | { readonly status: "read"; readonly summary: Summary }
+  | { readonly status: "missing" | "unreadable" }
+const sessionAnalyticsSummary = (directory: string, name: string): SummaryRead => {
+  try {
     const summary = readAnalyticsSummary(join(directory, name))
-    if (summary.repositoryKey !== repositoryKey || name !== `${repositoryKey}.${summary.lifetimeKey}.summary`)
-      throw new Error("analytics summary identity mismatch")
-    return summary
-  })
+    if (name !== `${summary.repositoryKey}.${summary.lifetimeKey}.summary`) return { status: "unreadable" }
+    return { status: "read", summary }
+  } catch (cause) {
+    return { status: missingAnalyticsFile(cause) ? "missing" : "unreadable" }
+  }
+}
 const combinedAnalyticsTotals = (summaries: ReadonlyArray<Summary>) => {
   const totals = emptyTotals()
   const controlledTotals = emptyTotals()
@@ -264,7 +275,26 @@ const combinedAnalyticsTotals = (summaries: ReadonlyArray<Summary>) => {
     }
   return { totals, controlledTotals }
 }
-const recordedSessionAnalytics = (enabled: boolean, summaries: ReadonlyArray<Summary>): SessionAnalytics => {
+const rootAnalytics = (
+  summaries: ReadonlyArray<Summary>,
+  root: string,
+  worktrees?: ReadonlyArray<string>
+): ReadonlyArray<RootAnalytics> => {
+  const byRoot = new Map<string, Array<Summary>>()
+  for (const summary of summaries)
+    byRoot.set(summary.repositoryKey, [...(byRoot.get(summary.repositoryKey) ?? []), summary])
+  return namedActivityRoots(
+    new Map([...byRoot].map(([key, rootSummaries]) => [key, combinedAnalyticsTotals(rootSummaries)])),
+    root,
+    worktrees
+  )
+}
+const recordedSessionAnalytics = (
+  enabled: boolean,
+  summaries: ReadonlyArray<Summary>,
+  roots: ReadonlyArray<RootAnalytics>,
+  unreadable: boolean
+): SessionAnalytics => {
   const { totals, controlledTotals } = combinedAnalyticsTotals(summaries)
   const details = summaries.flatMap((summary) => summary.details).sort((a, b) => a.at - b.at)
   return {
@@ -281,19 +311,22 @@ const recordedSessionAnalytics = (enabled: boolean, summaries: ReadonlyArray<Sum
     ),
     totals,
     controlledTotals,
+    roots,
     details: details.slice(-MAX_ANALYTICS_DETAILS),
     detailsDropped: summaries.reduce(
       (sum, summary) => add(sum, summary.detailsDropped),
       Math.max(0, details.length - MAX_ANALYTICS_DETAILS)
     ),
     firstObservedAt: Math.min(...summaries.map((summary) => summary.firstObservedAt)),
-    lastObservedAt: Math.max(...summaries.map((summary) => summary.lastObservedAt))
+    lastObservedAt: Math.max(...summaries.map((summary) => summary.lastObservedAt)),
+    ...(unreadable ? { limitation: "analytics-state-unreadable" } : {})
   }
 }
 export const readAnalytics = (options: {
   readonly enabled: boolean
   readonly statePath: string
   readonly root: string
+  readonly worktrees?: ReadonlyArray<string>
   readonly sessionId: string
 }): SessionAnalytics => {
   const empty: SessionAnalytics = {
@@ -303,21 +336,25 @@ export const readAnalytics = (options: {
     status: options.enabled ? "no-observation" : "disabled",
     totals: emptyTotals(),
     controlledTotals: emptyTotals(),
+    roots: [],
     details: [],
     detailsDropped: 0
   }
+  const unavailable: SessionAnalytics = { ...empty, status: "unavailable", limitation: "analytics-state-unreadable" }
   // Historical opt-in evidence remains readable after recording is disabled.
   if (!options.sessionId) return { ...empty, limitation: "session-id-required" }
   pruneActivityStore(options.statePath)
-  const repositoryKey = activityRepositoryKey(options.root)
   try {
     const directory = join(options.statePath, activitySessionKey(options.sessionId))
-    const summaries = sessionAnalyticsSummaries(directory, repositoryKey)
-    if (summaries.length === 0) return empty
-    return recordedSessionAnalytics(options.enabled, summaries)
+    const reads = analyticsSummaryNames(directory).map((name) => sessionAnalyticsSummary(directory, name))
+    const summaries = reads.flatMap((read) => (read.status === "read" ? [read.summary] : []))
+    const unreadable = reads.some((read) => read.status === "unreadable")
+    if (summaries.length === 0) return unreadable ? unavailable : empty
+    const roots = rootAnalytics(summaries, options.root, options.worktrees)
+    return recordedSessionAnalytics(options.enabled, summaries, roots, unreadable)
   } catch (cause) {
     if (missingAnalyticsFile(cause)) return empty
-    return { ...empty, status: "unavailable", limitation: "analytics-state-unreadable" }
+    return unavailable
   }
 }
 
@@ -333,6 +370,13 @@ export const formatAnalyticsHuman = (analytics: SessionAnalytics): string => {
       `work: discarded=${totals.discardedWork}, preparation-failed=${totals.preparationFailures}, capacity-rejected=${totals.capacityRejections}, review-unavailable=${totals.unavailableReviews}`,
       `submissions: ${totals.submissions} (findings=${totals.submittedFindings})`,
       `details: retained=${analytics.details.length}, dropped=${analytics.detailsDropped}`
+    )
+    lines.push(
+      ...perRootLines(
+        analytics.roots,
+        ({ totals: rootTotals }) =>
+          `Jev requests started=${rootTotals.requestsStarted}, succeeded=${rootTotals.requestsSucceeded}; findings=${rootTotals.findings}`
+      )
     )
     for (const detail of analytics.details)
       lines.push(

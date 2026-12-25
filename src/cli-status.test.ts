@@ -239,17 +239,27 @@ it("reports one session's review work in every worktree whichever worktree it is
     })
     expect(output.activity.roots).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ root: main, requested: requested === main, kind: "clear", findings: 0 }),
-        expect.objectContaining({ root: worktree, requested: requested === worktree, kind: "findings", findings: 2 }),
-        expect.objectContaining({ requested: false, kind: "skipped", findings: 0 })
+        expect.objectContaining({
+          identity: requested === main ? "cwd" : "worktree",
+          path: main,
+          kind: "clear",
+          findings: 0
+        }),
+        expect.objectContaining({
+          identity: requested === worktree ? "cwd" : "worktree",
+          path: worktree,
+          kind: "findings",
+          findings: 2
+        }),
+        expect.objectContaining({ identity: "unlisted", kind: "skipped", findings: 0 })
       ])
     )
     expect(output.activity.roots).toHaveLength(3)
-    expect(output.activity.roots.filter((root: { root?: string }) => root.root === undefined)).toHaveLength(1)
+    expect(output.activity.roots.filter((root: { path?: string }) => root.path === undefined)).toHaveLength(1)
     expect(output.analytics.roots).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ root: main, totals: expect.objectContaining({ requestsStarted: 1 }) }),
-        expect.objectContaining({ root: worktree, totals: expect.objectContaining({ requestsSucceeded: 1 }) })
+        expect.objectContaining({ path: main, totals: expect.objectContaining({ requestsStarted: 1 }) }),
+        expect.objectContaining({ path: worktree, totals: expect.objectContaining({ requestsSucceeded: 1 }) })
       ])
     )
   }

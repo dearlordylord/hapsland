@@ -440,3 +440,26 @@ it("counts each event without a pre-edit policy once by its latest reason", () =
       .editPolicyRefusals
   ).toEqual({})
 })
+
+it("counts one tool use recorded under two roots once in each root and twice session-wide", () => {
+  const statePath = makeRoot()
+  const root = "/synthetic/repository"
+  const worktree = "/synthetic/repository-worktree"
+  const event = advicee("two-roots", "event")
+  for (const touched of [root, worktree])
+    recordActivity({ statePath, root: touched, advicee: event, lifetime: "resident", stage: "findings", findings: 1 })
+  const status = readActivity({
+    statePath,
+    root,
+    worktrees: [worktree],
+    sessionId: "two-roots",
+    resident: { available: true, lifetime: "resident" }
+  })
+  expect(status).toMatchObject({ kind: "findings", findings: 2, counts: { findings: 2 } })
+  expect(status.children).toEqual([expect.objectContaining({ identity: "root", events: 2 })])
+  expect(status.roots).toEqual([
+    expect.objectContaining({ identity: "cwd", path: root, kind: "findings", findings: 1 }),
+    expect.objectContaining({ identity: "worktree", path: worktree, kind: "findings", findings: 1 })
+  ])
+  expect(status.roots.map((entry) => entry.counts.findings)).toEqual([1, 1])
+})

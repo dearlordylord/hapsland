@@ -11,6 +11,7 @@ import {
 import { inspectResidentEffect } from "@hapsland/resident-transport/resident/client"
 import { resolveCredential } from "@hapsland/credential-storage/credentials/owner"
 import { readActivity } from "@hapsland/activity-observation/activity/status"
+import { listWorktreeRoots } from "./worktree-roots.ts"
 import type { StatusRequest } from "./request.ts"
 import { fileSelectionReadiness } from "./readiness.ts"
 import { PRE_EDIT_READINESS_REFUSALS, preEditRefusalReadiness } from "./pre-edit-readiness.ts"
@@ -137,9 +138,11 @@ export const runStatusOperation = Effect.fn("Cli.runStatusOperation")(function* 
   const { formatActivityHuman } = yield* Effect.promise(() => import("@hapsland/activity-observation/activity/status"))
   const credential = yield* statusCredential(settings)
   const resident = yield* inspectResidentEffect()
+  const worktrees = operation.sessionId ? yield* listWorktreeRoots(root) : []
   const residentActivity = readActivity({
     statePath: activityPath,
     root,
+    worktrees,
     sessionId: operation.sessionId ?? "",
     resident
   })
@@ -148,6 +151,7 @@ export const runStatusOperation = Effect.fn("Cli.runStatusOperation")(function* 
     enabled: settings !== undefined && effectiveSessionAnalytics(settings.configuration.policy),
     statePath: activityPath,
     root,
+    worktrees,
     sessionId: operation.sessionId ?? ""
   })
   const output = statusOutput(operation, root, readiness, residentActivity, analytics)
