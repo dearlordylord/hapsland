@@ -209,3 +209,20 @@ describe("inspection edit-policy diagnostics", () => {
     expect(label("resident-unreachable")).toContain("did not answer in time")
   })
 })
+
+describe("inspection panic diagnostics", () => {
+  const diagnosticLabel = new Script(
+    script.slice(script.indexOf("function omissionLabel("), script.indexOf("function editReviewBadges(")) +
+      "\ndiagnosticLabel"
+  ).runInNewContext()
+
+  it("shows the preparation step that panicked", () => {
+    expect(
+      diagnosticLabel({
+        stage: "preparation",
+        code: "panic",
+        args: { boundary: "review-preparation", step: "DirectEvent.readSelectedGraphSource" }
+      })
+    ).toBe("preparation · Unexpected failure at review-preparation · DirectEvent.readSelectedGraphSource [panic]")
+  })
+})

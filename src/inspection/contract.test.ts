@@ -1,10 +1,14 @@
 import { createHash } from "node:crypto"
 import { expect, it } from "vitest"
-import { decodeInspectionRecord, inspectionSourceId } from "@hapsland/inspection-records/inspection/contract"
+import {
+  decodeInspectionRecord,
+  INSPECTION_VERSION,
+  inspectionSourceId
+} from "@hapsland/inspection-records/inspection/contract"
 
 it("retains analysis failures separately from actual capacity refusals", () => {
   const record = {
-    version: 3,
+    version: INSPECTION_VERSION,
     source: { id: inspectionSourceId("/private/socket", "life"), endpoint: "/private/socket", lifetime: "life" },
     sequence: 1,
     consentEpoch: 1,
@@ -42,7 +46,7 @@ it("retains analysis failures separately from actual capacity refusals", () => {
 
 it("bounds general agent messages by UTF-8 bytes and rejects native output envelopes", () => {
   const record = {
-    version: 3,
+    version: INSPECTION_VERSION,
     source: { id: inspectionSourceId("/private/socket", "life"), endpoint: "/private/socket", lifetime: "life" },
     sequence: 1,
     consentEpoch: 1,
@@ -85,7 +89,7 @@ it("preserves captured model JSON bytes and refuses inconsistent payload identit
     sha256: createHash("sha256").update(encoded).digest("hex")
   }
   const record = {
-    version: 3,
+    version: INSPECTION_VERSION,
     source: { id: inspectionSourceId("/private/socket", "life"), endpoint: "/private/socket", lifetime: "life" },
     sequence: 1,
     consentEpoch: 1,
@@ -105,7 +109,7 @@ it("preserves captured model JSON bytes and refuses inconsistent payload identit
 
 it("retains native candidate selection facts together and rejects mismatched diagnostic stages", () => {
   const record = {
-    version: 3,
+    version: INSPECTION_VERSION,
     source: { id: inspectionSourceId("/private/socket", "life"), endpoint: "/private/socket", lifetime: "life" },
     sequence: 1,
     consentEpoch: 1,
@@ -155,7 +159,7 @@ it("retains native candidate selection facts together and rejects mismatched dia
 
 it("enforces the closed diagnostic vocabulary and finite numeric arguments", () => {
   const record = {
-    version: 3,
+    version: INSPECTION_VERSION,
     source: { id: inspectionSourceId("/private/socket", "life"), endpoint: "/private/socket", lifetime: "life" },
     sequence: 1,
     consentEpoch: 1,
@@ -176,6 +180,11 @@ it("enforces the closed diagnostic vocabulary and finite numeric arguments", () 
     },
     { stage: "preparation", code: "preparation-unavailable", args: { reason: "stale-round" } },
     { stage: "capture", code: "panic", args: { boundary: "stable-capture" } },
+    {
+      stage: "preparation",
+      code: "panic",
+      args: { boundary: "review-preparation", step: "DirectEvent.readSelectedGraphSource" }
+    },
     { stage: "provider-input", code: "review-input-invalid", args: { reason: "duplicate-expanded-target" } },
     {
       stage: "provider-input",
@@ -211,11 +220,22 @@ it("enforces the closed diagnostic vocabulary and finite numeric arguments", () 
       fact: { kind: "diagnostic", diagnostic: { stage: "capture", code: "capture-unavailable", args: {} } }
     })
   ).toThrow()
+  for (const args of [
+    { boundary: "review-preparation" },
+    { boundary: "review-preparation", step: "export const secret = 1" },
+    { boundary: "review-preparation", step: `Step.${"x".repeat(128)}` }
+  ])
+    expect(() =>
+      decodeInspectionRecord({
+        ...record,
+        fact: { kind: "diagnostic", diagnostic: { stage: "preparation", code: "panic", args } }
+      })
+    ).toThrow()
 })
 
 it("persists constant-only follow-up gaps as source-free preparation omissions", () => {
   const record = {
-    version: 3,
+    version: INSPECTION_VERSION,
     source: { id: inspectionSourceId("/private/socket", "life"), endpoint: "/private/socket", lifetime: "life" },
     sequence: 1,
     consentEpoch: 1,

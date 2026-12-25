@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema"
 
 export const MAX_INSPECTION_MESSAGE_BYTES = 16 * 1024
 export const MAX_INSPECTION_INPUT_BYTES = 16 * 1024
-export const INSPECTION_VERSION = 3 as const
+export const INSPECTION_VERSION = 4 as const
 export const MAX_INSPECTION_RECORD_BYTES = 128 * 1024
 export const MAX_INSPECTION_QUEUE_BYTES = 4 * 1024 * 1024
 export const MAX_INSPECTION_QUEUE_ITEMS = 128
@@ -128,6 +128,10 @@ export const InspectionCaptureDiagnostic = Schema.Union([
     })
   })
 ])
+export const InspectionPanicStep = Schema.String.check(
+  Schema.isMaxLength(128),
+  Schema.isPattern(/^[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z][A-Za-z0-9-]*)*$/)
+)
 export const InspectionPreparationDiagnostic = Schema.Union([
   Schema.Struct({
     stage: Schema.Literal("preparation"),
@@ -160,6 +164,11 @@ export const InspectionPreparationDiagnostic = Schema.Union([
     stage: Schema.Literal("preparation"),
     code: Schema.Literal("preparation-unavailable"),
     args: Schema.Struct({ reason: Schema.Literals(["stale-round", "wrong-stage"]) })
+  }),
+  Schema.Struct({
+    stage: Schema.Literal("preparation"),
+    code: Schema.Literal("panic"),
+    args: Schema.Struct({ boundary: Schema.Literal("review-preparation"), step: InspectionPanicStep })
   })
 ])
 export const InspectionDiagnostic = Schema.Union([
@@ -197,16 +206,10 @@ export const InspectionDiagnostic = Schema.Union([
   InspectionCaptureDiagnostic,
   InspectionPreparationDiagnostic,
   Schema.Struct({
-    stage: Schema.Literals(["observation", "selection", "capture", "admission", "preparation"]),
+    stage: Schema.Literals(["observation", "selection", "capture", "admission"]),
     code: Schema.Literal("panic"),
     args: Schema.Struct({
-      boundary: Schema.Literals([
-        "native-adaptation",
-        "file-selection",
-        "stable-capture",
-        "review-admission",
-        "review-preparation"
-      ])
+      boundary: Schema.Literals(["native-adaptation", "file-selection", "stable-capture", "review-admission"])
     })
   }).check(
     Schema.makeFilter(
@@ -215,8 +218,7 @@ export const InspectionDiagnostic = Schema.Union([
           observation: "native-adaptation",
           selection: "file-selection",
           capture: "stable-capture",
-          admission: "review-admission",
-          preparation: "review-preparation"
+          admission: "review-admission"
         })[value.stage] === value.args.boundary
     )
   )

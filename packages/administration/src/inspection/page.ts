@@ -409,6 +409,7 @@ function diagnosticLabel(diagnostic) {
   else if (diagnostic.code === 'edit-policy-unavailable') details = editPolicyRefusalLabels[args.reason] || args.reason;
   else if (diagnostic.code === 'capture-budget-limit') details = args.resource + ': used ' + args.used + ', requested ' + args.requested + ', limit ' + args.limit;
   else if (diagnostic.code === 'preparation-resource-refused') details = args.phase + ': requested ' + args.requestedBytes + ' bytes' + (args.constraint ? '; constraint ' + args.constraint : '');
+  else if (diagnostic.code === 'panic' && args.step !== undefined) details = args.step;
   else if (args.reason !== undefined) details = args.reason === 'unknown' ? 'precise cause not observed' : args.reason;
   else if (args.checkpoint !== undefined) details = args.checkpoint;
   return diagnostic.stage + ' · ' + label + (details ? ' · ' + details : '') + ' [' + diagnostic.code + ']';

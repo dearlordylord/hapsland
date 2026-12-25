@@ -26,7 +26,11 @@ export const resizePreparationAdmission = (
     }
   return {
     status: "refused",
-    diagnostic: { stage: "preparation", code: "panic", args: { boundary: "review-preparation" } }
+    diagnostic: {
+      stage: "preparation",
+      code: "panic",
+      args: { boundary: "review-preparation", step: "Capacity.resize" }
+    }
   }
 }
 

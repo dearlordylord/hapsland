@@ -7,7 +7,11 @@ import { once } from "node:events"
 import { residentRequestEffect } from "@hapsland/resident-transport/resident/client"
 import { Effect, Scope, Exit, ConfigProvider } from "effect"
 import { expect, it } from "vitest"
-import { inspectionSourceId, type InspectionRecord } from "@hapsland/inspection-records/inspection/contract"
+import {
+  INSPECTION_VERSION,
+  inspectionSourceId,
+  type InspectionRecord
+} from "@hapsland/inspection-records/inspection/contract"
 import {
   makeInspectionRegistry,
   MAX_INSPECTION_SOURCES,
@@ -200,7 +204,7 @@ it("bounds registry metadata and reports omitted sources without accepting brows
   const records: InspectionRecord[] = Array.from({ length: 130 }, (_, index) => {
     const endpoint = `/private/${"x".repeat(7800)}/${index}/resident.sock`
     return {
-      version: 3,
+      version: INSPECTION_VERSION,
       source: { id: inspectionSourceId(endpoint, "bounded"), endpoint, lifetime: "bounded" },
       sequence: 1,
       capturedAt: index + 1,
