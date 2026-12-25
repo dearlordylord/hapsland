@@ -8,6 +8,8 @@ export const activitySessionKey = (value: string): string =>
   createHash("sha256").update(`activity-v1:session\0${value}`).digest("hex")
 export const activityRepositoryKey = (value: string): string =>
   createHash("sha256").update(`activity-v1:repository\0${value}`).digest("hex")
+export const activityLifetimeKey = (value: string): string =>
+  createHash("sha256").update(`activity-v1:lifetime\0${value}`).digest("hex")
 
 type ActivitySessionStorage = { readonly path: string; readonly at: number; readonly bytes: number }
 const allocatedBytes = (stat: Stats): number => Math.max(stat.size, stat.blocks * 512)
@@ -44,7 +46,8 @@ const pruneSessions = (
     bytes -= session.bytes
   }
 }
-/** Shared by operational markers and optional analytics. Never follows symlinks. */
+/** Shared by operational markers and optional analytics. Never follows symlinks.
+ * Lifetime end records under `lifetimes/` keep their own bound in lifetime-end.ts. */
 export const pruneActivityStore = (
   statePath: string,
   options: { readonly now?: number; readonly maxBytes?: number; readonly retentionMs?: number } = {}

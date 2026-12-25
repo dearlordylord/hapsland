@@ -1,5 +1,6 @@
 import { effectiveSessionAnalytics } from "@hapsland/runtime-inputs/configuration/resolve"
 import { recordActivity } from "@hapsland/activity-observation/activity/status"
+import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import { verifyObservationRoot } from "@hapsland/native-observation/direct-event/adapter"
 import { type ReviewCapacityReservationHandle } from "../../state/resident/state.ts"
@@ -77,6 +78,19 @@ const residentPrepare = Effect.fn("ResidentRuntime.prepare")((
     | "residentReuse"
     | "runtimeConfiguration"
   > = { deps, job, sequence, expectedActivityUnits, unassignedClaims, activeWorkspaces, preparationSignal }
+  const preparationUnavailable = Effect.gen(function* () {
+    yield* deps.residentRecordAnalytics(job, "preparation-failed")
+    if (deps.runtimeConfiguration.debug) console.error("resident preparation unavailable")
+    yield* deps.residentLedger.release(job.reservation)
+    if ((yield* deps.residentLedger.runtime.snapshot()).lifecycle === "active")
+      recordActivity({
+        statePath: job.dispatch.activityPath,
+        root: job.observation.root,
+        advicee: job.observation.advicee,
+        lifetime: deps.lifetime,
+        stage: "unavailable"
+      })
+  })
   return Effect.gen(function* () {
     if (!(yield* startSourcePreparation(context))) return
     const controlled = decodeControlledOptions(job.dispatch.controlled)
@@ -123,21 +137,9 @@ const residentPrepare = Effect.fn("ResidentRuntime.prepare")((
     yield* completeSourcePreparation(context)
     return
   }).pipe(
-    Effect.catch(() =>
-      Effect.gen(function* () {
-        yield* deps.residentRecordAnalytics(job, "preparation-failed")
-        if (deps.runtimeConfiguration.debug) console.error("resident preparation unavailable")
-        yield* deps.residentLedger.release(job.reservation)
-        if ((yield* deps.residentLedger.runtime.snapshot()).lifecycle === "active")
-          recordActivity({
-            statePath: job.dispatch.activityPath,
-            root: job.observation.root,
-            advicee: job.observation.advicee,
-            lifetime: deps.lifetime,
-            stage: "unavailable"
-          })
-      })
-    ),
+    // Every failed exit except a plain interruption ends the event. A defect stays visible in the fiber.
+    Effect.onError((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : preparationUnavailable)),
+    Effect.catch(() => Effect.void),
     Effect.ensuring(
       Effect.gen(function* () {
         yield* deps.residentLedger.release(job.reservation)

@@ -64,7 +64,9 @@ export const runtimeRecordOperations = (draft: RuntimeRecordsDraft, lifetime: st
     if (draft.lifecycle !== "active") throw new Error("resident lifetime cannot retire twice")
     draft.lifecycle = "retiring"
   },
-  close: (): void => {
+  close: (): RuntimeRecordsState["lifecycle"] => {
+    const previous = draft.lifecycle
     draft.lifecycle = "closed"
+    return previous
   }
 })

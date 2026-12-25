@@ -16,6 +16,10 @@
       "types": "./dist/activity/demo-trace.d.ts",
       "default": "./dist/activity/demo-trace.js"
     },
+    "./activity/lifetime-end": {
+      "types": "./dist/activity/lifetime-end.d.ts",
+      "default": "./dist/activity/lifetime-end.js"
+    },
     "./activity/status": {
       "types": "./dist/activity/status.d.ts",
       "default": "./dist/activity/status.js"
