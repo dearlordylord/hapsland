@@ -117,17 +117,6 @@ const promptMarker = Effect.fn("ComposedHook.promptMarker")(function* (
   return yield* claudePromptMarker(event)
 })
 const admissionGrace = (agentRuntime: ComposedHookHost): number => (agentRuntime === "claude-code" ? 5_000 : 2_000)
-// Abandoned permits that the Interrupt hook fails to retire stay until the next Stop, and every
-// post-edit hook in the next turn waits seconds on them. The retirement therefore spends the hook's
-// whole budget rather than a best-effort 250 ms: the catalog gives Interrupt 5 s, and answering by
-// 4 s leaves a second for the process to exit under load.
-const INTERRUPT_HOOK_DEADLINE_MS = 4_000
-const hookDeadline = (kind: ComposedHookKind, startedAt: number, hostTimeoutMs: number): number => {
-  if (kind === "before-edit") return hookAnswerDeadline(startedAt, hostTimeoutMs)
-  if (kind === "background") return startedAt + 20_000
-  if (kind === "interrupt") return startedAt + INTERRUPT_HOOK_DEADLINE_MS
-  return startedAt + (kind === "stop" ? 4_200 : 2_500)
-}
 const hookEventName = (kind: ComposedHookKind, event: Readonly<Record<string, unknown>>) => {
   if (kind === "before-edit") return "PreToolUse" as const
   if (kind === "background") return "PostToolUse" as const
@@ -181,7 +170,7 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
     releaseComposedBackgroundEffect,
     retireComposedFinishPermitsEffect
   } = runtime.client
-  const deadlineAt = hookDeadline(input.kind, runtime.startedAt, input.hostTimeoutMs)
+  const deadlineAt = hookAnswerDeadline(runtime.startedAt, input.hostTimeoutMs)
   const output = yield* HookOutput
   const writeJson = output.write
   let beforeQuiet = () => Effect.void

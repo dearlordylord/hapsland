@@ -7,6 +7,7 @@ import {
   commandHookFlags,
   commandHookGroup,
   commandHookGroups,
+  commandHookTimeoutMs,
   piHookCommand,
   piHooks
 } from "@hapsland/runtime-environment/runtime/hook-catalog"
@@ -54,7 +55,7 @@ it.each(
     Object.entries(hooks).map(([name, hook]) => [`${runtime} ${name}`, hook] as const)
   )
 )("tells the %s hook the host timeout it is installed with", async (_hook, hook) => {
-  expect((await parseHookArguments(commandHookFlags(hook)))?.["host-timeout-ms"]).toBe(hook.timeout * 1000)
+  expect((await parseHookArguments(commandHookFlags(hook)))?.["host-timeout-ms"]).toBe(commandHookTimeoutMs(hook))
 })
 
 it("tells every Pi hook call the timeout the extension enforces", async () => {

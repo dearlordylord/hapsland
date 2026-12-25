@@ -7,7 +7,8 @@ import {
   InspectionRecordingRoot
 } from "@hapsland/inspection-records/inspection/contract"
 import { ROUND_CLOSE_REASONS, type RoundCloseReason } from "@hapsland/activity-observation/activity/status"
-import { MAX_HOST_TIMEOUT_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
+import { hookAnswerBudgetMs, MAX_HOST_TIMEOUT_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
+import { commandHooks, commandHookTimeoutMs } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import {
   isCodexAgentRuntimeVersion,
   isClaudeAgentRuntimeVersion,
@@ -30,8 +31,8 @@ export const CLIENT_REQUEST_DEADLINE_MS = 4_000
 export const STARTUP_READINESS_DEADLINE_MS = 10_000
 export const DELIVERY_LEASE_MS = 5_000
 export type CollectionMode = "ordinary" | "turn-end"
-/** Bounded synchronous edit response; the hook retains its existing 3.9 s ceiling. */
-export const EDIT_REQUEST_DEADLINE_MS = 3_900
+/** Only the Claude PostToolUse hook sends admit-and-collect, so its answer budget bounds the wait. */
+export const EDIT_REQUEST_DEADLINE_MS = hookAnswerBudgetMs(commandHookTimeoutMs(commandHooks.claude.afterEdit))
 
 export type ResidentControlledOptions = {
   readonly answers?: Readonly<Record<string, unknown>>

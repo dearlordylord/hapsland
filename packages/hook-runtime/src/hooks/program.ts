@@ -31,6 +31,8 @@ import {
   userConfigPathConfig
 } from "@hapsland/runtime-inputs/runtime/input-settings"
 import { machineClockLayer } from "@hapsland/runtime-environment/runtime/machine-clock"
+import { shortestCommandHookTimeoutMs } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { hookAnswerDeadline, hookExitDeadline } from "@hapsland/runtime-environment/runtime/hook-timing"
 import { makeDirectHookDispatch } from "./direct.ts"
 import type { HookArguments } from "./arguments.ts"
 
@@ -225,12 +227,15 @@ const answerOutdatedHook = Effect.gen(function* () {
   return {}
 })
 
-const startWatchdog = Effect.fn("Hook.startWatchdog")(function* (options: HookArguments, startedAt: number) {
+const startWatchdog = Effect.fn("Hook.startWatchdog")(function* (
+  options: HookArguments,
+  startedAt: number,
+  hostTimeoutMs: number
+) {
   if (!options["claude-hook"] && !options["opencode-hook"]) return undefined
-  return yield* Effect.sleep(Math.max(0, startedAt + 4_500 - (yield* hookMonotonicMillis))).pipe(
-    Effect.andThen(Effect.sync(() => process.exit(0))),
-    Effect.forkScoped
-  )
+  return yield* Effect.sleep(
+    Math.max(0, hookExitDeadline(startedAt, hostTimeoutMs) - (yield* hookMonotonicMillis))
+  ).pipe(Effect.andThen(Effect.sync(() => process.exit(0))), Effect.forkScoped)
 })
 
 const hookNoticeEvent = (kind: ComposedHookKind | undefined): string =>
@@ -254,7 +259,9 @@ export const runHookProgram = async (options: HookArguments, startedAt: number):
   if (unsupportedCodexVersion(options, kind)) return
   if (options["claude-version"] !== undefined && !isClaudeAgentRuntimeVersion(options["claude-version"])) return
   const codexVersion = isCodexAgentRuntimeVersion(options["codex-version"]) ? options["codex-version"] : "0.155.1"
-  const deadline = startedAt + (options["codex-hook"] && options["composed-edit-hook"] ? 9_000 : 3_900)
+  const hostTimeoutMs = options["host-timeout-ms"]
+  const answerTimeoutMs = hostTimeoutMs ?? shortestCommandHookTimeoutMs
+  const deadline = hookAnswerDeadline(startedAt, answerTimeoutMs)
   const dispatch = makeDirectHookDispatch({
     deadline,
     controlledWriter: options["controlled-writer"],
@@ -263,14 +270,13 @@ export const runHookProgram = async (options: HookArguments, startedAt: number):
   const program = Effect.gen(function* () {
     // Retired channels cannot read input, start a resident or dispatch work.
     if (retiredChannel(options, kind)) return {}
-    const hostTimeoutMs = options["host-timeout-ms"]
     if (hostTimeoutMs === undefined) return yield* answerOutdatedHook
     const context = yield* readHookContext(options, hostTimeoutMs)
     if (kind !== undefined) return yield* runComposed(options, kind, codexVersion, context)
     return yield* runNative(options, codexVersion, context, dispatch, deadline)
   }).pipe(Effect.catchCause(() => Effect.succeed(invalidInputOutput(options, kind))))
   const run = Effect.gen(function* () {
-    const watchdog = yield* startWatchdog(options, startedAt)
+    const watchdog = yield* startWatchdog(options, startedAt, answerTimeoutMs)
     const granted = yield* Ref.make(false)
     const event = hookNoticeEvent(kind)
     const noticeOutput = makeUpdateNoticeOutput(yield* HookOutput, granted, event)

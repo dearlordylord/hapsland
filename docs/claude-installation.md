@@ -166,7 +166,7 @@ no `Interrupt` hook for them. There the registration lasts until the next Stop
 hook, and each later edit hook waits its full collection time. After you upgrade
 Claude Code to 2.1.335 or later, run `hapsland update claude` to add the hook.
 
-The edit hook allows five seconds, with about 3.9 seconds reserved for collecting
+The edit hook allows five seconds, with about 3.5 seconds reserved for collecting
 review results. A review may take longer, so an edit does not always receive
 immediate advice.
 

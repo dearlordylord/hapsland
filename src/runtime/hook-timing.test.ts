@@ -1,7 +1,7 @@
 import { Effect } from "effect"
 import { expect, it } from "vitest"
 import { makeResidentState } from "@hapsland/resident-runtime/resident/capacity"
-import { commandHooks, piHookCommand } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { commandHooks, commandHookTimeoutMs, piHookCommand } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import {
   EDIT_PERMIT_EXPIRY_MS,
   hookAnswerDeadline,
@@ -16,7 +16,7 @@ const registeringHooks = [
   ...Object.entries(commandHooks).flatMap(([runtime, hooks]) =>
     Object.values(hooks)
       .filter((hook) => hook.event === "PreToolUse")
-      .map((hook) => [`${runtime} ${hook.event}`, hook.timeout * 1000] as const)
+      .map((hook) => [`${runtime} ${hook.event}`, commandHookTimeoutMs(hook)] as const)
   ),
   ["pi tool_call", piHookCommand.timeoutMs] as const
 ]

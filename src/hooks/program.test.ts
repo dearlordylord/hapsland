@@ -84,8 +84,8 @@ const runWithoutHostTimeout = async (flags: string[], startedAt = performance.no
   expect(options).toBeDefined()
   await runHookProgram(options!, startedAt)
 }
-const run = (flags: string[], startedAt?: number) =>
-  runWithoutHostTimeout([...flags, "--host-timeout-ms=5000"], startedAt)
+const run = (flags: string[], startedAt?: number, hostTimeoutMs = 5_000) =>
+  runWithoutHostTimeout([...flags, `--host-timeout-ms=${hostTimeoutMs}`], startedAt)
 
 it.each([{ flags: ["--opencode-hook"] }, { flags: ["--codex-hook"] }])(
   "retires $flags before reading input",
@@ -194,13 +194,16 @@ it("joins the Claude watchdog when writing times out", async () => {
   expect(exit).toHaveBeenCalledWith(0)
 })
 it.each([
-  { host: "codex", answerWithinMs: 9_000 },
-  { host: "claude", answerWithinMs: 3_900 }
-])("answers the $host post-edit hook within $answerWithinMs ms of its start", async ({ host, answerWithinMs }) => {
-  vi.spyOn(process, "exit").mockImplementation(() => undefined as never)
-  await run([`--${host}-hook`, "--composed-edit-hook"], 1_000)
-  expect(ports.write).toHaveBeenCalledWith(expect.any(String), 1_000 + answerWithinMs)
-})
+  { host: "codex", hostTimeoutMs: 10_000, answerWithinMs: 8_500 },
+  { host: "claude", hostTimeoutMs: 5_000, answerWithinMs: 3_500 }
+])(
+  "answers the $host post-edit hook with host timeout $hostTimeoutMs within $answerWithinMs ms of its start",
+  async ({ host, hostTimeoutMs, answerWithinMs }) => {
+    vi.spyOn(process, "exit").mockImplementation(() => undefined as never)
+    await run([`--${host}-hook`, "--composed-edit-hook"], 1_000, hostTimeoutMs)
+    expect(ports.write).toHaveBeenCalledWith(expect.any(String), 1_000 + answerWithinMs)
+  }
+)
 it.each(["claude", "codex", "pi"])("preserves the %s malformed input response", async (host) => {
   ports.input.mockReturnValue("invalid JSON")
   const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true)
