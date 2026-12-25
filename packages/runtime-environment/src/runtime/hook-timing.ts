@@ -8,13 +8,20 @@ export const MAX_HOST_TIMEOUT_MS = 600_000
  */
 export const HOST_TIMEOUT_MARGIN_MS = 3_000
 
+export const hookAnswerBudgetMs = (hostTimeoutMs: number): number =>
+  Math.max(0, hostTimeoutMs - HOST_TIMEOUT_MARGIN_MS / 2)
+
 /**
  * The hook stops waiting half the margin before the host timeout: after Bend's window has closed,
  * so a registration already sent gets its decision, and before a host whose timer leads by less
  * than half the margin gives up.
  */
 export const hookAnswerDeadline = (startedAt: number, hostTimeoutMs: number): number =>
-  startedAt + Math.max(0, hostTimeoutMs - HOST_TIMEOUT_MARGIN_MS / 2)
+  startedAt + hookAnswerBudgetMs(hostTimeoutMs)
+
+/** A hook whose answer write stalls exits halfway between its answer deadline and the host timeout. */
+export const hookExitDeadline = (startedAt: number, hostTimeoutMs: number): number =>
+  startedAt + Math.max(0, hostTimeoutMs - HOST_TIMEOUT_MARGIN_MS / 4)
 
 /**
  * How long a pre-edit permit waits for its edit. It spans the host's permission prompt, so an edit

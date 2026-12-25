@@ -99,7 +99,7 @@ describe("resident protocol bounds", () => {
     ).toBeUndefined()
 
     expect(decodeCurrentResidentRequest(encodeCurrentResidentRequest(lifecycle))).toEqual(lifecycle)
-    for (const waitMs of [-1, 3_901, 1.5, null]) {
+    for (const waitMs of [-1, 3_501, 1.5, null]) {
       expect(decodeCurrentResidentRequest(JSON.stringify({ ...wire, waitMs }))).toBeUndefined()
     }
     for (const change of [
