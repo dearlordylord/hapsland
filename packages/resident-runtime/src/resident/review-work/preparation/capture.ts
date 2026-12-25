@@ -4,6 +4,9 @@ import { captureWorkspaceBytes, analysisWorkspaceBytes } from "../../work-owners
 import { recordActivity } from "@hapsland/activity-observation/activity/status"
 import * as Effect from "effect/Effect"
 import * as Cause from "effect/Cause"
+import * as Context from "effect/Context"
+import * as Schema from "effect/Schema"
+import { InspectionPanicStep } from "@hapsland/inspection-records/inspection/contract"
 import { type PreparationDiagnostic } from "@hapsland/review-definition/direct-event/model"
 import { prepareObservation, type PreparedObservation } from "@hapsland/review-execution/direct-event/pipeline"
 import { MAX_IPC_FRAME_BYTES } from "@hapsland/resident-transport/resident/protocol"
@@ -71,7 +74,11 @@ const recordRefusedPreparation = Effect.fn("ResidentRuntime.recordRefusedPrepara
         }
       : preparation.status === "unavailable"
         ? { stage: "preparation", code: "preparation-unavailable", args: { reason: preparation.reason } }
-        : { stage: "preparation", code: "panic", args: { boundary: "review-preparation" } }
+        : {
+            stage: "preparation",
+            code: "panic",
+            args: { boundary: "review-preparation", step: "Capacity.beginObservedPreparation" }
+          }
   context.deps.residentInspection.observeDiagnostic(
     context.job.inspectionReceipt,
     candidate.path,
@@ -91,6 +98,14 @@ const recordRefusedPreparation = Effect.fn("ResidentRuntime.recordRefusedPrepara
     stage: "unavailable"
   })
 })
+
+const isPanicStep = Schema.is(InspectionPanicStep)
+const panicStep = (cause: Cause.Cause<unknown>): string => {
+  const die = cause.reasons.find(Cause.isDieReason)
+  let frame = die === undefined ? undefined : Context.getOrUndefined(Cause.reasonAnnotations(die), Cause.StackTrace)
+  while (frame !== undefined && !isPanicStep(frame.name)) frame = frame.parent
+  return frame?.name ?? "ResidentRuntime.prepareCandidate"
+}
 
 export const prepareCandidate = Effect.fn("ResidentRuntime.prepareCandidate")(
   function* (
@@ -302,7 +317,7 @@ export const prepareCandidate = Effect.fn("ResidentRuntime.prepareCandidate")(
               context.job.inspectionReceipt,
               candidate.path,
               candidate.path,
-              { stage: "preparation", code: "panic", args: { boundary: "review-preparation" } }
+              { stage: "preparation", code: "panic", args: { boundary: "review-preparation", step: panicStep(cause) } }
             )
         })
       )

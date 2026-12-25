@@ -249,7 +249,7 @@ explicit missing result; the dashboard removes edits no longer retained while
 keeping the selected edit open across ordinary live updates.
 
 Inspection records and loss markers use their own persisted format version,
-currently `3`. Incompatible schema changes increment that version independently
+currently `4`. Incompatible schema changes increment that version independently
 of configuration, rules, and HTTP API versions. Readers ignore records from
 older versions or without a version field without changing files; the next journal write removes them under
 the exclusive journal lock. Old history is discarded rather than migrated.
