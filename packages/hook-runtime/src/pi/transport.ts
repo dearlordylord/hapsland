@@ -26,8 +26,12 @@ import type {
 } from "@hapsland/resident-transport/resident/protocol"
 import type { DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
 
-/** Pi has an awaited boundary, with a four-second Hapsland wait inside its five-second resident fence. */
+/**
+ * Pi awaits both collection windows. A window bounds when a poll starts; a sent collect may run to the
+ * hook answer deadline, because the resident leases the advice it answers with.
+ */
 export const PI_FINISH_DEADLINE_MS = 4_000
+export const PI_EDIT_COLLECTION_WINDOW_MS = 250
 const object = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
 type Options = {
@@ -43,18 +47,15 @@ type Context = {
   paths: ResidentPaths
   event: Record<string, unknown>
   options: Options
+  answerBy: number
 }
 const empty = { status: "empty" } as const
 const incomplete = { status: "incomplete" } as const
-const before = Effect.fn("Pi.register")(function* ({ root, advicee, paths, options }: Context) {
+const before = Effect.fn("Pi.register")(function* ({ root, advicee, paths, options, answerBy }: Context) {
   const admitted = yield* registerComposedEditEffect(
     root,
     advicee,
-    {
-      startedAt: hookProcessStartedAt,
-      hostTimeoutMs: options.hostTimeoutMs,
-      answerBy: hookAnswerDeadline(hookProcessStartedAt, options.hostTimeoutMs)
-    },
+    { startedAt: hookProcessStartedAt, hostTimeoutMs: options.hostTimeoutMs, answerBy },
     paths,
     options.activityPath,
     options.userConfigPath
@@ -96,8 +97,7 @@ const close = Effect.fn("Pi.close")(function* ({ root, advicee, paths }: Context
   return { status: "closed" }
 })
 const admitEdit = Effect.fn("Pi.admit")(function* (context: Context) {
-  const { event, paths, options } = context
-  const answerBy = hookAnswerDeadline(hookProcessStartedAt, options.hostTimeoutMs)
+  const { event, paths, options, answerBy } = context
   const { observation, metadata, policy } = yield* adaptPiDirectEvent(event, {
     capturePolicy: (root, advicee, path) => readComposedEditPolicyEffect(root, advicee, answerBy, paths, [path])
   })
@@ -147,36 +147,36 @@ const offerAdvice = Effect.fn("Pi.offer")(function* (context: Context, advice: A
     ...(stopToken === undefined ? {} : { stopToken })
   }
 })
-const finishFacts = (token: string | undefined, time: number, deadline: number) =>
-  token === undefined ? undefined : { token, deadlineReached: time >= deadline - 750 }
-type Collection = { deadline: number; stopToken: string | undefined; surface: "turn-end" | "ordinary" }
+const finishFacts = (token: string | undefined, time: number, pollUntil: number) =>
+  token === undefined ? undefined : { token, deadlineReached: time >= pollUntil - 750 }
+type Collection = { pollUntil: number; stopToken: string | undefined; surface: "turn-end" | "ordinary" }
 const beginCollection = Effect.fn("Pi.beginCollection")(function* ({ event, root, advicee, paths }: Context) {
   const finish = event.operation === "finish"
-  const deadline = (yield* hookMonotonicMillis) + (finish ? PI_FINISH_DEADLINE_MS : 250)
+  const pollUntil = (yield* hookMonotonicMillis) + (finish ? PI_FINISH_DEADLINE_MS : PI_EDIT_COLLECTION_WINDOW_MS)
   const stopToken = finish ? randomUUID() : undefined
   if (
     stopToken !== undefined &&
     !(yield* composedStopBoundaryEffect("begin-stop", root, advicee, stopToken, false, paths))
   )
     return undefined
-  return { deadline, stopToken, surface: finish ? ("turn-end" as const) : ("ordinary" as const) }
+  return { pollUntil, stopToken, surface: finish ? ("turn-end" as const) : ("ordinary" as const) }
 })
 const pollCollection = Effect.fn("Pi.pollCollection")(function* (
   context: Context,
   dispatch: ResidentReviewExecutionContext,
   collection: Collection
 ) {
-  const { root, advicee, paths } = context
-  const { deadline, stopToken, surface } = collection
-  while ((yield* hookMonotonicMillis) < deadline - 150) {
+  const { root, advicee, paths, answerBy } = context
+  const { pollUntil, stopToken, surface } = collection
+  while ((yield* hookMonotonicMillis) < pollUntil - 150) {
     const outcome = yield* collectAdviceeOutcomeEffect(
       root,
       advicee,
       dispatch,
       paths,
       surface,
-      deadline,
-      finishFacts(stopToken, yield* hookMonotonicMillis, deadline)
+      answerBy,
+      finishFacts(stopToken, yield* hookMonotonicMillis, pollUntil)
     )
     if (outcome.status === "advice") return yield* offerAdvice(context, outcome.advice, stopToken)
     if (outcome.status === "empty") break
@@ -186,10 +186,10 @@ const pollCollection = Effect.fn("Pi.pollCollection")(function* (
 })
 const closeCollection = Effect.fn("Pi.closeCollection")(function* (
   { root, advicee, paths }: Context,
-  { deadline, stopToken }: Collection
+  { pollUntil, stopToken }: Collection
 ) {
   if (stopToken === undefined) return
-  const reason = (yield* hookMonotonicMillis) >= deadline - 750 ? "deadline" : "no-advice"
+  const reason = (yield* hookMonotonicMillis) >= pollUntil - 750 ? "deadline" : "no-advice"
   yield* composedStopBoundaryEffect("finish-stop", root, advicee, stopToken, true, paths, reason)
 })
 const collect = Effect.fn("Pi.collect")(function* (context: Context, dispatch: ResidentReviewExecutionContext) {
@@ -228,5 +228,6 @@ export const runPiHook = Effect.fn("Pi.transport")(function* (input: unknown, op
   const identity = yield* adaptPiHookIdentity(event)
   if (identity === undefined) return incomplete
   const paths = yield* resolveResidentPaths()
-  return yield* handlers[event.operation as keyof typeof handlers]({ ...identity, paths, event, options })
+  const answerBy = hookAnswerDeadline(hookProcessStartedAt, options.hostTimeoutMs)
+  return yield* handlers[event.operation as keyof typeof handlers]({ ...identity, paths, event, options, answerBy })
 })
