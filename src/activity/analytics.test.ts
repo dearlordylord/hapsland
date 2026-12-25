@@ -175,4 +175,31 @@ describe("opt-in session analytics", () => {
     expect(readAnalytics(input)).toMatchObject({ status: "unavailable", limitation: "analytics-state-unreadable" })
     expect(existsSync(path)).toBe(true)
   })
+
+  it("reports a summary in an earlier version's format as unrecognized instead of corrupt", () => {
+    const input = fixture()
+    recordAnalytics({
+      ...input,
+      advicee: advicee({ sessionId: input.sessionId }),
+      lifetime: "one",
+      controlled: false,
+      kind: "review-service-request-started"
+    })
+    const directory = join(input.statePath, activitySessionKey(input.sessionId))
+    const name = readdirSync(directory)[0]
+    if (name === undefined) throw new Error("summary missing")
+    const path = join(directory, name)
+    const summary = JSON.parse(readFileSync(path, "utf8"))
+    const earlierFormat = JSON.stringify({
+      ...summary,
+      details: summary.details.map((detail: object) => ({ ...detail, kind: "request-started" }))
+    })
+    writeFileSync(path, earlierFormat)
+    const analytics = readAnalytics(input)
+    expect(analytics).toMatchObject({ status: "unavailable", limitation: "analytics-format-unrecognized" })
+    expect(formatAnalyticsHuman(analytics)).toContain(
+      "analytics limitation: analytics-format-unrecognized (a summary is in a format this command does not read"
+    )
+    expect(readFileSync(path, "utf8")).toBe(earlierFormat)
+  })
 })
