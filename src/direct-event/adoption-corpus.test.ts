@@ -200,7 +200,7 @@ describe("proposed adoption corpus native completeness", () => {
         const noRule = fixture.category === "no-target-rule"
         const partialRoot =
           ["excluded-transitive", "private-support", "tree-overflow-continue"].includes(fixture.category) ||
-          (fixture.category === "package-import" && fixture.branch === "function/v1")
+          fixture.category === "package-import"
         expect(selected).toEqual(
           multiRoot
             ? ["A", "B"]
@@ -269,10 +269,10 @@ describe("proposed adoption corpus native completeness", () => {
           const reason =
             fixture.category === "duplicate-update-location"
               ? "ambiguous-update"
-              : fixture.category === "package-import" && fixture.branch.split("/")[0] === "type-shape"
-                ? "import"
-                : fixture.category === "unsupported-binding"
-                  ? "function-overload"
+              : fixture.category === "unsupported-binding"
+                ? "function-overload"
+                : fixture.category === "depth-limit"
+                  ? "reference-limit"
                   : "missing-evidence"
           expect(observed?.analysis).toMatchObject({
             status: "incomplete",

@@ -19,7 +19,13 @@ import {
 } from "@hapsland/review-execution/direct-event/pipeline"
 import { controlledDecisionModelLayer } from "@hapsland/review-execution/review-execution/controlled-decision-model"
 import { configuredRules } from "@hapsland/build-tooling/test-support/default-rules"
-import { addEvent, makeGitFixture, put, updateEvent } from "@hapsland/build-tooling/test-support/test-fixtures"
+import {
+  addEvent,
+  makeGitFixture,
+  put,
+  updateEvent,
+  graphUnit
+} from "@hapsland/build-tooling/test-support/test-fixtures"
 
 const rules = (closure: boolean) =>
   [
@@ -587,20 +593,24 @@ describe("Bend cross-file review evidence", () => {
         { ...GRAPH_LIMIT_CEILINGS, files: 1 },
         { ...GRAPH_LIMIT_CEILINGS, sourceBytes, readBytes: capture.byteLength + libraryBytes - 1 }
       ]) {
-        const unit = yield* resolveGraphUnit("model.bend", capture, "Root", {
+        const unit = graphUnit(
+          yield* resolveGraphUnit("model.bend", capture, "Root", {
+            root,
+            rootIdentity: observation.rootIdentity,
+            policy: DEFAULT_DIRECT_FILE_POLICY,
+            limits
+          })
+        )
+        expect(unit && omitted(unit.root)).toBe(true)
+      }
+      const complete = graphUnit(
+        yield* resolveGraphUnit("model.bend", capture, "Root", {
           root,
           rootIdentity: observation.rootIdentity,
           policy: DEFAULT_DIRECT_FILE_POLICY,
-          limits
+          limits: { ...GRAPH_LIMIT_CEILINGS, sourceBytes, files: 2, readBytes: capture.byteLength + libraryBytes }
         })
-        expect(unit && omitted(unit.root)).toBe(true)
-      }
-      const complete = yield* resolveGraphUnit("model.bend", capture, "Root", {
-        root,
-        rootIdentity: observation.rootIdentity,
-        policy: DEFAULT_DIRECT_FILE_POLICY,
-        limits: { ...GRAPH_LIMIT_CEILINGS, sourceBytes, files: 2, readBytes: capture.byteLength + libraryBytes }
-      })
+      )
       expect(complete && omitted(complete.root)).toBe(false)
     })
   )
@@ -633,17 +643,19 @@ describe("Bend cross-file review evidence", () => {
         { ...GRAPH_LIMIT_CEILINGS, work: 1 }
       ]) {
         const reads: string[] = []
-        const unit = yield* resolveGraphUnit("model.bend", capture, "Root", {
-          root,
-          rootIdentity: observation.rootIdentity,
-          policy: DEFAULT_DIRECT_FILE_POLICY,
-          limits,
-          captureHooks: {
-            sourceRead: (path) => {
-              reads.push(path)
+        const unit = graphUnit(
+          yield* resolveGraphUnit("model.bend", capture, "Root", {
+            root,
+            rootIdentity: observation.rootIdentity,
+            policy: DEFAULT_DIRECT_FILE_POLICY,
+            limits,
+            captureHooks: {
+              sourceRead: (path) => {
+                reads.push(path)
+              }
             }
-          }
-        })
+          })
+        )
         expect(unit && omitted(unit.root)).toBe(true)
         expect(reads.includes("tail.bend")).toBe(false)
         if (limits.files === 1 || limits.readBytes === GRAPH_LIMIT_CEILINGS.sourceBytes) expect(reads).toEqual([])

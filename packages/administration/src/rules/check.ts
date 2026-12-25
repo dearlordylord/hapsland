@@ -17,7 +17,7 @@ import {
   type EvaluationEvidence
 } from "@hapsland/review-execution/direct-event/pipeline"
 import { loadReviewSettings } from "@hapsland/review-definition/runtime/review-config"
-import { canonicalValue } from "@hapsland/review-definition/direct-event/model"
+import { canonicalValue, incompleteObservationReasons } from "@hapsland/review-definition/direct-event/model"
 import { findingFromProbability } from "@hapsland/review-definition/rules/decision"
 
 export interface RuleCheckRequest {
@@ -135,13 +135,7 @@ export const checkRuleAtLine = Effect.fn("Rules.checkAtLine")(function* (
   }
   const preparationReasons = [
     ...new Set([
-      ...base.analysis.flatMap((outcome) =>
-        outcome.status === "incomplete"
-          ? ["diagnostic" in outcome ? outcome.diagnostic.code : outcome.reason]
-          : outcome.analysis.status === "incomplete"
-            ? outcome.analysis.failures.map((failure) => failure.reason)
-            : []
-      ),
+      ...incompleteObservationReasons(preparation.observation.outcomes),
       ...omissions.map((omission) => omission.reason)
     ])
   ]

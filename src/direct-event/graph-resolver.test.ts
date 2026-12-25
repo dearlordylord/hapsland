@@ -6,7 +6,7 @@ import {
 } from "@hapsland/native-observation/direct-event/selection"
 import { describe, expect, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
-import { put, makeGitFixture, addEvent } from "@hapsland/build-tooling/test-support/test-fixtures"
+import { put, makeGitFixture, addEvent, graphUnit } from "@hapsland/build-tooling/test-support/test-fixtures"
 import { adaptCodexDirectEvent } from "@hapsland/native-observation/direct-event/adapter"
 import {
   evaluatePrepared,
@@ -156,14 +156,16 @@ describe("cross-file graph preparation", () => {
           if (captured === undefined) throw new Error("fixture root capture missing")
           const reads: string[] = []
           const diagnostics: { sourcePath: string; diagnostic: CaptureDiagnostic }[] = []
-          const unit = yield* resolveGraphUnit("a.ts", captured, "A", {
-            root,
-            rootIdentity: observation.rootIdentity,
-            policy: DEFAULT_DIRECT_FILE_POLICY,
-            captureCache: captures,
-            captureHooks: { sourceRead: (path) => reads.push(path) },
-            observeCaptureDiagnostic: (sourcePath, diagnostic) => diagnostics.push({ sourcePath, diagnostic })
-          })
+          const unit = graphUnit(
+            yield* resolveGraphUnit("a.ts", captured, "A", {
+              root,
+              rootIdentity: observation.rootIdentity,
+              policy: DEFAULT_DIRECT_FILE_POLICY,
+              captureCache: captures,
+              captureHooks: { sourceRead: (path) => reads.push(path) },
+              observeCaptureDiagnostic: (sourcePath, diagnostic) => diagnostics.push({ sourcePath, diagnostic })
+            })
+          )
           expect(reads).toEqual([])
           expect(diagnostics).toEqual([
             {
@@ -282,17 +284,19 @@ describe("cross-file graph preparation", () => {
       if (captureResult.status !== "captured") throw new Error("root capture failed")
       const capture = captureResult.capture
       const reads: string[] = []
-      const unit = yield* resolveGraphUnit("a.ts", capture, "A", {
-        root,
-        rootIdentity: observation.rootIdentity,
-        policy: DEFAULT_DIRECT_FILE_POLICY,
-        limits: { ...GRAPH_LIMIT_CEILINGS, sourceBytes: 80, readBytes: 160 },
-        captureHooks: {
-          sourceRead: (path) => {
-            reads.push(path)
+      const unit = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "A", {
+          root,
+          rootIdentity: observation.rootIdentity,
+          policy: DEFAULT_DIRECT_FILE_POLICY,
+          limits: { ...GRAPH_LIMIT_CEILINGS, sourceBytes: 80, readBytes: 160 },
+          captureHooks: {
+            sourceRead: (path) => {
+              reads.push(path)
+            }
           }
-        }
-      })
+        })
+      )
       expect(unit && hasOmitted(unit.root)).toBe(true)
       expect(reads).toEqual([])
     })
@@ -314,17 +318,19 @@ describe("cross-file graph preparation", () => {
       if (captureResult.status !== "captured") throw new Error("root capture failed")
       const capture = captureResult.capture
       const reads: string[] = []
-      const unit = yield* resolveGraphUnit("a.ts", capture, "A", {
-        root,
-        rootIdentity: observation.rootIdentity,
-        policy: DEFAULT_DIRECT_FILE_POLICY,
-        limits: { ...GRAPH_LIMIT_CEILINGS, readBytes: GRAPH_LIMIT_CEILINGS.sourceBytes + 100 },
-        captureHooks: {
-          sourceRead: (path) => {
-            reads.push(path)
+      const unit = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "A", {
+          root,
+          rootIdentity: observation.rootIdentity,
+          policy: DEFAULT_DIRECT_FILE_POLICY,
+          limits: { ...GRAPH_LIMIT_CEILINGS, readBytes: GRAPH_LIMIT_CEILINGS.sourceBytes + 100 },
+          captureHooks: {
+            sourceRead: (path) => {
+              reads.push(path)
+            }
           }
-        }
-      })
+        })
+      )
       expect(unit && hasOmitted(unit.root)).toBe(true)
       expect(reads).toEqual(["b.ts", "b.ts"])
     })
@@ -361,17 +367,15 @@ describe("cross-file graph preparation", () => {
           }
         }
       }
-      const exhausted = yield* resolveGraphUnit("a.ts", capture, "A", {
-        ...base,
-        limits: { ...GRAPH_LIMIT_CEILINGS, work: 3 }
-      })
+      const exhausted = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "A", { ...base, limits: { ...GRAPH_LIMIT_CEILINGS, work: 3 } })
+      )
       expect(exhausted && hasOmitted(exhausted.root)).toBe(true)
       expect(reads).toEqual(["b.ts", "b.ts", "d.ts", "d.ts"])
       reads.length = 0
-      const enough = yield* resolveGraphUnit("a.ts", capture, "A", {
-        ...base,
-        limits: { ...GRAPH_LIMIT_CEILINGS, work: 4 }
-      })
+      const enough = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "A", { ...base, limits: { ...GRAPH_LIMIT_CEILINGS, work: 4 } })
+      )
       expect(enough?.root.references[0]?.kind).toBe("expanded")
       expect(reads).toEqual(["b.ts", "b.ts", "d.ts", "d.ts", "e.ts", "e.ts"])
     })
@@ -402,16 +406,14 @@ describe("cross-file graph preparation", () => {
           }
         }
       }
-      const exhausted = yield* resolveGraphUnit("a.ts", capture, "A", {
-        ...base,
-        limits: { ...GRAPH_LIMIT_CEILINGS, work: 1 }
-      })
+      const exhausted = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "A", { ...base, limits: { ...GRAPH_LIMIT_CEILINGS, work: 1 } })
+      )
       expect(exhausted && hasOmitted(exhausted.root)).toBe(true)
       expect(reads).toEqual([])
-      const sufficient = yield* resolveGraphUnit("a.ts", capture, "A", {
-        ...base,
-        limits: { ...GRAPH_LIMIT_CEILINGS, work: 2 }
-      })
+      const sufficient = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "A", { ...base, limits: { ...GRAPH_LIMIT_CEILINGS, work: 2 } })
+      )
       expect(sufficient?.root.references.map((edge) => edge.kind)).toEqual(["expanded", "expanded"])
       expect(reads).toEqual(["b.ts", "b.ts"])
     })
@@ -428,12 +430,14 @@ describe("cross-file graph preparation", () => {
       const captureResult = yield* captureStable(root, selected, {}, observation.rootIdentity)
       if (captureResult.status !== "captured") throw new Error("root capture failed")
       const capture = captureResult.capture
-      const complete = yield* resolveGraphUnit("a.ts", capture, "A", {
-        root,
-        rootIdentity: observation.rootIdentity,
-        policy: DEFAULT_DIRECT_FILE_POLICY,
-        limits: { ...GRAPH_LIMIT_CEILINGS, work: 1 }
-      })
+      const complete = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "A", {
+          root,
+          rootIdentity: observation.rootIdentity,
+          policy: DEFAULT_DIRECT_FILE_POLICY,
+          limits: { ...GRAPH_LIMIT_CEILINGS, work: 1 }
+        })
+      )
       expect(complete?.root.references[0]).toMatchObject({
         kind: "expanded",
         node: { artifact: { id: "a.ts:interface:C" } }
@@ -454,12 +458,14 @@ describe("cross-file graph preparation", () => {
       const captureResult = yield* captureStable(root, selected, {}, observation.rootIdentity)
       if (captureResult.status !== "captured") throw new Error("root capture failed")
       const capture = captureResult.capture
-      const unit = yield* resolveGraphUnit("a.ts", capture, "A", {
-        root,
-        rootIdentity: observation.rootIdentity,
-        policy: DEFAULT_DIRECT_FILE_POLICY,
-        limits: { ...GRAPH_LIMIT_CEILINGS, outgoingEdges: 1 }
-      })
+      const unit = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "A", {
+          root,
+          rootIdentity: observation.rootIdentity,
+          policy: DEFAULT_DIRECT_FILE_POLICY,
+          limits: { ...GRAPH_LIMIT_CEILINGS, outgoingEdges: 1 }
+        })
+      )
       expect(unit?.root.references[0]).toMatchObject({
         kind: "expanded",
         node: {
@@ -468,12 +474,14 @@ describe("cross-file graph preparation", () => {
         }
       })
       for (const tighter of [{ depth: 1 }, { work: 1 }, { treeBytes: 1 }] as const) {
-        const denied = yield* resolveGraphUnit("a.ts", capture, "A", {
-          root,
-          rootIdentity: observation.rootIdentity,
-          policy: DEFAULT_DIRECT_FILE_POLICY,
-          limits: { ...GRAPH_LIMIT_CEILINGS, outgoingEdges: 1, ...tighter }
-        })
+        const denied = graphUnit(
+          yield* resolveGraphUnit("a.ts", capture, "A", {
+            root,
+            rootIdentity: observation.rootIdentity,
+            policy: DEFAULT_DIRECT_FILE_POLICY,
+            limits: { ...GRAPH_LIMIT_CEILINGS, outgoingEdges: 1, ...tighter }
+          })
+        )
         expect(denied === undefined || hasOmitted(denied.root)).toBe(true)
       }
     })
@@ -500,17 +508,19 @@ describe("cross-file graph preparation", () => {
       if (captureResult.status !== "captured") throw new Error("root capture failed")
       const capture = captureResult.capture
       const reads: string[] = []
-      const unit = yield* resolveGraphUnit("a.ts", capture, "A", {
-        root,
-        rootIdentity: observation.rootIdentity,
-        policy: DEFAULT_DIRECT_FILE_POLICY,
-        limits: { ...GRAPH_LIMIT_CEILINGS, outgoingEdges: 1 },
-        captureHooks: {
-          sourceRead: (path) => {
-            reads.push(path)
+      const unit = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "A", {
+          root,
+          rootIdentity: observation.rootIdentity,
+          policy: DEFAULT_DIRECT_FILE_POLICY,
+          limits: { ...GRAPH_LIMIT_CEILINGS, outgoingEdges: 1 },
+          captureHooks: {
+            sourceRead: (path) => {
+              reads.push(path)
+            }
           }
-        }
-      })
+        })
+      )
       expect(unit && hasOmitted(unit.root)).toBe(true)
       expect(reads).toEqual(["b.ts", "b.ts"])
     })

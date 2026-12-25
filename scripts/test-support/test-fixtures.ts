@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, realpath, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import type { DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
+import type { GraphRootResolution } from "@hapsland/source-analysis/direct-event/graph-resolver"
 
 export const makeGitFixture = async () => {
   // These fixtures place the resident socket under `root/runtime`. macOS
@@ -84,3 +85,7 @@ export const updateEvent = (
     tool_response: { success: true },
     ...overrides
   })
+
+/** The unit a graph resolution produced, or undefined when the graph refused the root. */
+export const graphUnit = (resolution: GraphRootResolution) =>
+  resolution.status === "resolved" ? resolution.unit : undefined

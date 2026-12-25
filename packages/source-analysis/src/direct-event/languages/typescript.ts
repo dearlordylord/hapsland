@@ -29,6 +29,10 @@ const valueImportStatement = (node: SyntaxNode): boolean =>
   node.type === "import_statement" &&
   !/^import\s+type\b/u.test(node.text) &&
   node.namedChildren.some((child) => child.type === "import_clause")
+/** The type graph follows relative files only; package type names become unresolved references. */
+const packageTypeImportStatement = (node: SyntaxNode): boolean =>
+  node.type === "import_statement" &&
+  /^import\s+type\s*\{[^{}]+\}\s*from\s*["'][^."'][^"']*["']\s*;?\s*$/u.test(node.text)
 
 /** Iterative traversal contains adversarially deep, but byte-bounded, syntax. */
 const kindOf = (node: SyntaxNode): TypeDeclaration["kind"] | undefined =>
@@ -214,7 +218,8 @@ const graphTypeImports = (root: SyntaxNode): Map<string, TypeImport> | undefined
   const imports = new Map<string, TypeImport>()
   for (const node of root.namedChildren) {
     if (node.type !== "import_statement") continue
-    if (!collectTypeImport(node, imports) && !valueImportStatement(node)) return undefined
+    if (!collectTypeImport(node, imports) && !valueImportStatement(node) && !packageTypeImportStatement(node))
+      return undefined
   }
   for (const node of descendants(root)) {
     if (unsupportedTypeImport(node)) return undefined

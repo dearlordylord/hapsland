@@ -10,6 +10,7 @@ import {
   type ImportGraphEvent
 } from "@hapsland/canonical-policy/canonical/graph-adapter"
 import { GRAPH_LIMIT_CEILINGS, type GraphLimits } from "@hapsland/canonical-policy/canonical/graph-limits"
+import { isGraphLimitReason } from "@hapsland/canonical-policy/canonical/graph-schema"
 import { languageForPath } from "./languages/registry.ts"
 import type { GraphFacts, LanguageGraphHost, PreparedGraph } from "./languages/contracts.ts"
 import { captureStable, type StableCapture } from "@hapsland/native-observation/direct-event/capture"
@@ -268,7 +269,14 @@ type GraphFrame = GraphBinding & {
   state: unknown
   command: ImportGraphCommand
 }
-type GraphIteration = { readonly done: false } | { readonly done: true; readonly unit: ReviewUnit | undefined }
+/** A refused root names whether a graph limit or unavailable evidence stopped it. */
+export type GraphRootResolution =
+  | { readonly status: "resolved"; readonly unit: ReviewUnit }
+  | { readonly status: "refused"; readonly reason: "reference-limit" | "missing-evidence" }
+type GraphRootRefusal = Extract<GraphRootResolution, { readonly status: "refused" }>
+const resolved = (unit: ReviewUnit): GraphRootResolution => ({ status: "resolved", unit })
+const refused = (reason: GraphRootRefusal["reason"]): GraphRootRefusal => ({ status: "refused", reason })
+type GraphIteration = { readonly done: false } | { readonly done: true; readonly result: GraphRootResolution }
 type GraphCommandResult = "next" | "continue" | "invalid"
 const graphClock = (context: GraphResolveContext) => {
   const limits = context.limits ?? GRAPH_LIMIT_CEILINGS
@@ -316,11 +324,11 @@ const prepareGraphFrame = Effect.fn("DirectEvent.prepareGraphFrame")(function* (
   context: GraphResolveContext
 ) {
   const binding = yield* prepareGraphBinding(rootPath, rootCapture, context)
-  if (binding === undefined) return undefined
+  if (binding === undefined) return refused("missing-evidence")
   const rootFile = binding.session.inspect(rootPath, rootCapture.text, binding.branch)
-  if (rootFile === undefined) return undefined
+  if (rootFile === undefined) return refused("missing-evidence")
   const rootDeclaration = declarationFor(rootFile, name, rootExpectedKind(context))
-  if (rootDeclaration === undefined) return undefined
+  if (rootDeclaration === undefined) return refused("missing-evidence")
   const visited = new Set([rootDeclaration.artifact.id])
   const budget: LocalBudget = {
     limits: binding.limits,
@@ -332,11 +340,9 @@ const prepareGraphFrame = Effect.fn("DirectEvent.prepareGraphFrame")(function* (
     maxDepth: 0
   }
   const built = buildLocal(rootFile, rootPath, name, visited, budget, 0)
-  if (
-    built === undefined ||
-    !permitLocalGraphFacts(binding.limits, budget.work, budget.maxDepth, budget.maxTargetsInFile, 0)
-  )
-    return undefined
+  if (built === undefined) return refused("missing-evidence")
+  if (!permitLocalGraphFacts(binding.limits, budget.work, budget.maxDepth, budget.maxTargetsInFile, 0))
+    return refused("reference-limit")
   const unit = rootReviewUnit(built, binding.dependencies, binding.bindingFingerprint)
   const frame: GraphFrame = {
     ...binding,
@@ -363,33 +369,37 @@ const prepareGraphFrame = Effect.fn("DirectEvent.prepareGraphFrame")(function* (
     localWork: budget.work,
     edges: addGraphEdges(frame, built.pending)
   })
-  return frame
+  return { status: "ready" as const, frame }
 })
 const hasOmissions = (node: ReviewNode): boolean =>
   node.references.some(
     (reference) => reference.kind === "omitted" || (reference.kind === "expanded" && hasOmissions(reference.node))
   )
-const completedGraphUnit = (frame: GraphFrame): ReviewUnit | undefined =>
-  bytes(frame.unit) <= frame.limits.treeBytes ? frame.unit : undefined
-const partialGraphUnit = (frame: GraphFrame, reason: string): ReviewUnit | undefined =>
-  reason !== "Deadline" &&
-  reason !== "ProtocolViolation" &&
-  projectImportGraph(frame.state).files > 0 &&
-  hasOmissions(frame.unit.root) &&
-  bytes(frame.unit) <= frame.limits.treeBytes
-    ? frame.unit
-    : undefined
+const overTreeLimit = (frame: GraphFrame): boolean => bytes(frame.unit) > frame.limits.treeBytes
+const completedGraphResolution = (frame: GraphFrame): GraphRootResolution =>
+  overTreeLimit(frame) ? refused("reference-limit") : resolved(frame.unit)
+const partialGraphResolution = (frame: GraphFrame, reason: string): GraphRootResolution => {
+  if (overTreeLimit(frame)) return refused("reference-limit")
+  if (
+    reason === "Deadline" ||
+    reason === "ProtocolViolation" ||
+    projectImportGraph(frame.state).files === 0 ||
+    !hasOmissions(frame.unit.root)
+  )
+    return refused(isGraphLimitReason(reason) ? "reference-limit" : "missing-evidence")
+  return resolved(frame.unit)
+}
 const graphCommandCompletion = (frame: GraphFrame): GraphIteration => {
-  if (frame.command.kind === "unitComplete") return { done: true, unit: completedGraphUnit(frame) }
+  if (frame.command.kind === "unitComplete") return { done: true, result: completedGraphResolution(frame) }
   if (frame.command.kind === "unitIncomplete")
-    return { done: true, unit: partialGraphUnit(frame, frame.command.reason) }
+    return { done: true, result: partialGraphResolution(frame, frame.command.reason) }
   return { done: false }
 }
 const graphPhaseCompletion = (frame: GraphFrame): GraphIteration => {
   const projection = projectImportGraph(frame.state)
-  if (projection.phase === "complete") return { done: true, unit: completedGraphUnit(frame) }
+  if (projection.phase === "complete") return { done: true, result: completedGraphResolution(frame) }
   if (projection.phase === "incomplete")
-    return { done: true, unit: partialGraphUnit(frame, projection.reason ?? "ProtocolViolation") }
+    return { done: true, result: partialGraphResolution(frame, projection.reason ?? "ProtocolViolation") }
   return { done: false }
 }
 const outsideImportPath = (path: string): boolean => path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)
@@ -798,12 +808,12 @@ const graphIteration = Effect.fn("DirectEvent.graphIteration")(function* (
 ): Effect.fn.Return<GraphIteration> {
   if (frame.expired() || !authorityBudgetAvailable(frame)) {
     advanceGraph(frame, { kind: "deadlineReached" })
-    return { done: true, unit: undefined }
+    return { done: true, result: refused("missing-evidence") }
   }
   const completion = graphCommandCompletion(frame)
   if (completion.done) return completion
   const result = yield* executeGraphCommand(frame)
-  if (result === "invalid") return { done: true, unit: undefined }
+  if (result === "invalid") return { done: true, result: refused("missing-evidence") }
   if (result === "continue") return { done: false }
   return graphPhaseCompletion(frame)
 })
@@ -814,19 +824,20 @@ export const resolveGraphUnit = Effect.fn("DirectEvent.resolveGraphUnit")(functi
   name: string,
   context: GraphResolveContext
 ) {
-  const frame = yield* prepareGraphFrame(rootPath, rootCapture, name, context)
-  if (frame === undefined) return undefined
+  const prepared = yield* prepareGraphFrame(rootPath, rootCapture, name, context)
+  if (prepared.status === "refused") return prepared
+  const { frame } = prepared
   for (let step = 0; step < frame.limits.work * 8 + 16; step += 1) {
     const outcome = yield* graphIteration(frame)
     if (outcome.done) {
-      if (outcome.unit === undefined) return undefined
+      if (outcome.result.status === "refused") return outcome.result
       if (
         frame.session.validateAuthority !== undefined &&
         !(yield* frame.session.validateAuthority(remainingAuthorityBudget(frame)))
       )
-        return undefined
-      return !frame.expired() && authorityBudgetAvailable(frame) ? outcome.unit : undefined
+        return refused("missing-evidence")
+      return !frame.expired() && authorityBudgetAvailable(frame) ? outcome.result : refused("missing-evidence")
     }
   }
-  return undefined
+  return refused("missing-evidence")
 })

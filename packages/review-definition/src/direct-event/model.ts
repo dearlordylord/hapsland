@@ -81,6 +81,8 @@ export type PathObservationOutcome =
                 | "unsupported-reference"
                 | "reference-limit"
                 | "ambiguous-update"
+                | "outside-declaration"
+                | "crosses-declaration"
                 | "function-analysis-unavailable"
                 | "function-overload"
                 | "unsupported-callable"
@@ -98,6 +100,21 @@ export type PathObservationOutcome =
       readonly path: string
       readonly diagnostic: CaptureDiagnostic | PreparationDiagnostic
     }
+
+/** Source-free codes naming why preparation left an observation incomplete, in first-seen order. */
+export const incompleteObservationReasons = (
+  outcomes: ReadonlyArray<PathObservationOutcome>
+): ReadonlyArray<string> => [
+  ...new Set(
+    outcomes.flatMap((outcome) =>
+      outcome.status === "incomplete"
+        ? ["diagnostic" in outcome ? outcome.diagnostic.code : outcome.reason]
+        : outcome.analysis.status === "incomplete"
+          ? outcome.analysis.failures.map((failure) => failure.reason)
+          : []
+    )
+  )
+]
 
 export type ChangeSet = {
   readonly status: "complete"

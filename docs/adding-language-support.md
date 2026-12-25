@@ -110,7 +110,9 @@ Test plausible-looking bindings as well as happy paths:
   require role evidence rather than filename guesses. Test ambiguous candidate
   paths, dormant targets, excluded ancestors, and changed binding metadata.
 - Attribute Update spans only to uniquely enclosing declarations. Import changes
-  and other top-level spans can remain `ambiguous-update`. Preserve imports when
+  and other top-level spans record `outside-declaration`; a span that extends past
+  one declaration records `crosses-declaration`. An adapter's `unselectedTypeEditReason`
+  can name a language-specific reason instead. Preserve imports when
   a fixture intends to test a declaration-only repair; test ambiguous spans
   separately. Add selects eligible named roots in the added file.
 - Closure-dependent rules must skip missing evidence. Root-only rules may accept

@@ -324,6 +324,8 @@ export const InspectionFact = Schema.Union([
       "unsupported-reference",
       "reference-limit",
       "ambiguous-update",
+      "outside-declaration",
+      "crosses-declaration",
       "constant-only-demand-gap",
       "function-analysis-unavailable",
       "function-overload",
