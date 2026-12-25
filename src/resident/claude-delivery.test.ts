@@ -796,6 +796,24 @@ const withVersion = (observation: DirectObservation, agentRuntimeVersion: string
     ? { ...observation, advicee: { ...observation.advicee, agentRuntimeVersion } }
     : observation
 
+const postEditWorkState = (
+  server: ResidentServer,
+  observation: DirectObservation,
+  dispatch: ResidentReviewExecutionContext
+) =>
+  Effect.runPromise(
+    server.handle({
+      requestRoute: "shared",
+      operation: "collect",
+      lifetime: server.lifetime,
+      root: observation.root,
+      advicee: observation.advicee,
+      dispatch,
+      composed: true,
+      reportWorkState: true
+    })
+  )
+
 describe("abandoned pre-edit permits at Claude Stop", () => {
   const stopBoundary = (
     server: ResidentServer,
@@ -852,6 +870,25 @@ describe("abandoned pre-edit permits at Claude Stop", () => {
     }
   })
 
+  it.each([
+    ["retires", "2.1.218", "empty"],
+    ["keeps", "2.1.68", "pending"]
+  ] as const)("a main-thread Stop answered busy %s a denied edit's permit (Claude %s)", async (_, version, status) => {
+    const data = await fixture()
+    const dispatch = quietDispatch(data.dispatch)
+    const denied = withVersion(await data.observation("denied"), version)
+    const later = withVersion(await data.observation("later"), version)
+    const server = await acquireResidentFixture(residentPaths(join(data.root, "runtime")))
+    try {
+      await permit(server, denied)
+      expect((await stopBoundary(server, denied, "begin-stop", "stop")).status).toBe("busy")
+      await admitReady(server, later, dispatch)
+      expect((await postEditWorkState(server, later, dispatch)).status).toBe(status)
+    } finally {
+      await Effect.runPromise(server.close)
+    }
+  })
+
   it("main-thread Stop keeps a subagent's permit for its edit still in flight", async () => {
     const data = await fixture()
     const dispatch = quietDispatch(data.dispatch)
@@ -888,24 +925,6 @@ describe("abandoned pre-edit permits at a Claude Code interrupt", () => {
         startedAt
       })
     )
-  // The post-edit hook keeps collecting for its whole window while this reports pending work.
-  const collectionWork = (
-    server: ResidentServer,
-    observation: DirectObservation,
-    dispatch: ResidentReviewExecutionContext
-  ) =>
-    Effect.runPromise(
-      server.handle({
-        requestRoute: "shared",
-        operation: "collect",
-        lifetime: server.lifetime,
-        root: observation.root,
-        advicee: observation.advicee,
-        dispatch,
-        composed: true,
-        reportWorkState: true
-      })
-    )
 
   it.each([
     ["waits on", false, "pending"],
@@ -920,7 +939,7 @@ describe("abandoned pre-edit permits at a Claude Code interrupt", () => {
       await permit(server, denied)
       if (interrupted) expect((await interrupt(server, denied)).status).toBe("advanced")
       await admitReady(server, later, dispatch)
-      expect((await collectionWork(server, later, dispatch)).status).toBe(status)
+      expect((await postEditWorkState(server, later, dispatch)).status).toBe(status)
     } finally {
       await Effect.runPromise(server.close)
     }
@@ -941,7 +960,7 @@ describe("abandoned pre-edit permits at a Claude Code interrupt", () => {
       expect((await interrupt(server, denied, interruptStartedAt)).status).toBe("advanced")
       expect((await Effect.runPromise(server.admit(next, dispatch, true, true))).status).toBe("accepted")
       await Effect.runPromise(server.whenIdle())
-      expect((await collectionWork(server, next, dispatch)).status).toBe("empty")
+      expect((await postEditWorkState(server, next, dispatch)).status).toBe("empty")
     } finally {
       await Effect.runPromise(server.close)
     }

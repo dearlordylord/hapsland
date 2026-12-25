@@ -289,8 +289,8 @@ const residentHandleBeginStop = Effect.fn("ResidentRuntime.handle.begin-stop")(f
   request: Extract<ResidentRequest, { operation: "begin-stop" | "finish-stop" }>
 ) {
   const group = adviceeScopeKey(request.advicee)
-  yield* deps.residentComposedDelivery.retireFinishPermits(group, settlesEditsBeforeFinish(request.advicee))
-  if (!(yield* deps.residentComposedDelivery.beginStop(group, request.token)))
+  const editsSettled = settlesEditsBeforeFinish(request.advicee)
+  if (!(yield* deps.residentComposedDelivery.beginStop(group, request.token, editsSettled)))
     return residentResponse({ status: "busy" })
   const expiry = yield* Effect.forkIn(
     Effect.sleep("5 seconds").pipe(

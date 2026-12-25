@@ -753,7 +753,7 @@ export const callbackNativeDescriptors = {
       { tag: "Canonical.PermitConsumed", fields: [["round", "nat"]] },
       { tag: "Canonical.PermitReleased", fields: [] },
       { tag: "Canonical.PermitExpired", fields: [] },
-      { tag: "Canonical.PermitsRetired", fields: [["count", "nat"]] },
+      { tag: "Canonical.PermitsRetired", fields: [["tokens", "list_nat"]] },
       { tag: "Canonical.PermitRoundClosed", fields: [["round", "nat"]] },
       { tag: "Canonical.RoundStarted", fields: [["id", "nat"]] },
       { tag: "Canonical.ObservationAdmitted", fields: [["id", "nat"]] },
@@ -5820,11 +5820,11 @@ export const callbackNativeDescriptors = {
 export const callbackNativeOwnerSources = [
   {
     path: "packages/agent-flow-bend/Admission.bend",
-    sha256: "f41144106021381804a19f2e5b7cf9b3f5dc2045b70c8f6cf88701097c0705d8"
+    sha256: "a70be874758aad8cee8344d525c21cf4400023932b979523ea4b1cd3136e8f34"
   },
   {
     path: "packages/agent-flow-bend/Canonical.bend",
-    sha256: "de139abc350341a05bf45cefb1c33d31b818905be1887ac05bd424c04dbd4680"
+    sha256: "b56e2b4896603f16b5b2bd03492951db6499c314cb45f851b9371807a484279a"
   },
   {
     path: "packages/agent-flow-bend/CollectionState.bend",

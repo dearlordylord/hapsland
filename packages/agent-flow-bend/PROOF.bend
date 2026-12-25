@@ -1302,6 +1302,9 @@ def Laws.interrupt_keeps_permit_started_at_cutoff():
 def Laws.interrupt_retires_only_the_interrupted_turn():
   {==}
 
+def Laws.interrupt_names_the_interrupted_permit_by_its_start():
+  {==}
+
 def Laws.interrupt_keeps_permits_for_other_advicees():
   {==}
 

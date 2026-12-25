@@ -248,7 +248,7 @@ it.effect("rolls back advice retirement when authorized Stop output prevents sub
     yield* owner.advice.eligible(advice, false)
     yield* owner.advice.reserveLease(advice, "collector")
     const delivery = owner.delivery()
-    expect(yield* delivery.beginStop(advice.partition, "stop")).toBe(true)
+    expect(yield* delivery.beginStop(advice.partition, "stop", false)).toBe(true)
     yield* delivery.finishGate(advice.partition, "stop", 0, true)
     expect(
       yield* delivery.reserveFinishOutput(

@@ -1562,7 +1562,10 @@ const decodePermitExpired = (value: unknown): DecodedOutputFields => {
   return { kind: "permitExpired" }
 }
 const decodePermitsRetired = (value: unknown): DecodedOutputFields => {
-  return { kind: "permitsRetired", count: nat(decodeCanonicalConstructor(value, "Canonical.PermitsRetired").count) }
+  return {
+    kind: "permitsRetired",
+    tokens: readList(decodeCanonicalConstructor(value, "Canonical.PermitsRetired").tokens, (token) => nat(token, true))
+  }
 }
 const decodePermitKept = (value: unknown): DecodedOutputFields => {
   decodeCanonicalConstructor(value, "Canonical.PermitKept")

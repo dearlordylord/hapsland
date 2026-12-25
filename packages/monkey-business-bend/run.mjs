@@ -3207,6 +3207,18 @@ function $___agent_flow_bend_Admission_unretired(_started_before_0, _permits_0) 
   }
 }
 
+function $___agent_flow_bend_Admission_retired_tokens_list(_started_before_0, _permits_0) {
+  if (_permits_0.$ === "Nil") {
+    return {$: "Nil"};
+  } else {
+    const _t_0 = _permits_0["head"];
+    const _token_0 = _t_0["token"];
+    const _started_0 = _t_0["started"];
+    const _rest_0 = _permits_0["tail"];
+    return $List_filter_put(_token_0, ($___agent_flow_bend_Admission_retired_tokens_list(_started_before_0, _rest_0)), ($___agent_flow_bend_Admission_retires(_started_before_0, _started_0)));
+  }
+}
+
 function $___agent_flow_bend_Admission_retire_pending(_state_0, _started_before_0) {
   const _partition_0 = _state_0["partition"];
   const _lifetime_0 = _state_0["lifetime"];
@@ -3216,6 +3228,11 @@ function $___agent_flow_bend_Admission_retire_pending(_state_0, _started_before_
   const _next_token_0 = _state_0["next_token"];
   const _permits_0 = _state_0["permits"];
   return {$: "Admission.AdmissionState", "partition": _partition_0, "lifetime": _lifetime_0, "round": _round_0, "active": _active_0, "closed_at": _closed_at_0, "next_token": _next_token_0, "permits": ($___agent_flow_bend_Admission_unretired(_started_before_0, _permits_0))};
+}
+
+function $___agent_flow_bend_Admission_retired_tokens(_state_0, _started_before_0) {
+  const _permits_0 = _state_0["permits"];
+  return $___agent_flow_bend_Admission_retired_tokens_list(_started_before_0, _permits_0);
 }
 
 function $___agent_flow_bend_Admission_expire_due(_state_0, _token_0) {
@@ -9869,11 +9886,8 @@ function $___agent_flow_bend_Canonical_expire_permit(_state_0, _partition_0, _li
 }
 
 function $___agent_flow_bend_Canonical_retire_finish_permits_settled(_state_0, _partition_0, _started_before_0, _admission_0) {
-  const _remaining_0 = ($___agent_flow_bend_Admission_retire_pending(_admission_0, _started_before_0));
-  const _x_0 = ($___agent_flow_bend_Admission_pending_count(_admission_0));
-  const _x_1 = ($___agent_flow_bend_Admission_pending_count(_remaining_0));
-  const _retired_0 = (_x_0 < _x_1 ? 0 : _x_0 - _x_1);
-  return $Bool_pick(($Nat_is_eq(_retired_0, 0)), {$: "Canonical.Advanced", "state": _state_0, "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.PermitsRetired", "count": 0}}, "tail": {$: "Nil"}}}, {$: "Canonical.Advanced", "state": ($___agent_flow_bend_Canonical_with_admission(_state_0, _partition_0, _remaining_0)), "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.PermitsRetired", "count": _retired_0}}, "tail": {$: "Nil"}}});
+  const _retired_0 = ($___agent_flow_bend_Admission_retired_tokens(_admission_0, _started_before_0));
+  return {$: "Canonical.Advanced", "state": ($Bool_pick(($List_is_empty(_retired_0)), _state_0, ($___agent_flow_bend_Canonical_with_admission(_state_0, _partition_0, ($___agent_flow_bend_Admission_retire_pending(_admission_0, _started_before_0)))))), "outputs": {$: "Con", "head": {$: "Canonical.EventEstablished", "event": {$: "Canonical.PermitsRetired", "tokens": _retired_0}}, "tail": {$: "Nil"}}};
 }
 
 function $___agent_flow_bend_Canonical_retire_finish_permits_checked(_state_0, _partition_0, _lifetime_0, _edits_settled_0, _started_before_0, _admission_0) {
@@ -38903,7 +38917,7 @@ function $List_contains_0_c30(_t_0,_x_0) {
     return $List_contains_0(_t_0, _x_0);
   }
 }
-export const SOURCE_IDENTITY = "shared-monkey-business-runner-sha256:2c45816a72813c0172ae7062b5f0842b2c602d752dc5286975d84feea2d788c7";
+export const SOURCE_IDENTITY = "shared-monkey-business-runner-sha256:4bc1b01fd2f610c805d82bbbfa8a30ef39b619019d29791fce2b46b50cbb6a74";
 const facts = value => {
   if (typeof value === "bigint") { if (value < 0n || value >= 281474976710656n) throw new RangeError("invalid immediate Nat"); return Number(value); }
   if (typeof value === "number") { if (!Number.isSafeInteger(value) || value < 0 || value >= 281474976710656) throw new RangeError("invalid immediate Nat"); return value; }
