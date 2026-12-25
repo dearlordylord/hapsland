@@ -61,4 +61,54 @@ describe("selectEditedRoots", () => {
     expect(result.selected).toEqual([])
     expect(result.ambiguous).toHaveLength(1)
   })
+  describe("an Update span that no declaration encloses", () => {
+    const attribute = (lines: ReadonlyArray<string>, span: PostEditLocation, roots: SupportedRootDeclaration[]) => {
+      const result = selectEditedRoots({ path, operation: "update", source: lines.join("\n") }, [hunk(span)], roots)
+      return {
+        selected: result.selected.map((root) => root.name),
+        reasons: result.ambiguous.map((span) => span.reason)
+      }
+    }
+    const fn = (name: string, startLine: number, endLine: number): SupportedRootDeclaration => ({
+      path,
+      kind: "function",
+      name,
+      location: loc(startLine, 1, endLine, 2)
+    })
+    const lines = ["function a() {", "}", "", "function b() {", "}", ""]
+
+    it("selects every declaration lying entirely inside it", () => {
+      expect(attribute(lines, loc(1, 1, 6, 1), [fn("a", 1, 2), fn("b", 4, 5)])).toEqual({
+        selected: ["a", "b"],
+        reasons: []
+      })
+    })
+    it("leaves out a declaration it covers only in part", () => {
+      expect(attribute(lines, loc(1, 1, 4, 5), [fn("a", 1, 2), fn("b", 4, 5)])).toEqual({
+        selected: ["a"],
+        reasons: ["crosses-declaration"]
+      })
+    })
+    it.each(["// note", 'import "x"'])("records %j beside a selected declaration", (material) => {
+      expect(attribute([material, "function a() {", "}"], loc(1, 1, 3, 2), [fn("a", 2, 3)])).toEqual({
+        selected: ["a"],
+        reasons: ["outside-declaration"]
+      })
+    })
+    it("records no deletion inside a declaration another span selects", () => {
+      const result = selectEditedRoots(
+        { path, operation: "update", source: lines.join("\n") },
+        [hunk(loc(1, 10, 1, 12)), hunk(loc(2, 1, 2, 1)), hunk(loc(5, 1, 5, 1))],
+        [fn("a", 1, 2), fn("b", 4, 5)]
+      )
+      expect(result.selected.map((root) => root.name)).toEqual(["a"])
+      expect(result.ambiguous.map((span) => span.location.start.line)).toEqual([5])
+    })
+    it("does not select a contained declaration with a duplicated identity", () => {
+      expect(attribute(lines, loc(1, 1, 6, 1), [fn("a", 1, 2), fn("a", 4, 5)])).toEqual({
+        selected: [],
+        reasons: ["ambiguous-attribution"]
+      })
+    })
+  })
 })

@@ -125,10 +125,8 @@ describe("Unicode attribution across supported runtime adapters", () => {
               const names = prepared.outcomes.flatMap((outcome) =>
                 outcome.status === "ready" ? [outcome.prepared.input.declaration.name] : []
               )
-              // OpenCode supplies no exact Update span. Codex's whole-line span
-              // also remains ambiguous when it starts in a leading comment.
               expect(names).toEqual(
-                operation === "update" && (host === "opencode" || (host === "codex" && !prefix.includes("\n")))
+                operation === "update" && host === "opencode"
                   ? []
                   : operation === "add"
                     ? [sample.selected, sample.name === "type" ? "Unchanged" : "unchanged"]
