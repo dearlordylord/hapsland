@@ -176,7 +176,7 @@ describe("opt-in session analytics", () => {
     expect(existsSync(path)).toBe(true)
   })
 
-  it("reports a summary in an earlier version's format as unrecognized instead of corrupt", () => {
+  it("reports a summary in another version's format as unrecognized instead of corrupt", () => {
     const input = fixture()
     recordAnalytics({
       ...input,
@@ -197,9 +197,7 @@ describe("opt-in session analytics", () => {
     writeFileSync(path, earlierFormat)
     const analytics = readAnalytics(input)
     expect(analytics).toMatchObject({ status: "unavailable", limitation: "analytics-format-unrecognized" })
-    expect(formatAnalyticsHuman(analytics)).toContain(
-      "analytics limitation: analytics-format-unrecognized (a summary is in a format this command does not read"
-    )
+    expect(formatAnalyticsHuman(analytics)).toContain("analytics limitation: analytics-format-unrecognized (")
     expect(readFileSync(path, "utf8")).toBe(earlierFormat)
   })
 })

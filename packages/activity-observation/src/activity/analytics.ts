@@ -78,6 +78,14 @@ const Summary = Schema.Struct({
   details: Schema.Array(Detail).check(Schema.isMaxLength(MAX_ANALYTICS_DETAILS))
 })
 interface Summary extends Schema.Schema.Type<typeof Summary> {}
+type AnalyticsLimitation = "session-id-required" | "analytics-state-unreadable" | "analytics-format-unrecognized"
+const analyticsLimitationExplanations: Readonly<Record<AnalyticsLimitation, string | undefined>> = {
+  "session-id-required": undefined,
+  "analytics-state-unreadable": undefined,
+  "analytics-format-unrecognized":
+    "a summary is in a format this command does not read, usually because another Hapsland version wrote it; " +
+    "run status with the Hapsland executable your agent hooks run"
+}
 export type SessionAnalytics = {
   readonly enabled: boolean
   readonly coverage: "observed-while-enabled"
@@ -89,7 +97,7 @@ export type SessionAnalytics = {
   readonly detailsDropped: number
   readonly firstObservedAt?: number
   readonly lastObservedAt?: number
-  readonly limitation?: "session-id-required" | "analytics-state-unreadable"
+  readonly limitation?: AnalyticsLimitation
 }
 const hash = (value: string): string => createHash("sha256").update(value).digest("hex")
 type MutableTotals = { -readonly [K in keyof AnalyticsTotals]: number }
@@ -143,8 +151,15 @@ const increment = (totals: AnalyticsTotals, detail: AnalyticsDetail): AnalyticsT
 }
 const missingAnalyticsFile = (cause: unknown): boolean =>
   typeof cause === "object" && cause !== null && "code" in cause && cause.code === "ENOENT"
-const readAnalyticsSummary = (path: string): Summary =>
-  Schema.decodeUnknownSync(Summary, { onExcessProperty: "error" })(JSON.parse(readFileSync(path, "utf8")))
+class AnalyticsFormatUnrecognized extends Error {}
+const readAnalyticsSummary = (path: string): Summary => {
+  const value: unknown = JSON.parse(readFileSync(path, "utf8"))
+  try {
+    return Schema.decodeUnknownSync(Summary, { onExcessProperty: "error" })(value)
+  } catch {
+    throw new AnalyticsFormatUnrecognized()
+  }
+}
 const previousAnalyticsSummary = (
   path: string,
   repositoryKey: string,
@@ -317,7 +332,12 @@ export const readAnalytics = (options: {
     return recordedSessionAnalytics(options.enabled, summaries)
   } catch (cause) {
     if (missingAnalyticsFile(cause)) return empty
-    return { ...empty, status: "unavailable", limitation: "analytics-state-unreadable" }
+    return {
+      ...empty,
+      status: "unavailable",
+      limitation:
+        cause instanceof AnalyticsFormatUnrecognized ? "analytics-format-unrecognized" : "analytics-state-unreadable"
+    }
   }
 }
 
@@ -339,6 +359,9 @@ export const formatAnalyticsHuman = (analytics: SessionAnalytics): string => {
         `${new Date(detail.at).toISOString()} ${detail.backend} ${detail.kind} findings=${detail.findings}${detail.ruleIds.length === 0 ? "" : ` rules=${detail.ruleIds.join(",")}`}${detail.ruleIdsTruncated ? " (rule IDs truncated)" : ""}`
       )
   }
-  if (analytics.limitation !== undefined) lines.push(`analytics limitation: ${analytics.limitation}`)
+  if (analytics.limitation !== undefined) {
+    const explanation = analyticsLimitationExplanations[analytics.limitation]
+    lines.push(`analytics limitation: ${analytics.limitation}${explanation === undefined ? "" : ` (${explanation})`}`)
+  }
   return lines.join("\n")
 }
