@@ -44,6 +44,9 @@ export const captureInspectionFindings = (
       : { status: "available", findings }
 })
 
+export const inspectionFindingKey = (finding: Pick<Finding, "semanticIdentity" | "ruleId">): string =>
+  JSON.stringify([finding.semanticIdentity, finding.ruleId])
+
 /** Stable identity of the interpreted rule finding, independent of any submission attempt. */
 export const captureInspectionFate = (
   findings: ReadonlyArray<Finding>,
@@ -61,9 +64,7 @@ export const captureInspectionFate = (
       : {
           status: "available",
           findingIds: findings.map((finding) =>
-            createHash("sha256")
-              .update(JSON.stringify([finding.semanticIdentity, finding.ruleId]))
-              .digest("hex")
+            createHash("sha256").update(inspectionFindingKey(finding)).digest("hex")
           )
         }
 })

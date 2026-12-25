@@ -1,9 +1,10 @@
 import type { makeResidentInspection } from "../inspection/observer.ts"
 import { type DirectObservation, type DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
-import type { captureInspectionFate } from "@hapsland/review-execution/inspection/capture"
+import { type captureInspectionFate, inspectionFindingKey } from "@hapsland/review-execution/inspection/capture"
 import { collectionOrdering } from "./collection-decisions.ts"
 import { type Finding } from "@hapsland/delivery-output/direct-event/output"
 import type { PendingAdviceHandle } from "../state/advice-records.ts"
+import type { DeliverySurface } from "../state/delivery/model.ts"
 import { type WorkRevision } from "../state/revision.ts"
 import * as Effect from "effect/Effect"
 import { randomUUID } from "node:crypto"
@@ -95,6 +96,7 @@ type Dependencies = {
     prepared: PreparedReviewUnit
   ) => Effect.Effect<boolean, never, never>
   readonly releaseDelivery: (token: string) => Effect.Effect<void>
+  readonly residentRecordedSuppressions: WeakMap<PendingAdviceHandle, Set<string>>
 }
 type CollectionHandoffFacts = Effect.Success<ReturnType<typeof residentCollectionHandoffFacts>>
 function residentCollectionElapsed(now: number, started: number, limit: number): number {
@@ -165,6 +167,29 @@ const residentCheckAdviceLease = Effect.fn("ResidentRuntime.checkAdviceLease")(f
       (yield* deps.residentComposedDelivery.backgroundReofferable(advice.id, delivery.token))
   )
 }, Effect.uninterruptible)
+export const residentFindingSuppressed = (
+  deps: Pick<Dependencies, "residentComposedDelivery">,
+  advice: PendingAdviceHandle,
+  finding: Finding,
+  surface: DeliverySurface
+) => deps.residentComposedDelivery.suppresses(advice.id, adviceeScopeKey(advice.observation.advicee), finding, surface)
+const residentObserveSuppression = (
+  deps: Pick<Dependencies, "residentInspection" | "residentRecordedSuppressions">,
+  advice: PendingAdviceHandle,
+  finding: Finding,
+  suppressed: boolean
+): void => {
+  const key = inspectionFindingKey(finding)
+  const recorded = deps.residentRecordedSuppressions.get(advice)
+  if (!suppressed) {
+    recorded?.delete(key)
+    return
+  }
+  if (recorded?.has(key) === true || !deps.residentInspection.recorder.isEnabled(advice.observation.root)) return
+  if (recorded === undefined) deps.residentRecordedSuppressions.set(advice, new Set([key]))
+  else recorded.add(key)
+  deps.residentInspection.observeAdviceFate(advice, [finding], "suppressed", "collection-suppression")
+}
 const residentUnsuppressedFindings = Effect.fn("ResidentRuntime.unsuppressedFindings")(function* (
   deps: Dependencies,
   advice: PendingAdviceHandle,
@@ -173,14 +198,10 @@ const residentUnsuppressedFindings = Effect.fn("ResidentRuntime.unsuppressedFind
   firstOnly = false
 ) {
   const retained: Array<Finding> = []
-  const partition = adviceeScopeKey(advice.observation.advicee)
   for (const finding of findings) {
-    if (
-      yield* deps.residentComposedDelivery.suppresses(advice.id, partition, finding, stopCollector ? "stop" : undefined)
-    ) {
-      deps.residentInspection.observeAdviceFate(advice, [finding], "suppressed", "collection-suppression")
-      continue
-    }
+    const suppressed = yield* residentFindingSuppressed(deps, advice, finding, stopCollector ? "stop" : "edit")
+    residentObserveSuppression(deps, advice, finding, suppressed)
+    if (suppressed) continue
     retained.push(finding)
     if (firstOnly) break
   }
