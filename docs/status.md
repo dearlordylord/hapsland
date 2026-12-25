@@ -57,6 +57,14 @@ directories and symlink targets are not followed or deleted.
 Resident activity distinguishes `no-observation`, `skipped`, `pending`, `clear`,
 `findings`, `submitted`, `unavailable`, `incomplete`, and `restarted/lost`. Pending work
 becomes `restarted/lost` when the responsible resident lifetime disappears or changes.
+`activity.lostByLifetimeEnd` counts those events by how their lifetime ended. When a
+resident exits, it records the cause in the activity store, which keeps the newest 512
+such records for 30 days. `idle-retirement` means it retired with no work left. `replaced`
+means an update or another build asked it to exit. `stopped` means it shut down while
+active, as on a stop signal. `unrecorded` means no record exists. Either the resident
+exited without writing one, as on a crash or kill, or the record has aged out. Idle
+retirement waits for all pending work, so a lost event under `idle-retirement` points to
+a missing outcome record, not to lost work.
 `submitted` means the hook wrote controlled host output; `submission.findings` reports how
 many findings that output carried. Submission evidence is separate from evaluation
 completion, so newly admitted pending work and work lost across restart remain visible.

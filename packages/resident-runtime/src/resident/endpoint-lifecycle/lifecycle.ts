@@ -1,5 +1,6 @@
 import type { ResidentLedger, Job, ReviewUnitJob } from "../work-ownership/jobs.ts"
 import type { RoundWork } from "../state/round-records.ts"
+import type { RuntimeRecordsState } from "../state/runtime-records.ts"
 import type { PendingAdviceHandle } from "../state/advice-records.ts"
 import type { ReviewWorkScheduler } from "../state/dispatch.ts"
 import { type Socket, createServer, type Server } from "node:net"
@@ -16,6 +17,14 @@ import * as FiberHandle from "effect/FiberHandle"
 import * as Schedule from "effect/Schedule"
 import { ResidentAdapterError, residentAdapter } from "../adapter-error.ts"
 import { RESIDENT_IDLE_CHECK_MS, VIRTUAL_ROUND_QUIET_CHECK_MS } from "./timing.ts"
+import { type LifetimeEndRecorder, type LifetimeEndCause } from "@hapsland/activity-observation/activity/lifetime-end"
+
+// Idle cleanup retires a lifetime, and only the ipc/requests.ts "replace" handler closes it before disposal.
+const lifetimeEndCause = {
+  retiring: "idle-retirement",
+  closed: "replaced",
+  active: "stopped"
+} as const satisfies Record<RuntimeRecordsState["lifecycle"], LifetimeEndCause>
 
 type LifecycleResources = {
   readonly paths: ResidentPaths
@@ -27,6 +36,7 @@ type LifecycleResources = {
   readonly residentDispatchScope: Scope.Closeable
   readonly residentControlScope: Scope.Closeable
   readonly residentStopExpiries: Map<string, Fiber.Fiber<void>>
+  readonly residentLifetimeEnd: LifetimeEndRecorder
   readonly residentIdleChecks: FiberHandle.FiberHandle<void, never>
   readonly residentQuietChecks: FiberHandle.FiberHandle<void, never>
   readonly residentInstanceIdController: AbortController
@@ -216,7 +226,7 @@ export const makeResidentLifecycle = Effect.fn("ResidentRuntime.lifecycle")(func
     const owner = { paths: resources.paths, lifetime: resources.lifetime }
     return Effect.uninterruptible(
       Effect.gen(function* () {
-        yield* residentLedger.runtime.close()
+        resources.residentLifetimeEnd.record(lifetimeEndCause[yield* residentLedger.runtime.close()])
         residentInstanceIdController.abort()
         yield* FiberHandle.clear(residentIdleChecks)
         yield* FiberHandle.clear(residentQuietChecks)

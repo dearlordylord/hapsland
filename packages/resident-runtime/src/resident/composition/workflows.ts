@@ -60,9 +60,11 @@ const makeResidentReviewWorkflows = (resources: ResidentResources, ports: Runtim
     residentReviewServiceRequestObserver,
     residentOfflineHttpClient,
     residentControlledRequestEffect,
-    residentReuse
+    residentReuse,
+    residentLifetimeEnd
   } = resources
   const admission = makeResidentAdmission({
+    residentLifetimeEnd,
     residentComposedDelivery,
     residentLedger,
     residentNotices,

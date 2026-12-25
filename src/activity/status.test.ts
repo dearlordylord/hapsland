@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { spawn } from "node:child_process"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -11,6 +11,8 @@ import {
   recordRoundClosure,
   type ActivityStage
 } from "@hapsland/activity-observation/activity/status"
+import { makeLifetimeEndRecorder } from "@hapsland/activity-observation/activity/lifetime-end"
+import { ACTIVITY_RETENTION_MS } from "@hapsland/activity-observation/activity/storage"
 
 const roots: Array<string> = []
 const makeRoot = () => {
@@ -119,6 +121,50 @@ describe("resident activity status", () => {
     expect(readActivity({ statePath, root, sessionId: "restart-session", resident: { available: false } }).kind).toBe(
       "restarted/lost"
     )
+  })
+
+  it("names how the lifetime of each restarted/lost event ended", () => {
+    const statePath = makeRoot()
+    const root = "/synthetic/repository"
+    for (const [toolUseId, lifetime] of [
+      ["replaced-a", "replaced-lifetime"],
+      ["replaced-b", "replaced-lifetime"],
+      ["killed", "killed-lifetime"]
+    ] as const)
+      recordActivity({ statePath, root, advicee: advicee("ending-session", toolUseId), lifetime, stage: "pending" })
+    const replaced = makeLifetimeEndRecorder("replaced-lifetime")
+    replaced.track(statePath)
+    replaced.record("replaced")
+    const options = { statePath, root, sessionId: "ending-session" }
+    const lost = readActivity({ ...options, resident: { available: true, lifetime: "next-lifetime" } })
+    expect(lost).toMatchObject({
+      kind: "restarted/lost",
+      counts: { "restarted/lost": 3 },
+      lostByLifetimeEnd: { replaced: 2, unrecorded: 1 }
+    })
+    expect(formatActivityHuman("ending-session", lost)).toContain(
+      "restarted/lost by lifetime end: replaced=2, unrecorded=1\n"
+    )
+    const current = readActivity({ ...options, resident: { available: true, lifetime: "killed-lifetime" } })
+    expect(current.lostByLifetimeEnd).toMatchObject({ replaced: 2, unrecorded: 0 })
+    expect(current.counts.pending).toBe(1)
+  })
+
+  it("forgets lifetime ends older than the activity retention", () => {
+    const statePath = makeRoot()
+    const root = "/synthetic/repository"
+    recordActivity({ statePath, root, advicee: advicee("aged-session", "event"), lifetime: "aged", stage: "pending" })
+    const aged = makeLifetimeEndRecorder("aged")
+    aged.track(statePath)
+    aged.record("stopped")
+    const [record] = readdirSync(join(statePath, "lifetimes"))
+    const old = (Date.now() - ACTIVITY_RETENTION_MS) / 1000
+    utimesSync(join(statePath, "lifetimes", record!), old, old)
+    const later = makeLifetimeEndRecorder("later")
+    later.track(statePath)
+    later.record("stopped")
+    const options = { statePath, root, sessionId: "aged-session", resident: { available: false } }
+    expect(readActivity(options).lostByLifetimeEnd).toMatchObject({ stopped: 0, unrecorded: 1 })
   })
 
   it("keeps submission separate from pending work and sums unique unit findings", () => {

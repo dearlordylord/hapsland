@@ -1,6 +1,7 @@
 import * as FileSystem from "effect/FileSystem"
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { recordDemoTraceEffect, type DemoTraceRecorder } from "@hapsland/activity-observation/activity/demo-trace"
+import { makeLifetimeEndRecorder } from "@hapsland/activity-observation/activity/lifetime-end"
 import { makeCollectionFindingOffer } from "../advice-delivery/finding-policy.ts"
 import { recordRepeatEditDiagnostic } from "../review-work/review-observation.ts"
 import { makeResidentInspection } from "../inspection/observer.ts"
@@ -41,6 +42,7 @@ export const makeResidentResources = Effect.fn("ResidentRuntime.resources")(func
   const admissionLock = yield* Semaphore.make(1)
   const updateNoticeBudgets = yield* Ref.make<ReadonlyMap<string, number>>(new Map())
   const lifetime = residentLedger.residentInstanceId
+  const residentLifetimeEnd = makeLifetimeEndRecorder(lifetime)
   const residentInspection = yield* makeResidentInspection(paths.socket, lifetime, options.inspectionPersistence)
   const inspection = residentInspection.recorder
   const residentJoined = residentLedger.joinedReviews(logicalBytes)
@@ -107,6 +109,7 @@ export const makeResidentResources = Effect.fn("ResidentRuntime.resources")(func
     residentIpcScope,
     residentDispatchScope,
     residentStopExpiries,
+    residentLifetimeEnd,
     residentComposedDelivery,
     residentIdleChecks,
     residentQuietChecks,

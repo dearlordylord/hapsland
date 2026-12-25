@@ -5,6 +5,7 @@ import { type Finding } from "@hapsland/delivery-output/direct-event/output"
 import type { makeResidentRuntimeConfiguration } from "../runtime-configuration.ts"
 import type { RoundWork } from "../state/round-records.ts"
 import { recordActivity } from "@hapsland/activity-observation/activity/status"
+import { type LifetimeEndRecorder } from "@hapsland/activity-observation/activity/lifetime-end"
 import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
 import * as Effect from "effect/Effect"
 import type * as Semaphore from "effect/Semaphore"
@@ -36,6 +37,7 @@ import { adviceeScopeKey, editPermitIdentity, dispatchForSourceRoot } from "../r
 import { logicalBytes } from "../state/encoded-size.ts"
 
 type Dependencies = {
+  readonly residentLifetimeEnd: LifetimeEndRecorder
   readonly residentComposedDelivery: ReturnType<ResidentLedger["delivery"]>
   readonly residentLedger: ResidentLedger
   readonly residentNotices: ReturnType<ResidentLedger["notices"]>
@@ -305,6 +307,8 @@ const residentAdmissionPreflight = Effect.fn("ResidentRuntime.admissionPreflight
   // Reclaim cooldown state whose active guarantee and pending notice have
   // both ended before it can cause an otherwise-valid admission to fail.
   yield* deps.residentPruneNoticeCooldowns(now)
+  // Track before the lifecycle check, so a disposal that admits nothing more still records this store.
+  deps.residentLifetimeEnd.track(dispatch.activityPath)
   if ((yield* deps.residentLedger.runtime.snapshot()).lifecycle !== "active")
     return { response: { status: "rejected-capacity" as const } }
   const group = adviceeScopeKey(observation.advicee)

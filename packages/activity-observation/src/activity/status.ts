@@ -1,4 +1,5 @@
 import { activitySessionKey, activityRepositoryKey, pruneActivityStore } from "./storage.ts"
+import { readLifetimeEnd, type LifetimeEndCause } from "./lifetime-end.ts"
 import { createHash, randomUUID } from "node:crypto"
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -42,6 +43,7 @@ export const ROUND_CLOSE_REASONS = [
   "quiescent"
 ] as const
 export type RoundCloseReason = (typeof ROUND_CLOSE_REASONS)[number]
+type LostLifetimeEnd = LifetimeEndCause | "unrecorded"
 export type RoundClosureSummary = {
   readonly roundKey: string
   readonly reason: RoundCloseReason
@@ -86,6 +88,7 @@ export type ActivityStatus = {
   readonly submission: { readonly status: "none" | "submitted"; readonly findings: number }
   readonly modelReaction: { readonly status: "unavailable"; readonly reason: "host-model-reaction-not-instrumented" }
   readonly roundClosures?: ReadonlyArray<RoundClosureSummary>
+  readonly lostByLifetimeEnd: Readonly<Record<LostLifetimeEnd, number>>
   readonly limitation?: "activity-state-unreadable" | "session-id-required"
 }
 
@@ -315,6 +318,12 @@ export const recordRoundClosure = (options: {
   }
 }
 
+const emptyLostByLifetimeEnd = (): Record<LostLifetimeEnd, number> => ({
+  "idle-retirement": 0,
+  replaced: 0,
+  stopped: 0,
+  unrecorded: 0
+})
 const emptyCounts = (): Record<ActivityKind, number> => ({
   "no-observation": 0,
   skipped: 0,
@@ -365,15 +374,22 @@ const eventTerminal = (eventStage: ActivityMarker | undefined, terminalMarkers: 
 const reduceEvent = (
   markers: ReadonlyArray<ActivityMarker>,
   resident: { readonly available: boolean; readonly lifetime?: string }
-): { readonly kind: Exclude<ActivityKind, "no-observation" | "submitted">; readonly findings: number } => {
+):
+  | { readonly kind: "restarted/lost"; readonly findings: 0; readonly lostLifetime: string | undefined }
+  | {
+      readonly kind: Exclude<ActivityKind, "no-observation" | "submitted" | "restarted/lost">
+      readonly findings: number
+    } => {
   const ordered = [...markers].sort((left, right) => left.observedAt - right.observedAt)
   const expected = new Set(
     ordered.filter((marker) => marker.expectedUnitKeys !== undefined).at(-1)?.expectedUnitKeys ?? []
   )
   const { terminals, eventStage } = terminalMarkersFor(ordered)
-  const residentLost = !resident.available || resident.lifetime !== ordered.at(-1)?.lifetime
+  const lifetime = ordered.at(-1)?.lifetime
   if (eventPending(expected, terminals, eventStage)) {
-    return { kind: residentLost ? "restarted/lost" : "pending", findings: 0 }
+    return resident.available && resident.lifetime === lifetime
+      ? { kind: "pending", findings: 0 }
+      : { kind: "restarted/lost", findings: 0, lostLifetime: lifetime }
   }
   const terminalMarkers = [...terminals.values()]
   const findings = (eventStage?.findings ?? 0) + terminalMarkers.reduce((total, marker) => total + marker.findings, 0)
@@ -410,6 +426,7 @@ const emptyActivity = (limitation?: ActivityStatus["limitation"]): ActivityStatu
   boundedToEvents: MAX_ACTIVITY_EVENTS_PER_SESSION,
   counts: emptyCounts(),
   editPolicyRefusals: {},
+  lostByLifetimeEnd: emptyLostByLifetimeEnd(),
   findings: 0,
   children: [],
   submission: { status: "none", findings: 0 },
@@ -488,12 +505,13 @@ const indexActivity = (markers: ReadonlyArray<Marker>) => {
   return index
 }
 
+type EventTally = Pick<ActivityStatus, "editPolicyRefusals" | "lostByLifetimeEnd" | "findings"> & {
+  readonly counts: Record<ActivityKind, number>
+}
 const activitySummary = (
   index: ActivityIndex,
   markers: ReadonlyArray<Marker>,
-  counts: Record<ActivityKind, number>,
-  editPolicyRefusals: ActivityStatus["editPolicyRefusals"],
-  findings: number,
+  { counts, editPolicyRefusals, lostByLifetimeEnd, findings }: EventTally,
   limitation: ActivityStatus["limitation"]
 ): ActivityStatus => {
   const { roundClosures, submissions, children, firstObservedAt, lastObservedAt } = index
@@ -507,6 +525,7 @@ const activitySummary = (
     boundedToEvents: MAX_ACTIVITY_EVENTS_PER_SESSION,
     counts,
     editPolicyRefusals,
+    lostByLifetimeEnd,
     findings,
     children: [...children.entries()]
       .map(([key, eventKeys]) => ({
@@ -537,15 +556,26 @@ export const readActivity = (options: {
   const index = indexActivity(result.markers)
   const counts = emptyCounts()
   const editPolicyRefusals: Partial<Record<EditPolicyRefusalReason, number>> = {}
+  const lostByLifetimeEnd = emptyLostByLifetimeEnd()
   let findings = 0
   for (const group of index.events.values()) {
     const event = reduceEvent(group, options.resident)
     counts[event.kind] += 1
     findings += event.findings
+    if (event.kind === "restarted/lost") {
+      const recorded =
+        event.lostLifetime === undefined ? undefined : readLifetimeEnd(options.statePath, event.lostLifetime)
+      lostByLifetimeEnd[recorded ?? "unrecorded"] += 1
+    }
     const refusal = eventEditPolicyRefusal(group)
     if (refusal !== undefined) editPolicyRefusals[refusal] = (editPolicyRefusals[refusal] ?? 0) + 1
   }
-  return activitySummary(index, result.markers, counts, editPolicyRefusals, findings, result.limitation)
+  return activitySummary(
+    index,
+    result.markers,
+    { counts, editPolicyRefusals, lostByLifetimeEnd, findings },
+    result.limitation
+  )
 }
 
 export const formatActivityHuman = (sessionId: string, activity: ActivityStatus): string => {
@@ -563,6 +593,14 @@ export const formatActivityHuman = (sessionId: string, activity: ActivityStatus)
       : [
           `edit-policy-unavailable: ${Object.entries(activity.editPolicyRefusals)
             .map(([reason, events]) => `${reason}=${events}`)
+            .join(", ")}`
+        ]),
+    ...(activity.counts["restarted/lost"] === 0
+      ? []
+      : [
+          `restarted/lost by lifetime end: ${Object.entries(activity.lostByLifetimeEnd)
+            .filter(([, events]) => events > 0)
+            .map(([end, events]) => `${end}=${events}`)
             .join(", ")}`
         ]),
     `findings: ${activity.findings}`,
