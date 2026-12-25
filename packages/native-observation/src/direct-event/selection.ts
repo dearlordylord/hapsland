@@ -20,6 +20,8 @@ export type DirectFilePolicy = {
   readonly contextExcludes?: ReadonlyArray<string>
 }
 
+export type EditFilePolicy = { readonly filePolicy: DirectFilePolicy }
+
 export const DEFAULT_DIRECT_FILE_POLICY: DirectFilePolicy = { includes: ["**/*"], excludes: [] }
 
 /** Stream candidate names and retain only selected paths; skipped counts distinct names. Callers must apply configured policy and normal physical admission before source reads.
@@ -282,7 +284,7 @@ export const contextDirectFilePolicy = (policy: DirectFilePolicy): DirectFilePol
 export const nativeSelection = Effect.fn("DirectEvent.nativeSelection")(function* (
   root: string,
   candidate: { readonly operation: string; readonly path: string },
-  read: EditPolicyRead<DirectFilePolicy>,
+  read: EditPolicyRead<EditFilePolicy>,
   rootIdentity: PhysicalRootIdentity
 ): Effect.fn.Return<NativeSelection> {
   if (read.status === "skipped-other-root") return { status: "not-evaluated" }
@@ -291,7 +293,7 @@ export const nativeSelection = Effect.fn("DirectEvent.nativeSelection")(function
       status: "unavailable",
       diagnostic: { stage: "selection", code: "edit-policy-unavailable", args: { reason: read.reason } }
     }
-  const policy = read.policy
+  const policy = read.policy.filePolicy
   if (candidate.operation !== "add" && candidate.operation !== "update")
     return { status: "excluded", diagnostic: { stage: "selection", code: "unsupported-operation", args: {} } }
   const decision = yield* inspectNamedPath(root, candidate.path, policy, rootIdentity)

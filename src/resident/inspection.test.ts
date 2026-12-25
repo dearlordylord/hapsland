@@ -688,7 +688,7 @@ describe("resident inspection capture", () => {
         tool_name: "Write",
         tool_input: { file_path: path, content },
         tool_response: { filePath: path, content, originalFile: null, userModified: false }
-      })
+      }).pipe(Effect.map((capture) => capture.observation))
     )
     if (observation === undefined) throw new Error("missing observation")
     expect(observation.candidates).toMatchObject([{ operation: "add", path: "pair.test.ts" }])

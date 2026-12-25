@@ -865,7 +865,9 @@ globalThis.fetch=async (...args)=>{
     lastNativeEdit === undefined
       ? undefined
       : await Effect.runPromise(
-          host === "codex" ? adaptCodexDirectEvent(lastNativeEdit) : adaptClaudeDirectEvent(lastNativeEdit)
+          host === "codex"
+            ? adaptCodexDirectEvent(lastNativeEdit)
+            : adaptClaudeDirectEvent(lastNativeEdit).pipe(Effect.map(({ observation }) => observation))
         )
   const nativeResponseShape =
     host === "codex"

@@ -1,9 +1,16 @@
-import { captureEditPolicy, captureNativeTarget, type DirectCaptureOptions } from "./capture-policy.ts"
+import {
+  captureEditPolicy,
+  captureNativeTarget,
+  unobserved,
+  type DirectCapture,
+  type DirectCaptureOptions
+} from "./capture-policy.ts"
+import type { ConfigurationError } from "@hapsland/runtime-inputs/configuration/errors"
 import { relative, resolve, sep } from "node:path"
 import * as Effect from "effect/Effect"
 import { discoverPhysicalWorkingTreeRoot, discoverToolTargetRoot } from "../repository/root.ts"
 import { MAX_SOURCE_BYTES } from "./capture.ts"
-import { nativeSelection } from "./selection.ts"
+import { nativeSelection, type EditFilePolicy } from "./selection.ts"
 import type { NativeEditMetadata, DirectAdvicee, DirectObservation } from "./observation.ts"
 import { verifyPiPostEditHunks } from "./pi-patch-hunks.ts"
 
@@ -84,22 +91,29 @@ const identifiedPiPayload = (value: unknown) => {
   const input = payload(identified.event)
   return input === undefined ? undefined : { ...identified, input }
 }
-export const adaptPiDirectEvent = Effect.fn("DirectEvent.adaptPiDirectEvent")(function* (
+export const adaptPiDirectEvent = Effect.fn("DirectEvent.adaptPiDirectEvent")(function* <
+  Policy extends EditFilePolicy = EditFilePolicy
+>(
   value: unknown,
-  options: DirectCaptureOptions = {}
-) {
+  options: DirectCaptureOptions<Policy> = {}
+): Effect.fn.Return<DirectCapture<Policy>, ConfigurationError> {
   const identified = identifiedPiPayload(value)
-  if (identified === undefined) return undefined
+  if (identified === undefined) return unobserved
   const input = identified.input
   const cwd = identified.event.cwd as string
   const root = yield* discoverToolTargetRoot(cwd, input.path).pipe(Effect.option)
-  if (root._tag === "None") return undefined
-  const policy = yield* captureEditPolicy(options, root.value.root, identified.advicee, root.value.absolutePath)
+  if (root._tag === "None") return unobserved
+  const { read, policy } = yield* captureEditPolicy(
+    options,
+    root.value.root,
+    identified.advicee,
+    root.value.absolutePath
+  )
   const relativePath = relative(root.value.root, root.value.absolutePath).replaceAll(sep, "/")
   const selection = yield* nativeSelection(
     root.value.root,
     { operation: "update", path: relativePath },
-    policy,
+    read,
     root.value.rootIdentity
   )
   const metadata: NativeEditMetadata = {
@@ -107,29 +121,27 @@ export const adaptPiDirectEvent = Effect.fn("DirectEvent.adaptPiDirectEvent")(fu
     rootIdentity: root.value.rootIdentity,
     advicee: identified.advicee,
     candidates: [{ position: 0, operation: "update", path: relativePath, selection }],
-    ...(policy.status === "skipped-other-root" ? { admission: policy.status } : {})
+    ...(read.status === "skipped-other-root" ? { admission: read.status } : {})
   }
-  options.observeNative?.(metadata)
-  if (selection.status !== "selected") return undefined
-  const source = yield* captureNativeTarget(metadata, relativePath, root.value.absolutePath, options)
-  if (source === undefined) return undefined
-
-  const evidence = ascii(source.text)
-    ? verifyPiPostEditHunks(input.patch, input.path, source.text, relativePath)
-    : undefined
-  if (evidence === undefined) {
-    options.observeNative?.({
-      ...metadata,
-      diagnostic: { stage: "observation", code: "attribution-unavailable", args: {} }
-    })
-    return undefined
-  }
-  return {
-    nativeMetadata: [metadata],
-    root: root.value.root,
-    rootIdentity: root.value.rootIdentity,
-    advicee: identified.advicee,
-    candidates: [{ operation: "update", path: relativePath, addedLines: evidence.addedLines }],
-    verifiedPostEditHunks: { path: relativePath, contentHash: source.contentHash, hunks: evidence.hunks }
-  } satisfies DirectObservation
+  if (selection.status !== "selected") return { observation: undefined, metadata, policy }
+  const captured = yield* captureNativeTarget(
+    metadata,
+    { relativePath, absolutePath: root.value.absolutePath },
+    options.captureHooks,
+    (source): DirectObservation | undefined => {
+      const evidence = ascii(source.text)
+        ? verifyPiPostEditHunks(input.patch, input.path, source.text, relativePath)
+        : undefined
+      if (evidence === undefined) return undefined
+      return {
+        nativeMetadata: [metadata],
+        root: root.value.root,
+        rootIdentity: root.value.rootIdentity,
+        advicee: identified.advicee,
+        candidates: [{ operation: "update", path: relativePath, addedLines: evidence.addedLines }],
+        verifiedPostEditHunks: { path: relativePath, contentHash: source.contentHash, hunks: evidence.hunks }
+      }
+    }
+  )
+  return { ...captured, policy }
 })

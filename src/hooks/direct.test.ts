@@ -279,3 +279,33 @@ it.each([
     "/activity"
   )
 })
+it("selects Codex candidates by the file policy its pre-edit hook registered", async () => {
+  const { nativeSelection } = await vi.importActual<
+    typeof import("@hapsland/native-observation/direct-event/selection")
+  >("@hapsland/native-observation/direct-event/selection")
+  ports.eligible.mockImplementation(nativeSelection)
+  ports.policy.mockReturnValue(
+    Effect.succeed({
+      status: "policy",
+      policy: {
+        filePolicy: { includes: ["**/*"], excludes: ["count.ts"] },
+        credentialEnvVar: "FIXTURE_CREDENTIAL",
+        sessionAnalytics: false
+      }
+    })
+  )
+  expect(await codex()).toEqual({ handled: true, output: {} })
+  expect(ports.dispatch).not.toHaveBeenCalled()
+  expect(ports.record).toHaveBeenCalledWith(
+    [
+      expect.objectContaining({
+        root: "/fixture",
+        candidates: [
+          expect.objectContaining({ path: "count.ts", selection: expect.objectContaining({ status: "excluded" }) })
+        ]
+      })
+    ],
+    "/user",
+    "/activity"
+  )
+})

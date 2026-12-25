@@ -8,7 +8,7 @@ import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
 import { residentPaths } from "@hapsland/resident-transport/resident/paths"
 import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 import { adaptClaudeDirectEvent } from "@hapsland/native-observation/direct-event/adapter"
-import type { DirectAdvicee, NativeEditMetadata } from "@hapsland/native-observation/direct-event/observation"
+import type { DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
 import { readActivity } from "@hapsland/activity-observation/activity/status"
 import { acquireResidentFixture, type ResidentRuntime } from "./runtime-fixture.ts"
 
@@ -218,7 +218,6 @@ describe("post-edit hook without a usable pre-edit registration", () => {
     const fixture = await resident()
     const path = await put(fixture.root, "count.ts", "type Count = number\n")
     const activityPath = join(fixture.root, "activity")
-    const observed: NativeEditMetadata[] = []
     const preEdit = (identity: DirectAdvicee) =>
       registrationAgeMs === undefined
         ? Effect.void
@@ -232,9 +231,8 @@ describe("post-edit hook without a usable pre-edit registration", () => {
             hostTimeoutMs: 15_000,
             userConfigPath: fixture.user
           })
-    const observation = await Effect.runPromise(
+    const { observation, metadata } = await Effect.runPromise(
       adaptClaudeDirectEvent(claudeEdit(fixture.root, path), {
-        observeNative: (metadata) => observed.push(metadata),
         capturePolicy: (root, identity) =>
           preEdit(identity).pipe(
             Effect.andThen(
@@ -255,15 +253,17 @@ describe("post-edit hook without a usable pre-edit registration", () => {
       })
     )
     expect(observation).toBeUndefined()
-    expect(observed.map((metadata) => metadata.candidates[0]?.selection)).toEqual([
-      { status: "unavailable", diagnostic: { stage: "selection", code: "edit-policy-unavailable", args: { reason } } }
-    ])
+    expect(metadata?.candidates[0]?.selection).toEqual({
+      status: "unavailable",
+      diagnostic: { stage: "selection", code: "edit-policy-unavailable", args: { reason } }
+    })
+    if (metadata === undefined) throw new Error("missing native metadata")
     await Effect.runPromise(
       fixture.server.handle({
         requestRoute: "shared",
         operation: "record-native",
         lifetime: fixture.server.lifetime,
-        metadata: observed,
+        metadata: [metadata],
         userConfigPath: null,
         activityPath
       })

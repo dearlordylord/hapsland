@@ -1,5 +1,4 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
-import type { NativeEditMetadata } from "@hapsland/native-observation/direct-event/observation"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
@@ -14,10 +13,8 @@ import {
 } from "@hapsland/native-observation/direct-event/observation"
 import { runPiHook } from "../pi/transport.ts"
 import { hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
-import type { ResidentEditPolicy } from "@hapsland/resident-transport/resident/protocol"
 import {
   readComposedEditPolicyEffect,
-  editFilePolicyRead,
   residentStartupLayer,
   ResidentUpdateNotice
 } from "@hapsland/resident-transport/resident/client"
@@ -111,39 +108,19 @@ const runClaudeNative = Effect.fn("Hook.runClaudeNative")(function* (
 ) {
   const { statePath, activityPath, userConfigPath, controlled } = context
   if (!options["composed-edit-hook"]) return {}
-  let editPolicy: ResidentEditPolicy | undefined
-  let metadata: NativeEditMetadata | undefined
   const callerCwd = hookCallerCwd(event)
-  const observation = yield* adaptClaudeDirectEvent(
+  const { observation, metadata, policy } = yield* adaptClaudeDirectEvent(
     event,
     {
       ...(userConfigPath === undefined ? {} : { userConfigPath }),
-      observeNative: (value) => {
-        metadata = value
-      },
-      capturePolicy: (root, advicee, path) =>
-        readComposedEditPolicyEffect(root, advicee, deadline, undefined, [path]).pipe(
-          Effect.map((read) => {
-            if (read.status === "policy") editPolicy = read.policy
-            return editFilePolicyRead(read)
-          })
-        )
+      capturePolicy: (root, advicee, path) => readComposedEditPolicyEffect(root, advicee, deadline, undefined, [path])
     },
     options["claude-version"]
   )
   if (observation === undefined)
     yield* dispatch.retireNativeEditPermits(event, "claude-code", undefined, options["claude-version"])
   return yield* dispatch
-    .runDirectBoundedHook(
-      observation,
-      controlled,
-      statePath,
-      activityPath,
-      userConfigPath,
-      editPolicy,
-      callerCwd,
-      metadata
-    )
+    .runDirectBoundedHook(observation, controlled, statePath, activityPath, userConfigPath, policy, callerCwd, metadata)
     .pipe(Effect.catch(() => Effect.succeed({})))
 })
 
