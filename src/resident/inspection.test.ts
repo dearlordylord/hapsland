@@ -553,6 +553,52 @@ describe("resident inspection capture", () => {
     expect(records.filter((record) => record.fact.kind === "evaluation-outcome")).toHaveLength(0)
   })
 
+  it("ends an edit whose preparation panics as unavailable, not as work a later lifetime lost", async () => {
+    const root = await makeGitFixture()
+    await put(root, "type.ts", "type OrderCount = number;\n")
+    await writeFile(
+      join(root, ".hapsland.jsonc"),
+      JSON.stringify({ version: 1, rules: connectDefaultRuleFixture(root), sessionInspection: true })
+    )
+    const diagnosed = nativeDeferred<void>()
+    const records: InspectionRecord[] = []
+    const server = await acquireResidentFixture(residentPaths(join(root, "runtime")), undefined, {
+      captureSource: () => Effect.die(new Error("synthetic preparation defect")),
+      inspectionPersistence: {
+        write: (record) =>
+          Effect.sync(() => {
+            records.push(record)
+            if (record.fact.kind === "diagnostic") diagnosed.resolve()
+          })
+      }
+    })
+    const activityPath = join(root, "activity")
+    const observation = await Effect.runPromise(adaptCodexDirectEvent(addEvent(root)))
+    if (!observation) throw new Error("missing observation")
+    const dispatch: ResidentReviewExecutionContext = {
+      statePath: join(root, "consent"),
+      activityPath,
+      userConfigPath: join(root, "absent-user"),
+      credential: null,
+      controlled: { answers: {} }
+    }
+    expect((await Effect.runPromise(server.admit(observation, dispatch))).status).toBe("accepted")
+    await Effect.runPromise(server.whenIdle())
+    await diagnosed.promise
+    expect(records.flatMap((record) => (record.fact.kind === "diagnostic" ? [record.fact.diagnostic] : []))).toEqual([
+      { stage: "preparation", code: "panic", args: { boundary: "review-preparation" } }
+    ])
+    const read = (lifetime: string) =>
+      readActivity({
+        statePath: activityPath,
+        root,
+        sessionId: observation.advicee.sessionId,
+        resident: { available: true, lifetime }
+      })
+    expect(read(server.lifetime)).toMatchObject({ kind: "unavailable", counts: { pending: 0, unavailable: 1 } })
+    expect(read("next-lifetime").counts).toMatchObject({ "restarted/lost": 0, unavailable: 1 })
+  })
+
   it("links a cached clear review to its captured original without inventing a second request", async () => {
     const root = await makeGitFixture()
     await put(root, "type.ts", "type OrderCount = number\n")
