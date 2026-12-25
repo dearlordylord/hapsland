@@ -1089,7 +1089,7 @@ def canonical_domainevent(
     case Canonical.PermitConsumed{v0} <> Nil{}: 11n <> v0 <> suffix
     case Canonical.PermitReleased{} <> Nil{}: 12n <> suffix
     case Canonical.PermitExpired{} <> Nil{}: 13n <> suffix
-    case Canonical.PermitsRetired{v0} <> Nil{}: 14n <> v0 <> suffix
+    case Canonical.PermitsRetired{v0} <> Nil{}: 14n <> list_nat([v0], suffix)
     case Canonical.PermitRoundClosed{v0} <> Nil{}: 15n <> v0 <> suffix
     case Canonical.RoundStarted{v0} <> Nil{}: 16n <> v0 <> suffix
     case Canonical.ObservationAdmitted{v0} <> Nil{}: 17n <> v0 <> suffix

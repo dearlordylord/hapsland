@@ -795,7 +795,7 @@ law stop_retires_abandoned_permits_for_settled_host:
     )
     == Canonical.Advanced{
       stop_state(Nil{}),
-      Canonical.EventEstablished{Canonical.PermitsRetired{1n}} <> Nil{}
+      Canonical.EventEstablished{Canonical.PermitsRetired{1n <> Nil{}}} <> Nil{}
     }
     : Canonical.Step
   }
@@ -816,7 +816,7 @@ law stop_keeps_permits_for_unsettled_host:
 law stop_retirement_with_no_permits_is_unchanged:
   {Canonical.step(stop_state(Nil{}), Canonical.RetireFinishPermits{1n, 1n, True{}, None{}}) ==
     Canonical.Advanced{stop_state(Nil{}),
-      Canonical.EventEstablished{Canonical.PermitsRetired{0n}} <> Nil{}} : Canonical.Step}
+      Canonical.EventEstablished{Canonical.PermitsRetired{Nil{}}} <> Nil{}} : Canonical.Step}
 
 law stop_retirement_rejects_other_lifetime:
   {
@@ -847,7 +847,7 @@ law stop_retires_every_pending_permit:
     )
     == Canonical.Advanced{
       turn_state(3n, Nil{}),
-      Canonical.EventEstablished{Canonical.PermitsRetired{2n}} <> Nil{}
+      Canonical.EventEstablished{Canonical.PermitsRetired{1n <> 2n <> Nil{}}} <> Nil{}
     }
     : Canonical.Step
   }
@@ -856,19 +856,26 @@ law interrupt_keeps_permit_started_after_cutoff:
   {Canonical.step(turn_state(3n, next_turn_permit()),
       Canonical.RetireFinishPermits{1n, 1n, True{}, interrupt_cutoff()}) ==
     Canonical.Advanced{turn_state(3n, next_turn_permit()),
-      Canonical.EventEstablished{Canonical.PermitsRetired{0n}} <> Nil{}} : Canonical.Step}
+      Canonical.EventEstablished{Canonical.PermitsRetired{Nil{}}} <> Nil{}} : Canonical.Step}
 
 law interrupt_keeps_permit_started_at_cutoff:
   {Canonical.step(stop_state(abandoned_permit()),
       Canonical.RetireFinishPermits{1n, 1n, True{}, Some{100n}}) ==
     Canonical.Advanced{stop_state(abandoned_permit()),
-      Canonical.EventEstablished{Canonical.PermitsRetired{0n}} <> Nil{}} : Canonical.Step}
+      Canonical.EventEstablished{Canonical.PermitsRetired{Nil{}}} <> Nil{}} : Canonical.Step}
 
 law interrupt_retires_only_the_interrupted_turn:
   {Canonical.step(turn_state(3n, both_turns_permits()),
       Canonical.RetireFinishPermits{1n, 1n, True{}, interrupt_cutoff()}) ==
     Canonical.Advanced{turn_state(3n, next_turn_permit()),
-      Canonical.EventEstablished{Canonical.PermitsRetired{1n}} <> Nil{}} : Canonical.Step}
+      Canonical.EventEstablished{Canonical.PermitsRetired{1n <> Nil{}}} <> Nil{}} : Canonical.Step}
+
+law interrupt_names_the_interrupted_permit_by_its_start:
+  {Canonical.step(turn_state(3n, List.append(&2, Admission.Permit, next_turn_permit(),
+        abandoned_permit())),
+      Canonical.RetireFinishPermits{1n, 1n, True{}, interrupt_cutoff()}) ==
+    Canonical.Advanced{turn_state(3n, next_turn_permit()),
+      Canonical.EventEstablished{Canonical.PermitsRetired{1n <> Nil{}}} <> Nil{}} : Canonical.Step}
 
 law interrupt_keeps_permits_for_other_advicees:
   {state_pending_permits(2n, advanced_state(Canonical.step(stop_state(abandoned_permit()),

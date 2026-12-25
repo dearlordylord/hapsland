@@ -384,7 +384,11 @@ export const CanonicalDomainEventSchema = Schema.suspend(() =>
       category: Schema.Literal("event"),
       kind: Schema.Union([Schema.Literal("permitReleased"), Schema.Literal("permitExpired")])
     }),
-    Schema.Struct({ category: Schema.Literal("event"), kind: Schema.Literal("permitsRetired"), count: Nat }),
+    Schema.Struct({
+      category: Schema.Literal("event"),
+      kind: Schema.Literal("permitsRetired"),
+      tokens: boundedArray(Nat, 2048)
+    }),
     Schema.Struct({ category: Schema.Literal("event"), kind: Schema.Literal("permitRoundClosed"), round: Nat }),
     Schema.Struct({ category: Schema.Literal("event"), kind: Schema.Literal("roundStarted"), id: Nat }),
     Schema.Struct({ category: Schema.Literal("event"), kind: Schema.Literal("observationAdmitted"), id: Nat }),

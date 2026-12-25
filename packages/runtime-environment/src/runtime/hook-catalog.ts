@@ -124,14 +124,17 @@ export const shortestCommandHookTimeoutMs = Math.min(
   ...Object.values(commandHooks).flatMap((hooks) => Object.values(hooks).map(commandHookTimeoutMs))
 )
 
-const runsSince = (hostVersion: string, since: string | undefined): boolean => {
-  if (since === undefined) return true
+/** Whether a `major.minor.patch` host version is `minimum` or later; any other version is not. */
+export const hostVersionAtLeast = (hostVersion: string, minimum: string): boolean => {
   if (!/^\d+\.\d+\.\d+$/.test(hostVersion)) return false
   const host = hostVersion.split(".").map(Number)
-  for (const [index, part] of since.split(".").map(Number).entries())
+  for (const [index, part] of minimum.split(".").map(Number).entries())
     if (host[index] !== part) return (host[index] ?? 0) > part
   return true
 }
+
+const runsSince = (hostVersion: string, since: string | undefined): boolean =>
+  since === undefined || hostVersionAtLeast(hostVersion, since)
 
 /** The events a host at `hostVersion` runs, so an installation registers no hook its host cannot run. */
 export const commandHookEvents = (runtime: keyof typeof commandHooks, hostVersion: string): CommandHookEvent[] => {

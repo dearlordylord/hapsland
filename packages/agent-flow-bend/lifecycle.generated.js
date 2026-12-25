@@ -408,6 +408,18 @@ function $Admission_unretired(_started_before_0, _permits_0) {
   }
 }
 
+function $Admission_retired_tokens_list(_started_before_0, _permits_0) {
+  if (_permits_0.$ === "Nil") {
+    return {$: "Nil"};
+  } else {
+    const _t_0 = _permits_0["head"];
+    const _token_0 = _t_0["token"];
+    const _started_0 = _t_0["started"];
+    const _rest_0 = _permits_0["tail"];
+    return $List_filter_put(_token_0, ($Admission_retired_tokens_list(_started_before_0, _rest_0)), ($Admission_retires(_started_before_0, _started_0)));
+  }
+}
+
 function $Admission_retire_pending(_state_0, _started_before_0) {
   const _partition_0 = _state_0["partition"];
   const _lifetime_0 = _state_0["lifetime"];
@@ -417,6 +429,11 @@ function $Admission_retire_pending(_state_0, _started_before_0) {
   const _next_token_0 = _state_0["next_token"];
   const _permits_0 = _state_0["permits"];
   return {$: "Admission.AdmissionState", "partition": _partition_0, "lifetime": _lifetime_0, "round": _round_0, "active": _active_0, "closed_at": _closed_at_0, "next_token": _next_token_0, "permits": ($Admission_unretired(_started_before_0, _permits_0))};
+}
+
+function $Admission_retired_tokens(_state_0, _started_before_0) {
+  const _permits_0 = _state_0["permits"];
+  return $Admission_retired_tokens_list(_started_before_0, _permits_0);
 }
 
 function $Admission_expire_due(_state_0, _token_0) {

@@ -322,7 +322,7 @@ type DomainEvent is Data:
   PermitConsumed{round: Nat}
   PermitReleased{}
   PermitExpired{}
-  PermitsRetired{count: Nat}
+  PermitsRetired{tokens: List<&2, Nat>}
   PermitRoundClosed{round: Nat}
   RoundStarted{id: Nat}
   ObservationAdmitted{id: Nat}
@@ -925,12 +925,12 @@ def expire_permit(+state: State, +partition: Nat, +lifetime: Nat,
 
 def retire_finish_permits_settled(+state: State, +partition: Nat,
     +started_before: Maybe<&2, Nat>, +admission: Admission.AdmissionState) -> Step:
-  +remaining = Admission.retire_pending(admission, started_before)
-  +retired = (Admission.pending_count(admission) - Admission.pending_count(remaining) : Nat)
-  Bool.pick(Step, Nat.is_eq(retired, 0n),
-    Advanced{state, EventEstablished{PermitsRetired{0n}} <> Nil{}},
-    Advanced{with_admission(state, partition, remaining),
-      EventEstablished{PermitsRetired{retired}} <> Nil{}})
+  +retired = Admission.retired_tokens(admission, started_before)
+  Advanced{
+    Bool.pick(State, List.is_empty(&2, Nat, retired), state,
+      with_admission(state, partition, Admission.retire_pending(admission, started_before))),
+    EventEstablished{PermitsRetired{retired}} <> Nil{}
+  }
 
 def retire_finish_permits_checked(+state: State, +partition: Nat, +lifetime: Nat,
     edits_settled: Bool, +started_before: Maybe<&2, Nat>,
