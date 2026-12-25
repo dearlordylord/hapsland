@@ -231,7 +231,7 @@ it.each(["codex", "claude"])(
     expect(JSON.parse(encoded)).toMatchObject({
       hookSpecificOutput: {
         hookEventName: "PostToolUse",
-        additionalContext: expect.stringContaining("Update this runtime")
+        additionalContext: expect.stringContaining("hapsland update")
       }
     })
   }
@@ -245,7 +245,7 @@ it("uses a background opportunity without creating a stop continuation for an up
   await run(["--composed-background-hook", "--composed-host=claude-code"])
   expect(ports.write).toHaveBeenCalledWith(
     expect.objectContaining({
-      hookSpecificOutput: expect.objectContaining({ additionalContext: expect.stringContaining("incompatible") })
+      hookSpecificOutput: expect.objectContaining({ additionalContext: expect.stringContaining("hapsland update") })
     }),
     expect.any(Number)
   )
@@ -260,7 +260,7 @@ it("renders Pi update guidance without inventing an advice delivery token", asyn
   const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true)
   await run(["--pi-hook"])
   const output = JSON.parse(String(stdout.mock.calls.at(-1)?.[0]))
-  expect(output).toEqual({ status: "update-required", text: expect.stringContaining("Update this runtime") })
+  expect(output).toEqual({ status: "update-required", text: expect.stringContaining("hapsland update") })
   expect(output).not.toHaveProperty("deliveryToken")
 })
 
@@ -302,13 +302,13 @@ it.each([
   if (kind === "block") {
     expect(output).toEqual({
       decision: "block",
-      reason: expect.stringMatching(/^denied\n\nHapsland hooks are incompatible/)
+      reason: expect.stringMatching(/^denied\n\nHapsland hooks are out of date/)
     })
   } else if (kind === "context") {
     expect(output).toEqual({
       hookSpecificOutput: {
         hookEventName: "PostToolUse",
-        additionalContext: expect.stringMatching(/^finding\n\nHapsland hooks are incompatible/)
+        additionalContext: expect.stringMatching(/^finding\n\nHapsland hooks are out of date/)
       }
     })
   } else if (kind === "system") {
@@ -316,7 +316,7 @@ it.each([
       systemMessage: "existing",
       hookSpecificOutput: {
         hookEventName: "PostToolUse",
-        additionalContext: expect.stringContaining("Update this runtime")
+        additionalContext: expect.stringContaining("hapsland update")
       }
     })
   } else {
