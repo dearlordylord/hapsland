@@ -37,12 +37,11 @@ vi.mock("@hapsland/resident-transport/resident/client", async () => {
     ResidentUpdateNotice,
     { readonly eligible: boolean; readonly record: Effect.Effect<void> }
   >()("hapsland/ResidentUpdateNotice") {}
-  return {
-    ResidentUpdateNotice,
-    residentStartupLayer: (await import("effect/Layer")).empty,
-    readComposedEditPolicyEffect: (...args: unknown[]) => ports.policy(...args)
-  }
+  return { ResidentUpdateNotice, residentStartupLayer: (await import("effect/Layer")).empty }
 })
+vi.mock("@hapsland/resident-transport/resident/edit-policy-read", () => ({
+  readComposedEditPolicyEffect: (...args: unknown[]) => ports.policy(...args)
+}))
 vi.mock("../../packages/hook-runtime/src/hooks/direct.ts", () => ({
   makeDirectHookDispatch: () => ({
     runDirectCodexHook: ports.codex,

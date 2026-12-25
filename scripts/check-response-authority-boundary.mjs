@@ -7,10 +7,11 @@ const root = resolve(import.meta.dirname, "..")
 const read = (path) => readFileSync(resolve(root, path), "utf8")
 const server = readResidentRuntimeSource(root)
 const client = read("packages/resident-transport/src/resident/client.ts")
+const editPolicyReader = read("packages/resident-transport/src/resident/edit-policy-read.ts")
 const canonical = read("packages/agent-flow-bend/Canonical.bend")
 const collection = read("packages/agent-flow-bend/CollectionState.bend")
 const joined = read("packages/resident-runtime/src/resident/state/joined-reviews.ts")
-for (const source of [server, client, canonical, collection]) {
+for (const source of [server, client, editPolicyReader, canonical, collection]) {
   assert.doesNotMatch(
     source,
     /TicketRecord|TicketUnit|TicketState|#tickets|#ticketUnits|ticketOpen|ticketStepUnit|ticketRetention/,
