@@ -4,7 +4,11 @@ import { writeFile } from "node:fs/promises"
 import { Effect, Scope, Exit } from "effect"
 import { expect, it } from "vitest"
 import { makeInspectionHttpServer } from "@hapsland/administration/inspection/http"
-import { inspectionSourceId, type InspectionRecord } from "@hapsland/inspection-records/inspection/contract"
+import {
+  INSPECTION_VERSION,
+  inspectionSourceId,
+  type InspectionRecord
+} from "@hapsland/inspection-records/inspection/contract"
 import { makeInspectionStorage } from "@hapsland/inspection-records/inspection/storage"
 import { acquireResidentFixture } from "../resident/runtime-fixture.ts"
 import { residentPaths } from "@hapsland/resident-transport/resident/paths"
@@ -35,7 +39,7 @@ it("disconnects a stalled public feed while real resident reviews and persistenc
   })
   // Saturation data is only transport load. Review/persistence evidence comes from the real resident below.
   const fill: InspectionRecord[] = Array.from({ length: 24 }, (_, index) => ({
-    version: 3,
+    version: INSPECTION_VERSION,
     source: {
       id: inspectionSourceId("/load/resident.sock", "load"),
       endpoint: "/load/resident.sock",

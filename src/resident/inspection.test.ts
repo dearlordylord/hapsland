@@ -8,11 +8,12 @@ import { writeFile } from "node:fs/promises"
 import { acquireResidentFixture } from "./runtime-fixture.ts"
 import { PENDING_ADVICE_EXPIRY_MS } from "@hapsland/resident-runtime/resident/collection"
 import { residentPaths } from "@hapsland/resident-transport/resident/paths"
-import { adaptCodexDirectEvent } from "@hapsland/native-observation/direct-event/adapter"
+import { adaptClaudeDirectEvent, adaptCodexDirectEvent } from "@hapsland/native-observation/direct-event/adapter"
 import { addEvent, makeGitFixture, put, advicee } from "@hapsland/build-tooling/test-support/test-fixtures"
 import { makeInspectionStorage } from "@hapsland/inspection-records/inspection/storage"
 import * as inspectionStorage from "@hapsland/inspection-records/inspection/storage"
 import { nativeDeferred } from "@hapsland/build-tooling/test-support/native-deferred"
+import { GRAPH_LIMIT_CEILINGS } from "@hapsland/canonical-policy/canonical/graph-limits"
 import type { ResidentReviewExecutionContext } from "@hapsland/resident-transport/resident/protocol"
 import type { InspectionRecord } from "@hapsland/inspection-records/inspection/contract"
 import { readActivity } from "@hapsland/activity-observation/activity/status"
@@ -586,7 +587,11 @@ describe("resident inspection capture", () => {
     await Effect.runPromise(server.whenIdle())
     await diagnosed.promise
     expect(records.flatMap((record) => (record.fact.kind === "diagnostic" ? [record.fact.diagnostic] : []))).toEqual([
-      { stage: "preparation", code: "panic", args: { boundary: "review-preparation" } }
+      {
+        stage: "preparation",
+        code: "panic",
+        args: { boundary: "review-preparation", step: "DirectEvent.captureCandidateRoot" }
+      }
     ])
     const read = (lifetime: string) =>
       readActivity({
@@ -597,6 +602,116 @@ describe("resident inspection capture", () => {
       })
     expect(read(server.lifetime)).toMatchObject({ kind: "unavailable", counts: { pending: 0, unavailable: 1 } })
     expect(read("next-lifetime").counts).toMatchObject({ "restarted/lost": 0, unavailable: 1 })
+  })
+
+  it("names the preparation step that panicked", async () => {
+    const root = await makeGitFixture()
+    await put(root, "selected.ts", "type Count = number;\n")
+    await writeFile(
+      join(root, ".hapsland.jsonc"),
+      JSON.stringify({ version: 1, rules: connectDefaultRuleFixture(root), sessionInspection: true })
+    )
+    const stored = nativeDeferred<void>()
+    const records: InspectionRecord[] = []
+    const server = await acquireResidentFixture(residentPaths(join(root, "runtime")), undefined, {
+      captureSource: () => Effect.die(new TypeError("capture defect")),
+      inspectionPersistence: {
+        write: (record) =>
+          Effect.sync(() => {
+            records.push(record)
+            if (record.fact.kind === "diagnostic") stored.resolve()
+          })
+      }
+    })
+    const observation = await Effect.runPromise(adaptCodexDirectEvent(addEvent(root, ["selected.ts"])))
+    if (!observation) throw new Error("missing observation")
+    await Effect.runPromise(
+      server.admit(observation, {
+        statePath: join(root, "consent"),
+        userConfigPath: join(root, "absent-user"),
+        credential: null,
+        controlled: { answers: {} }
+      })
+    )
+    await Effect.runPromise(server.whenIdle())
+    await stored.promise
+    expect(records.filter((record) => record.fact.kind === "diagnostic").map((record) => record.fact)).toEqual([
+      {
+        kind: "diagnostic",
+        path: "selected.ts",
+        candidatePosition: 0,
+        diagnostic: {
+          stage: "preparation",
+          code: "panic",
+          args: { boundary: "review-preparation", step: "DirectEvent.captureCandidateRoot" }
+        }
+      }
+    ])
+  })
+
+  it("ends a Claude Code new file whose first supporting type is deeper than the graph allows in named omissions", async () => {
+    const root = await makeGitFixture()
+    const levels = Array.from({ length: GRAPH_LIMIT_CEILINGS.depth }, (_, index) => `Level${index}`)
+    await put(
+      root,
+      "deep.ts",
+      [
+        `export interface Deep { next: ${levels[0]} }`,
+        ...levels.map((name, index) => `interface ${name} { next: ${levels[index + 1] ?? "string"} }`)
+      ].join("\n")
+    )
+    await put(root, "next.ts", "export interface Next { value: string }\n")
+    await writeFile(
+      join(root, ".hapsland.jsonc"),
+      JSON.stringify({ version: 1, rules: connectDefaultRuleFixture(root), sessionInspection: true })
+    )
+    const content =
+      'import type { Deep } from "./deep"\nimport type { Next } from "./next"\nexport interface Pair { deep: Deep; next: Next }\n'
+    const path = await put(root, "pair.test.ts", content)
+    const settled = nativeDeferred<void>()
+    const records: InspectionRecord[] = []
+    const server = await acquireResidentFixture(residentPaths(join(root, "runtime")), undefined, {
+      inspectionPersistence: {
+        write: (record) =>
+          Effect.sync(() => {
+            records.push(record)
+            if (record.fact.kind === "preparation-skipped" || record.fact.kind === "diagnostic") settled.resolve()
+          })
+      }
+    })
+    const observation = await Effect.runPromise(
+      adaptClaudeDirectEvent({
+        hook_event_name: "PostToolUse",
+        cwd: root,
+        session_id: "session",
+        tool_use_id: "tool-use",
+        tool_name: "Write",
+        tool_input: { file_path: path, content },
+        tool_response: { filePath: path, content, originalFile: null, userModified: false }
+      })
+    )
+    if (observation === undefined) throw new Error("missing observation")
+    expect(observation.candidates).toMatchObject([{ operation: "add", path: "pair.test.ts" }])
+    const response = await Effect.runPromise(
+      server.admit(observation, {
+        statePath: join(root, "consent"),
+        userConfigPath: join(root, "absent-user"),
+        credential: null,
+        controlled: { answers: {} }
+      })
+    )
+    expect(response.status).toBe("accepted")
+    await settled.promise
+    expect(records.filter((record) => record.fact.kind === "diagnostic").map((record) => record.fact)).toEqual([])
+    await vi.waitFor(
+      () =>
+        expect(
+          records.flatMap(({ fact }) =>
+            fact.kind === "preparation-omission" && fact.declaration === "Pair" ? [fact.reason] : []
+          )
+        ).toEqual(["no-applicable-rule", "missing-evidence"]),
+      { timeout: 10_000 }
+    )
   })
 
   it("links a cached clear review to its captured original without inventing a second request", async () => {

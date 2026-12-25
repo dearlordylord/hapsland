@@ -50,7 +50,7 @@ export type PreparationDiagnostic =
   | {
       readonly stage: "preparation"
       readonly code: "panic"
-      readonly args: { readonly boundary: "review-preparation" }
+      readonly args: { readonly boundary: "review-preparation"; readonly step: string }
     }
 
 export type MaterializationAdmission =
