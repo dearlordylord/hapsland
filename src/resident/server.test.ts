@@ -30,6 +30,7 @@ import {
   makeReviewGitFixture as makeGitFixture,
   put,
   stageFiles,
+  updateEvent,
   advicee
 } from "@hapsland/build-tooling/test-support/test-fixtures"
 import { configuredRules, connectDefaultRuleFixture } from "@hapsland/build-tooling/test-support/default-rules"
@@ -95,6 +96,37 @@ describe("virtual round quiescence", () => {
       expect(dispatch.userConfigPath).not.toBeNull()
       const captured = await Effect.runPromise(settings.capture(settingsSource(root, dispatch.userConfigPath!)))
       expect(captured.rules).toHaveLength(configuredRules.length)
+    }
+  })
+
+  it("records why preparation left an edit without a reviewable declaration", async () => {
+    const root = await makeGitFixture()
+    const call = 'describe("value", () => { it("runs twice", () => value()) })'
+    await put(
+      root,
+      "value.ts",
+      ["export interface Options { count: number }", "export function value(): number { return 1 }", call, ""].join(
+        "\n"
+      )
+    )
+    const observation = await Effect.runPromise(adaptCodexDirectEvent(updateEvent(root, "value.ts", [call])))
+    if (observation === undefined) throw new Error("missing fixture observation")
+    const activityPath = join(root, "activity")
+    const server = await acquireResidentFixture(residentPaths(join(root, "runtime")), () => performance.now())
+    try {
+      const dispatch = { ...findingDispatch(join(root, "consent")), activityPath }
+      expect((await Effect.runPromise(server.admit(observation, dispatch, true))).status).toBe("accepted")
+      await Effect.runPromise(server.whenIdle())
+      const activity = readActivity({
+        statePath: activityPath,
+        root,
+        sessionId: observation.advicee.sessionId,
+        resident: { available: true, lifetime: server.lifetime }
+      })
+      expect(activity.kind).toBe("incomplete")
+      expect(activity.incompleteReasons).toEqual({ "outside-declaration": 1 })
+    } finally {
+      await Effect.runPromise(server.close)
     }
   })
 

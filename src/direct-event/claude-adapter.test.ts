@@ -123,6 +123,117 @@ describe("Claude Code direct adapter", () => {
         .map((item) => (item.status === "ready" ? item.prepared.input.declaration.name : ""))
     ).toEqual(["A"])
   })
+  describe("names why an ordinary Edit in a large workspace reaches no review", () => {
+    const preparedEdit = async (original: string, oldString: string, newString: string) => {
+      const root = await makeGitFixture()
+      const path = join(root, "edited.ts")
+      await writeFile(path, original.replace(oldString, newString))
+      const event = {
+        ...base(root, path),
+        tool_input: { file_path: path, old_string: oldString, new_string: newString, replace_all: false },
+        tool_response: {
+          filePath: path,
+          oldString,
+          newString,
+          originalFile: original,
+          replaceAll: false,
+          userModified: false
+        }
+      }
+      const observation = await Effect.runPromise(adaptClaudeDirectEvent(event))
+      if (observation === undefined) throw new Error("fixture observation missing")
+      const prepared = await Effect.runPromise(
+        prepareObservation(observation, {
+          controlledWriter: true,
+          advicee: observation.advicee,
+          settings: { backend: DEFAULT_BACKEND, destination: DEFAULT_DESTINATION },
+          rules: configuredRules
+        })
+      )
+      return {
+        ready: prepared.outcomes.flatMap((item) =>
+          item.status === "ready" ? [item.prepared.input.declaration.name] : []
+        ),
+        failures: prepared.observation.outcomes.flatMap((item) =>
+          item.status === "observed" && item.analysis.status === "incomplete" ? item.analysis.failures : []
+        )
+      }
+    }
+
+    it("reviews a type edited in a file that imports types from a workspace package", async () => {
+      const original = [
+        'import type { Spell } from "@scope/catalog"',
+        "export interface Book {",
+        "  spells: ReadonlyArray<Spell>",
+        "}",
+        "export interface Slot {",
+        "  level: string",
+        "}",
+        ""
+      ].join("\n")
+      const result = await preparedEdit(original, "  level: string", "  level: number")
+      expect(result.ready).toEqual(["Slot"])
+      expect(result.failures.map((failure) => failure.reason)).not.toContain("import")
+      expect(result.failures.map((failure) => failure.reason)).not.toContain("ambiguous-update")
+    })
+
+    it("names the graph limit that refuses a function with too many related declarations", async () => {
+      const helpers = Array.from({ length: 17 }, (_, index) => `function helper${index}(): number { return ${index} }`)
+      const original = [
+        ...helpers,
+        "export function total(): number {",
+        `  return ${helpers.map((_, index) => `helper${index}()`).join(" + ")}`,
+        "}",
+        ""
+      ].join("\n")
+      const result = await preparedEdit(original, "  return helper0()", "  return 1 + helper0()")
+      expect(result.ready).toEqual([])
+      expect(result.failures).toContainEqual({ root: "total", reason: "reference-limit" })
+      expect(result.failures.map((failure) => failure.reason)).not.toContain("missing-evidence")
+    })
+
+    it("names a change outside every supported declaration", async () => {
+      const original = [
+        'import { run } from "./run"',
+        "export interface Options {",
+        "  count: number",
+        "}",
+        "export function value(): number {",
+        "  return 1",
+        "}",
+        'describe("value", () => {',
+        '  it("runs", () => run())',
+        "})",
+        ""
+      ].join("\n")
+      const result = await preparedEdit(original, '  it("runs", () => run())', '  it("runs twice", () => run())')
+      expect(result.ready).toEqual([])
+      expect(new Set(result.failures.map((failure) => failure.reason))).toEqual(new Set(["outside-declaration"]))
+    })
+
+    it("names a change that crosses a declaration boundary", async () => {
+      const original = [
+        "export interface Options {",
+        "  count: number",
+        "}",
+        "export function first(): number {",
+        "  return 1",
+        "}",
+        "export function second(): number {",
+        "  return 2",
+        "}",
+        ""
+      ].join("\n")
+      const result = await preparedEdit(
+        original,
+        "  return 1\n}\nexport function second(): number {\n  return 2",
+        "  return 10\n}\nexport function second(): number {\n  return 20"
+      )
+      expect(result.ready).toEqual([])
+      expect(new Set(result.failures.map((failure) => failure.reason))).toEqual(new Set(["crosses-declaration"]))
+    })
+  })
+
   it("bounds replace_all attribution before materializing frequent-token hunks", async () => {
     const root = await makeGitFixture()
     const path = join(root, "many.ts")
