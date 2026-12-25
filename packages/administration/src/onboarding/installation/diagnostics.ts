@@ -6,7 +6,30 @@ import * as Redacted from "effect/Redacted"
 import { discoverWorkingTreeRoot } from "@hapsland/native-observation/repository/root"
 import { loadReviewSettings } from "@hapsland/review-definition/runtime/review-config"
 import { resolveCredential } from "@hapsland/credential-storage/credentials/owner"
-import { fileSelectionReadiness } from "../../status/readiness.ts"
+import type { UnreadableRuleFile } from "@hapsland/review-definition/rules/loader"
+import {
+  fileSelectionReadiness,
+  UNREADABLE_RULE_ACTION,
+  unreadableConfiguredRules,
+  unreadableRuleLine
+} from "../../status/readiness.ts"
+
+const unreadableRulesCheck = (rules: ReadonlyArray<UnreadableRuleFile>): DoctorCheck => ({
+  stage: "rule-files",
+  status: "missing",
+  observed: rules.map(unreadableRuleLine).join("; "),
+  action: `${UNREADABLE_RULE_ACTION}, then rerun doctor`
+})
+
+export const doctorRuleFileChecks = Effect.fn("Cli.doctorRuleFileChecks")(function* (
+  cwd: string,
+  userConfigPath: string | undefined
+) {
+  const root = yield* discoverWorkingTreeRoot(cwd).pipe(Effect.result)
+  if (root._tag === "Failure") return []
+  const rules = yield* unreadableConfiguredRules(root.success, userConfigPath)
+  return rules.length === 0 ? [] : [unreadableRulesCheck(rules)]
+})
 
 export const doctorRepositoryChecks = Effect.fn("Cli.doctorRepositoryChecks")(function* (
   cwd: string,
@@ -42,13 +65,17 @@ export const doctorRepositoryChecks = Effect.fn("Cli.doctorRepositoryChecks")(fu
     userConfigPath === undefined ? {} : { userConfigPath }
   ).pipe(Effect.result)
   if (settingsResult._tag === "Failure") {
+    const unreadableRules = yield* unreadableConfiguredRules(rootResult.success, userConfigPath)
     return {
-      repository: {
-        stage: "file-selection",
-        status: "conflict",
-        observed: "review configuration is invalid",
-        action: "repair the reported review configuration, then rerun doctor"
-      } satisfies DoctorCheck,
+      repository:
+        unreadableRules.length > 0
+          ? unreadableRulesCheck(unreadableRules)
+          : ({
+              stage: "file-selection",
+              status: "conflict",
+              observed: "review configuration is invalid",
+              action: "repair the reported review configuration, then rerun doctor"
+            } satisfies DoctorCheck),
       credential: {
         stage: "credential-accessibility",
         status: "unknown",

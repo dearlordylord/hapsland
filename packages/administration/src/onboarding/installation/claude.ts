@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect"
 import { type InstallationOperation, installationReinstall, installationDigest } from "./request.ts"
+import { doctorRuleFileChecks } from "./diagnostics.ts"
 
 const claudeInstallationRequest = (operation: Extract<InstallationOperation, { host: "claude" }>) => {
   return {
@@ -14,11 +15,16 @@ const claudeInstallationRequest = (operation: Extract<InstallationOperation, { h
 }
 
 export const dispatchClaudeInstallation = Effect.fn("Cli.dispatchClaudeInstallation")(function* (
-  operation: Extract<InstallationOperation, { host: "claude" }>
+  operation: Extract<InstallationOperation, { host: "claude" }>,
+  userConfigPath: string | undefined
 ) {
   if (operation.operation === "doctor") {
     const { diagnoseClaudeIntegration } = yield* Effect.promise(() => import("../claude-doctor.ts"))
-    return yield* diagnoseClaudeIntegration({ ...claudeInstallationRequest(operation), cwd: operation.cwd })
+    return yield* diagnoseClaudeIntegration({
+      ...claudeInstallationRequest(operation),
+      cwd: operation.cwd,
+      ruleFileChecks: yield* doctorRuleFileChecks(operation.cwd, userConfigPath)
+    })
   }
   const {
     previewClaudeInstallation,

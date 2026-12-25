@@ -2,7 +2,7 @@ import { bunExecutable } from "@hapsland/runtime-environment/runtime/bun-runtime
 import { createInstallationPackageFixture } from "@hapsland/build-tooling/test-support/installation-package"
 import { ConfigProvider, Effect } from "effect"
 import { it as effectIt } from "@effect/vitest"
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { execFileSync, spawnSync } from "../../scripts/test-harness/process.mjs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -341,5 +341,63 @@ else console.log('{"version":1,"status":"available"}');
         expect.objectContaining({ stage: "configuration-ownership", status: "conflict" })
       ])
     })
+  })
+})
+
+const hostVersionScripts = {
+  claude: "#!/bin/sh\nprintf '2.1.357 (Claude Code)\\n'\n",
+  codex:
+    "#!/bin/sh\nif [ \"$1\" = features ]; then printf 'hooks stable true\\n'; exit 0; fi\nprintf 'codex-cli 0.155.1\\n'\n",
+  pi: "#!/bin/sh\nprintf '0.70.2\\n'\n"
+} as const
+
+describe("configured rule files", () => {
+  it.each(["claude", "codex", "pi"] as const)("%s doctor names each one it cannot read", (host) => {
+    const root = mkdtempSync(join(tmpdir(), "doctor-rules-"))
+    roots.push(root)
+    const repository = join(root, "repository")
+    execFileSync("git", ["init", "--quiet", "--initial-branch=master", repository])
+    const home = join(root, "home")
+    const defaults = join(home, ".config", "hapsland", "rules", "defaults")
+    mkdirSync(defaults, { recursive: true })
+    const missing = join(defaults, "split_correlations.json")
+    const unreadable = join(defaults, "absence_confusion.json")
+    mkdirSync(unreadable)
+    writeFileSync(
+      join(home, ".config", "hapsland", "config.jsonc"),
+      JSON.stringify({ version: 1, rules: [missing, unreadable] })
+    )
+    const executable = join(root, host)
+    writeFileSync(executable, hostVersionScripts[host], { mode: 0o700 })
+    const doctor = spawnSync(bunExecutable(), ["--no-env-file", "packages/cli-entry/src/cli.ts", "--doctor"], {
+      cwd: process.cwd(),
+      input: JSON.stringify({
+        version: 1,
+        operation: "doctor",
+        cwd: repository,
+        host,
+        [`${host}Home`]: join(root, `${host}-home`),
+        [`${host}Executable`]: executable
+      }),
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HOME: home,
+        XDG_CONFIG_HOME: undefined,
+        XDG_STATE_HOME: undefined,
+        REVIEW_USER_CONFIG_PATH: undefined,
+        CLAUDE_CONFIG_DIR: undefined,
+        REVIEW_RESIDENT_DIR: join(root, "runtime"),
+        REVIEW_INSTALL_RUNTIME: bunExecutable(),
+        REVIEW_INSTALL_ENTRYPOINT: createInstallationPackageFixture(root)
+      }
+    })
+    expect(doctor.status, doctor.stderr).toBe(0)
+    const result = JSON.parse(doctor.stdout) as { status: string; checks: Array<DoctorCheck> }
+    expect(result.status).toBe("not-ready")
+    const ruleFiles = result.checks.find((check) => check.stage === "rule-files")
+    expect(ruleFiles).toMatchObject({ status: "missing", action: expect.stringContaining("restore") })
+    expect(ruleFiles?.observed).toEqual(expect.stringContaining(`rule file missing: ${missing}`))
+    expect(ruleFiles?.observed).toEqual(expect.stringContaining(`rule file unreadable: ${unreadable}`))
   })
 })

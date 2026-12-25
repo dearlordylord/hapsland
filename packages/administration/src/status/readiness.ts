@@ -1,4 +1,7 @@
+import * as Effect from "effect/Effect"
 import { selectFile } from "@hapsland/runtime-inputs/configuration/decision"
+import { loadConfiguration } from "@hapsland/runtime-inputs/configuration/load"
+import { unreadableRuleFiles, type UnreadableRuleFile } from "@hapsland/review-definition/rules/loader"
 import { type ReviewSettings } from "@hapsland/review-definition/runtime/review-config"
 
 export const fileSelectionReadiness = (settings: ReviewSettings) => {
@@ -19,3 +22,19 @@ export const fileSelectionReadiness = (settings: ReviewSettings) => {
           : "effective file settings loaded"
   }
 }
+
+export const unreadableConfiguredRules = Effect.fn("Readiness.unreadableConfiguredRules")(function* (
+  root: string,
+  userConfigPath: string | undefined
+) {
+  const capture = yield* loadConfiguration(root, userConfigPath === undefined ? {} : { userConfigPath }).pipe(
+    Effect.result
+  )
+  return capture._tag === "Success" ? yield* unreadableRuleFiles(capture.success.policy.layers) : []
+})
+
+export const unreadableRuleLine = (rule: UnreadableRuleFile): string =>
+  `rule file ${rule.problem}: ${rule.path} (${rule.field} in ${rule.source})`
+
+export const UNREADABLE_RULE_ACTION =
+  "restore each rule file, or remove its entry from rules in the configuration that names it"
