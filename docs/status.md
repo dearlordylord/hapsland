@@ -37,6 +37,13 @@ does not prompt, repair configuration, launch the resident, read source, or call
 Host trust and saved-credential accessibility are `unknown` when no time-limited,
 nonprompting query exists. Every non-ready stage includes one action in `nextSteps`.
 
+A configured rule file that does not exist or cannot be read makes the review
+configuration invalid. Doctor for Claude Code, Codex and Pi then reports a
+`rule-files` check that names every such file, the configuration entry that
+lists it, and the next step: restore the file or remove that entry. Status
+lists the same files in `readiness.unreadableRules`, and its human output prints
+one line per file.
+
 The production hooks and resident record immutable, source-free activity
 markers for each observed event. Session, child, repository, event, and semantic unit
 identities are hashed before persistence. At most 256 events and 72 current semantic
