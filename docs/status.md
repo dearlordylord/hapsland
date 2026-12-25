@@ -106,6 +106,14 @@ available, the edit is recorded as `edit-policy-unavailable` with one reason, an
 
 <!-- edit-policy-refusals:end -->
 
+When preparation ends an event as `incomplete`, `activity.incompleteReasons` counts that
+event once under each source-free preparation reason, and human output prints them on an
+`incomplete:` line. These are the reasons the inspection journal records as omissions or
+diagnostics, for example `outside-declaration` or `reference-limit`. Other `incomplete`
+events carry no preparation reason: an admission that arrived after its round closed, work
+the resident discarded, an evaluation whose admission became stale, and the edit-policy
+refusals that `activity.editPolicyRefusals` counts.
+
 The pre-edit window and the hook's answer deadline both follow the installed host
 timeout; [TS-005a](typescript-decision-boundary-ledger.md#ts-005a--compare-the-pre-edit-window-in-bend)
 gives their values.
@@ -154,6 +162,16 @@ source is not captured. This preserves the bounded
 [complete multi-root review remains research #247](https://github.com/dearlordylord/hapsland/issues/247).
 
 ## Opt-in local inspection
+
+An Update span that no single declaration owns records why. `outside-declaration`
+means it touches no supported type or function: imports, comments, top-level test calls,
+constants or classes. `crosses-declaration` means it extends past one declaration, for
+example an edit that rewrites the end of one function and the start of the next.
+`ambiguous-update` means an empty deletion, more than one equally small enclosing
+declaration, or no verified span for the captured source. A language can name its own
+reason instead; Go records `constant-only-demand-gap` for constant-only edits. A declaration whose related-code graph exceeds a [graph limit](configuration.md)
+records `reference-limit`; `missing-evidence` means related code could not be read or
+resolved, including when review proceeds with partial evidence.
 
 Function preparation distinguishes edited overload groups (`function-overload`),
 unsupported callable forms (`unsupported-callable`), unavailable extraction

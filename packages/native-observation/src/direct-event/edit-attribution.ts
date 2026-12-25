@@ -28,7 +28,12 @@ export type SelectedRoot = Pick<SupportedRootDeclaration, "path" | "kind" | "nam
 export type AmbiguousSpan = {
   readonly path: string
   readonly location: PostEditLocation
-  readonly reason: "ambiguous-attribution"
+  /**
+   * `outside-declaration`: the span touches no supported root (imports, comments, other
+   * top-level statements). `crosses-declaration`: it touches a root without lying inside one.
+   * `ambiguous-attribution`: an empty deletion, or more than one equally small enclosing root.
+   */
+  readonly reason: "ambiguous-attribution" | "outside-declaration" | "crosses-declaration"
 }
 export type RootSelection = {
   readonly selected: ReadonlyArray<SelectedRoot>
@@ -93,8 +98,8 @@ const declarationIdentities = (roots: ReadonlyArray<RootBounds>): ReadonlyMap<st
   }
   return identities
 }
-const ambiguousSpan = (path: string, location: PostEditLocation): AmbiguousSpan =>
-  Object.freeze({ path, location: frozenLocation(location), reason: "ambiguous-attribution" })
+const ambiguousSpan = (path: string, location: PostEditLocation, reason: AmbiguousSpan["reason"]): AmbiguousSpan =>
+  Object.freeze({ path, location: frozenLocation(location), reason })
 const selectedDeclaration = (declaration: SupportedRootDeclaration): SelectedRoot =>
   Object.freeze({
     path: declaration.path,
@@ -131,6 +136,19 @@ const uniqueEnclosedDeclaration = (
   const next = enclosing[1]
   return next === undefined || boundsWidth(next) > boundsWidth(smallest) ? smallest.declaration : undefined
 }
+const unattributedReason = (
+  snapshot: PostEditSnapshot,
+  roots: ReadonlyArray<RootBounds>,
+  bounds: readonly [number, number]
+): AmbiguousSpan["reason"] => {
+  const contentEnd = hunkContentEnd(snapshot.source, bounds)
+  if (bounds[0] === contentEnd) return "ambiguous-attribution"
+  const touched = roots.filter(({ bounds: root }) => root[0] < contentEnd && bounds[0] < root[1])
+  if (touched.length === 0) return "outside-declaration"
+  return touched.some(({ bounds: root }) => root[0] <= bounds[0] && contentEnd <= root[1])
+    ? "ambiguous-attribution"
+    : "crosses-declaration"
+}
 /** Select uniquely enclosed roots from verified coordinates only. Invalid facts fail closed. */
 export const selectEditedRoots = (
   snapshot: PostEditSnapshot,
@@ -149,7 +167,7 @@ export const selectEditedRoots = (
   if (snapshot.operation === "add") {
     for (const { declaration } of roots) {
       if (identities.get(declarationKey(declaration)) === 1) select(declaration)
-      else ambiguous.push(ambiguousSpan(snapshot.path, declaration.location))
+      else ambiguous.push(ambiguousSpan(snapshot.path, declaration.location, "ambiguous-attribution"))
     }
   } else {
     for (const hunk of patchHunks) {
@@ -162,7 +180,7 @@ export const selectEditedRoots = (
           defining.some((span) => span !== undefined && span[0] < bounds[1] && bounds[0] < span[1])
         )
           select(declaration)
-      } else ambiguous.push(ambiguousSpan(snapshot.path, hunk.location))
+      } else ambiguous.push(ambiguousSpan(snapshot.path, hunk.location, unattributedReason(snapshot, roots, bounds)))
     }
   }
   return Object.freeze({ selected: Object.freeze([...selected.values()]), ambiguous: Object.freeze(ambiguous) })

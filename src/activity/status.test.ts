@@ -490,6 +490,43 @@ it("counts findings that expired before delivery once per unit without adding ev
   )
 })
 
+it("counts each incomplete event once under every preparation reason that ended it", () => {
+  const statePath = makeRoot()
+  const root = "/synthetic/repository"
+  const options = { statePath, root, lifetime: "resident", stage: "incomplete" as const }
+  recordActivity({
+    ...options,
+    advicee: advicee("omissions", "type-edit"),
+    incompleteReasons: ["import", "outside-declaration", "outside-declaration"],
+    now: 1
+  })
+  recordActivity({
+    ...options,
+    advicee: advicee("omissions", "large-function"),
+    incompleteReasons: ["reference-limit"],
+    now: 2
+  })
+  recordActivity({
+    ...options,
+    advicee: advicee("omissions", "test-call"),
+    incompleteReasons: ["outside-declaration"],
+    now: 3
+  })
+  recordActivity({ ...options, advicee: advicee("omissions", "discarded"), now: 4 })
+  recordActivity({ ...options, advicee: advicee("omissions", "reviewed"), stage: "clear", now: 5 })
+  const status = readActivity({
+    statePath,
+    root,
+    sessionId: "omissions",
+    resident: { available: true, lifetime: "resident" }
+  })
+  expect(status.counts.incomplete).toBe(4)
+  expect(status.incompleteReasons).toEqual({ import: 1, "outside-declaration": 2, "reference-limit": 1 })
+  expect(formatActivityHuman("omissions", status)).toContain(
+    "incomplete: import=1, outside-declaration=2, reference-limit=1\n"
+  )
+})
+
 it("counts each event without a pre-edit policy once by its latest reason", () => {
   const statePath = makeRoot()
   const root = "/synthetic/repository"

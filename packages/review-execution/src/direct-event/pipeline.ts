@@ -334,12 +334,17 @@ const resolveSelectedUnits = Effect.fn("DirectEvent.resolveSelectedUnits")(funct
       continue
     }
     frame.selectedCount.value += 1
-    const unit = yield* resolveGraphUnit(path, captured, root.name, graphResolutionOptions(frame, path))
-    if (unit === undefined) {
-      graphFailures.push({ root: root.name, reason: missingGraphRootReason(analysis, root.name) })
+    const resolution = yield* resolveGraphUnit(path, captured, root.name, graphResolutionOptions(frame, path))
+    if (resolution.status === "refused") {
+      graphFailures.push({
+        root: root.name,
+        // The legacy type analysis can name a reference limit that the graph saw only as missing evidence.
+        reason:
+          resolution.reason === "missing-evidence" ? missingGraphRootReason(analysis, root.name) : resolution.reason
+      })
     } else {
-      units.push(unit)
-      if (unitHasOmissions(unit)) graphFailures.push({ root: root.name, reason: "missing-evidence" })
+      units.push(resolution.unit)
+      if (unitHasOmissions(resolution.unit)) graphFailures.push({ root: root.name, reason: "missing-evidence" })
     }
   }
   return { units, graphFailures }
@@ -533,6 +538,27 @@ const candidatePostEditHunks = (
         ? []
         : undefined
 }
+type UnattributedEditReason = "ambiguous-update" | "outside-declaration" | "crosses-declaration"
+/** Failure reasons for update spans no root owns; empty when every span was attributed. */
+const unattributedEditReasons = (
+  path: string,
+  source: string,
+  spans: ReturnType<typeof selectEditedRoots>["ambiguous"]
+): ReadonlyArray<AnalysisFailure["reason"]> => {
+  if (spans.length === 0) return []
+  const languageReason = languageForPath(path)?.unselectedTypeEditReason?.(
+    source,
+    spans.map((span) => span.location)
+  )
+  if (languageReason !== undefined) return [languageReason]
+  return [
+    ...new Set(
+      spans.map(
+        (span): UnattributedEditReason => (span.reason === "ambiguous-attribution" ? "ambiguous-update" : span.reason)
+      )
+    )
+  ]
+}
 const selectCandidateRoots = (
   observation: PreparationObservation,
   candidate: { readonly operation: "add" | "update" },
@@ -542,7 +568,7 @@ const selectCandidateRoots = (
   analyses: readonly UnitAnalysis[]
 ) => {
   const hunks = candidatePostEditHunks(observation, candidate, path, captured)
-  if (hunks === undefined) return { selected: [] as UnitAnalysis[], ambiguous: true }
+  if (hunks === undefined) return { selected: [] as UnitAnalysis[], unattributed: ["ambiguous-update"] as const }
   const declarations = candidateDeclarations.flatMap(({ artifact, location, selectionLocations }) =>
     artifact.kind === "constant-group"
       ? []
@@ -568,15 +594,10 @@ const selectCandidateRoots = (
         const root = analysisRoot(item)
         return roots.has(`${root.kind}:${root.name}`)
       }),
-      ambiguous: attribution.ambiguous.length > 0,
-      ambiguousReason:
-        languageForPath(path)?.unselectedTypeEditReason?.(
-          captured.text,
-          attribution.ambiguous.map((span) => span.location)
-        ) ?? ("ambiguous-update" as const)
+      unattributed: unattributedEditReasons(path, captured.text, attribution.ambiguous)
     }
   } catch {
-    return { selected: [] as UnitAnalysis[], ambiguous: true }
+    return { selected: [] as UnitAnalysis[], unattributed: ["ambiguous-update"] as const }
   }
 }
 
@@ -642,14 +663,18 @@ const selectCapturedCandidate = (
         (line < location.end.line || (line === location.end.line && location.end.column > 1))
     )
     for (const declaration of matching) roots.add(declaration.artifact.id)
-    if (matching.length !== 1) return { selected: [] as UnitAnalysis[], ambiguous: matching.length > 1 }
+    if (matching.length !== 1)
+      return {
+        selected: [] as UnitAnalysis[],
+        unattributed: matching.length > 1 ? (["ambiguous-update"] as const) : []
+      }
     const selected = matching[0]!
-    return { selected: analyses.filter((item) => analysisRoot(item).id === selected.artifact.id), ambiguous: false }
+    return { selected: analyses.filter((item) => analysisRoot(item).id === selected.artifact.id), unattributed: [] }
   }
   if (frozen !== undefined)
-    return { selected: analyses.filter((item) => frozen.has(analysisRoot(item).name)), ambiguous: false }
+    return { selected: analyses.filter((item) => frozen.has(analysisRoot(item).name)), unattributed: [] }
   if (!isGraphInputContract(frame.contract) || candidateDeclarations.length === 0)
-    return { selected: [] as UnitAnalysis[], ambiguous: false }
+    return { selected: [] as UnitAnalysis[], unattributed: [] }
   return selectCandidateRoots(
     frame.observation,
     { operation: candidateOperation },
@@ -758,14 +783,7 @@ const resolveCapturedCandidate = Effect.fn("DirectEvent.resolveCapturedCandidate
         ? extractionFailures(analysis)
         : []),
     ...graphFailures,
-    ...(selection.ambiguous
-      ? [
-          {
-            root: undefined,
-            reason: "ambiguousReason" in selection ? selection.ambiguousReason : ("ambiguous-update" as const)
-          }
-        ]
-      : [])
+    ...selection.unattributed.map((reason) => ({ root: undefined, reason }))
   ]
   return { units, failures, candidateDeclarations }
 })

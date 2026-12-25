@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { vi } from "vitest"
-import { makeGitFixture, put, addEvent } from "@hapsland/build-tooling/test-support/test-fixtures"
+import { makeGitFixture, put, addEvent, graphUnit } from "@hapsland/build-tooling/test-support/test-fixtures"
 import { adaptCodexDirectEvent } from "@hapsland/native-observation/direct-event/adapter"
 import { captureStable } from "@hapsland/native-observation/direct-event/capture"
 import { resolveGraphUnit } from "@hapsland/source-analysis/direct-event/graph-resolver"
@@ -59,11 +59,13 @@ describe("checked local graph budget authority", () => {
         if (!selected) throw new Error("root not selected")
         const capture = yield* captureStable(root, selected, {}, observation.rootIdentity)
         if (capture.status !== "captured") throw new Error("root not captured")
-        const unit = yield* resolveGraphUnit("root.ts", capture.capture, "Root", {
-          root,
-          rootIdentity: observation.rootIdentity,
-          policy: DEFAULT_DIRECT_FILE_POLICY
-        })
+        const unit = graphUnit(
+          yield* resolveGraphUnit("root.ts", capture.capture, "Root", {
+            root,
+            rootIdentity: observation.rootIdentity,
+            policy: DEFAULT_DIRECT_FILE_POLICY
+          })
+        )
         expect(unit).toBeDefined()
         const references = unit!.root.references
         expect(references.filter((ref) => ref.kind === "expanded")).toHaveLength(15)
@@ -83,12 +85,14 @@ describe("checked local graph budget authority", () => {
       const captureResult = yield* captureStable(root, selected, {}, observation.rootIdentity)
       if (captureResult.status !== "captured") throw new Error("root capture failed")
       const capture = captureResult.capture
-      const unit = yield* resolveGraphUnit("a.ts", capture, "A", {
-        root,
-        rootIdentity: observation.rootIdentity,
-        policy: DEFAULT_DIRECT_FILE_POLICY,
-        limits: { ...GRAPH_LIMIT_CEILINGS, sourceBytes: 1 }
-      })
+      const unit = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "A", {
+          root,
+          rootIdentity: observation.rootIdentity,
+          policy: DEFAULT_DIRECT_FILE_POLICY,
+          limits: { ...GRAPH_LIMIT_CEILINGS, sourceBytes: 1 }
+        })
+      )
       expect(unit).toBeUndefined()
     })
   )
@@ -116,7 +120,7 @@ describe("checked local graph budget authority", () => {
       gate.denyAtLocalWork = 1
       try {
         const denied = yield* resolveGraphUnit("a.ts", capture, "A", context)
-        expect(denied).toBeUndefined()
+        expect(denied).toEqual({ status: "refused", reason: "reference-limit" })
         expect(gate.observedWork.length).toBeGreaterThan(0)
         expect(gate.observedWork.every((work) => work === 1)).toBe(true)
       } finally {
@@ -124,7 +128,7 @@ describe("checked local graph budget authority", () => {
         gate.observedWork.length = 0
         gate.observedDepth.length = 0
       }
-      const allowed = yield* resolveGraphUnit("a.ts", capture, "A", context)
+      const allowed = graphUnit(yield* resolveGraphUnit("a.ts", capture, "A", context))
       expect(allowed?.root.references[0]?.kind).toBe("expanded")
       expect(gate.observedWork).toContain(2)
     })
@@ -158,7 +162,7 @@ describe("checked local graph budget authority", () => {
             }
           }
         })
-        expect(denied).toBeUndefined()
+        expect(denied).toEqual({ status: "refused", reason: "reference-limit" })
         expect(gate.observedDepth.length).toBeGreaterThan(0)
         expect(gate.observedDepth.every((depth) => depth === 1)).toBe(true)
         expect(reads).toEqual([])
@@ -193,12 +197,14 @@ describe("checked local graph budget authority", () => {
       if (selected === undefined) throw new Error("root was not eligible")
       const captureResult = yield* captureStable(root, selected, {}, observation.rootIdentity)
       if (captureResult.status !== "captured") throw new Error("root capture failed")
-      const unit = yield* resolveGraphUnit("a.ts", captureResult.capture, "A", {
-        root,
-        rootIdentity: observation.rootIdentity,
-        policy: DEFAULT_DIRECT_FILE_POLICY,
-        limits: { ...GRAPH_LIMIT_CEILINGS, depth: 3 }
-      })
+      const unit = graphUnit(
+        yield* resolveGraphUnit("a.ts", captureResult.capture, "A", {
+          root,
+          rootIdentity: observation.rootIdentity,
+          policy: DEFAULT_DIRECT_FILE_POLICY,
+          limits: { ...GRAPH_LIMIT_CEILINGS, depth: 3 }
+        })
+      )
       expect(unit?.root.references.map(({ kind, site }) => [site.symbol, kind])).toEqual([
         ["Deep", "omitted"],
         ["Next", "expanded"]
@@ -220,33 +226,35 @@ describe("checked local graph budget authority", () => {
       const capture = captureResult.capture
       const reads: string[] = []
       gate.measuredCaptures.length = 0
-      const result = yield* resolveGraphUnit("a.ts", capture, "A", {
-        root,
-        rootIdentity: observation.rootIdentity,
-        policy: DEFAULT_DIRECT_FILE_POLICY,
-        limits: { ...GRAPH_LIMIT_CEILINGS, sourceBytes: 80 },
-        captureHooks: {
-          sourceRead: (path) => {
-            reads.push(path)
-          }
-        },
-        captureSource: ((...args: Parameters<typeof captureStable>) =>
-          Effect.gen(function* () {
-            // Fixture-only capture deliberately bypasses the native configured cap
-            // so this test can exercise Bend's measured-overlimit decision.
-            const result = yield* captureStable(args[0], args[1], args[2], args[3])
-            if (result.status === "unavailable") return result
-            return {
-              status: "captured",
-              capture: {
-                ...result.capture,
-                get text(): string {
-                  throw new Error("oversized source was parsed")
+      const result = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "A", {
+          root,
+          rootIdentity: observation.rootIdentity,
+          policy: DEFAULT_DIRECT_FILE_POLICY,
+          limits: { ...GRAPH_LIMIT_CEILINGS, sourceBytes: 80 },
+          captureHooks: {
+            sourceRead: (path) => {
+              reads.push(path)
+            }
+          },
+          captureSource: ((...args: Parameters<typeof captureStable>) =>
+            Effect.gen(function* () {
+              // Fixture-only capture deliberately bypasses the native configured cap
+              // so this test can exercise Bend's measured-overlimit decision.
+              const result = yield* captureStable(args[0], args[1], args[2], args[3])
+              if (result.status === "unavailable") return result
+              return {
+                status: "captured",
+                capture: {
+                  ...result.capture,
+                  get text(): string {
+                    throw new Error("oversized source was parsed")
+                  }
                 }
               }
-            }
-          })) as typeof captureStable
-      })
+            })) as typeof captureStable
+        })
+      )
       expect(result?.root.references[0]).toMatchObject({ kind: "omitted" })
       expect(reads).toEqual(["b.ts", "b.ts"])
       expect(gate.measuredCaptures).toEqual([{ sourceBytes: 127, reason: "ReadLimit" }])
