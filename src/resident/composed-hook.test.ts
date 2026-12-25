@@ -109,6 +109,76 @@ it.effect("counts startup elapsed time against the unchanged absolute Stop budge
   })
 )
 
+it.effect.each([
+  { kind: "before-edit", hostTimeoutMs: 15_000, answerBy: 14_500 },
+  { kind: "before-edit", hostTimeoutMs: 7_000, answerBy: 6_500 },
+  { kind: "before-edit", hostTimeoutMs: undefined, answerBy: 3_500 },
+  { kind: "stop", hostTimeoutMs: 5_000, answerBy: 5_200 },
+  { kind: "prompt", hostTimeoutMs: 4_000, answerBy: 3_500 },
+  { kind: "interrupt", hostTimeoutMs: 5_000, answerBy: 5_000 }
+] as const)(
+  "answers a $kind hook with host timeout $hostTimeoutMs by its deadline",
+  ({ kind, hostTimeoutMs, answerBy }) =>
+    Effect.gen(function* () {
+      const deadlines: Array<number> = []
+      yield* runComposedHookEffect({
+        ...input("stop"),
+        kind,
+        ...(hostTimeoutMs === undefined ? {} : { hostTimeoutMs })
+      }).pipe(
+        Effect.provideService(ComposedHookRuntime, {
+          ...runtime({}),
+          startedAt: 1_000,
+          identity: () => Effect.succeed(undefined)
+        }),
+        Effect.provideService(
+          HookOutput,
+          HookOutput.of({
+            writeEncoded: unused,
+            write: (_value, deadlineAt) =>
+              Effect.sync(() => {
+                deadlines.push(deadlineAt)
+                return "written" as const
+              })
+          })
+        )
+      )
+      expect(deadlines).toEqual([answerBy])
+    })
+)
+
+it.effect("collects Codex background advice until its deadline", () =>
+  Effect.gen(function* () {
+    let now = 1_000
+    const deadlines: Array<number> = []
+    const service = runtime(
+      {
+        claimComposedBackgroundEffect: () => Effect.succeed(true),
+        releaseComposedBackgroundEffect: () => Effect.succeed(true),
+        collectAdviceeOutcomeEffect: (_root, _advicee, _dispatch, _paths, _mode, deadlineAt) =>
+          Effect.sync(() => {
+            deadlines.push(deadlineAt)
+            now = deadlineAt
+            return { status: "empty" } as const
+          })
+      },
+      {
+        agentRuntime: "codex-cli",
+        agentRuntimeVersion: "0.155.1",
+        sessionId: "session",
+        turnId: "turn",
+        toolUseId: "tool",
+        subagentId: null
+      }
+    )
+    yield* runComposedHookEffect({ ...input("background", "codex-cli"), hostTimeoutMs: 25_000 }).pipe(
+      Effect.provideService(ComposedHookRuntime, { ...service, startedAt: 1_000, now: Effect.sync(() => now) }),
+      Effect.provideService(HookOutput, HookOutput.of({ writeEncoded: unused, write: unused }))
+    )
+    expect(deadlines).toEqual([21_000])
+  })
+)
+
 it.effect("finishes the acquired Stop attempt when collection is interrupted", () =>
   Effect.gen(function* () {
     const collecting = yield* Deferred.make<void>()
