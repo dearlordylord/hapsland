@@ -15,12 +15,11 @@ import {
 import { runPiHook } from "../pi/transport.ts"
 import { hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
 import type { ResidentEditPolicy } from "@hapsland/resident-transport/resident/protocol"
+import { residentStartupLayer, ResidentUpdateNotice } from "@hapsland/resident-transport/resident/client"
 import {
   readComposedEditPolicyEffect,
-  editFilePolicyRead,
-  residentStartupLayer,
-  ResidentUpdateNotice
-} from "@hapsland/resident-transport/resident/client"
+  editFilePolicyRead
+} from "@hapsland/resident-transport/resident/edit-policy-read"
 import { HookOutput, hookOutputLayer } from "../resident/hook-output.ts"
 import { directHookSubmissionLayer, submitDirectHookOutput } from "../resident/direct-hook-output.ts"
 import { composedHookRuntimeLayer, runComposedHookEffect, type ComposedHookKind } from "../resident/composed-hook.ts"

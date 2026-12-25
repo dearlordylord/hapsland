@@ -38,8 +38,11 @@ vi.mock("@hapsland/resident-transport/resident/client", async (original) => ({
   makeResidentReviewExecutionContextEffect: ports.dispatch,
   admitObservationEffect: ports.admit,
   admitAndCollectEffect: ports.collect,
-  readComposedEditPolicyEffect: ports.policy,
   retireComposedEditEffect: ports.retire
+}))
+vi.mock("@hapsland/resident-transport/resident/edit-policy-read", async (original) => ({
+  ...(await original<typeof import("@hapsland/resident-transport/resident/edit-policy-read")>()),
+  readComposedEditPolicyEffect: ports.policy
 }))
 vi.mock("@hapsland/native-observation/direct-event/selection", () => ({ nativeSelection: ports.eligible }))
 vi.mock("@hapsland/activity-observation/activity/status", async (original) => ({

@@ -28,12 +28,14 @@ import {
   admitAndCollectEffect,
   ensureResidentEffect,
   makeResidentReviewExecutionContextEffect,
-  readComposedEditPolicyEffect,
-  editFilePolicyRead,
   retireComposedEditEffect,
   type ResidentStartup,
   type CollectedAdvice
 } from "@hapsland/resident-transport/resident/client"
+import {
+  readComposedEditPolicyEffect,
+  editFilePolicyRead
+} from "@hapsland/resident-transport/resident/edit-policy-read"
 
 export interface DirectHookOptions {
   readonly deadline: number
