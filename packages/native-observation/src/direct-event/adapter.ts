@@ -15,6 +15,7 @@ import type {
   CodexAgentRuntimeVersion
 } from "./observation.ts"
 import type { PostEditLocation, VerifiedPatchHunk } from "./edit-attribution.ts"
+import { changedEnvelope, changedRanges } from "./changed-ranges.ts"
 import { MAX_SOURCE_BYTES } from "./capture.ts"
 import { nativeSelection } from "./selection.ts"
 
@@ -374,13 +375,33 @@ const changedWholeLines = (before: string, after: string): ReadonlyArray<string>
 const boundedSource = (value: unknown): value is string =>
   typeof value === "string" && Buffer.byteLength(value, "utf8") <= MAX_SOURCE_BYTES
 
-const sourcePosition = (source: string, offset: number) => {
-  const before = source.slice(0, offset)
-  const line = before.split("\n").length
-  return { line, column: offset - before.lastIndexOf("\n") }
+// The resident IPC bound on verified hunks.
+const MAX_VERIFIED_HUNKS = 64
+
+/** The changed ranges of `after`, or one enclosing range when they cannot be listed within the hunk bound. */
+const boundedChangedRanges = (before: string, after: string) => {
+  const ranges = changedRanges(before, after)
+  return ranges !== undefined && ranges.length <= MAX_VERIFIED_HUNKS ? ranges : [changedEnvelope(before, after)]
 }
 
-/** Exact post-image ranges from a verified Claude replacement. */
+/** Locations of increasing offsets in one source, scanned once. */
+const forwardLocator = (source: string) => {
+  let cursor = 0
+  let line = 1
+  let column = 1
+  const advance = (target: number) => {
+    for (; cursor < target; cursor += 1) {
+      if (source[cursor] === "\n") {
+        line += 1
+        column = 1
+      } else column += 1
+    }
+    return { line, column }
+  }
+  return (start: number, end: number): PostEditLocation => ({ start: advance(start), end: advance(end) })
+}
+
+/** Exact post-image ranges of the text a verified Claude replacement changed. */
 const replacementHunks = (
   path: string,
   original: string,
@@ -389,31 +410,22 @@ const replacementHunks = (
   newText: string,
   replaceAll: boolean
 ): ReadonlyArray<VerifiedPatchHunk> | undefined => {
+  const changed = boundedChangedRanges(oldText, newText)
+  // A pure deletion leaves no changed text, so its whole replacement locates the declaration it left.
+  const ranges = changed.every(([start, end]) => start === end) ? [[0, newText.length] as const] : changed
+  const locate = forwardLocator(expected)
   const hunks: VerifiedPatchHunk[] = []
   let search = 0
   let shift = 0
-  let cursor = 0
-  let line = 1
-  let column = 1
-  const advance = (target: number) => {
-    for (; cursor < target; cursor += 1) {
-      if (expected[cursor] === "\n") {
-        line += 1
-        column = 1
-      } else column += 1
-    }
-    return { line, column }
-  }
   while (true) {
     const beforeStart = original.indexOf(oldText, search)
     if (beforeStart < 0) break
-    // Match the resident IPC bound before allocating more hunk objects. A
-    // frequent-token replace_all can otherwise grow work quadratically.
-    if (hunks.length === 64) return undefined
-    const start = beforeStart + shift
-    const end = start + newText.length
-    const location: PostEditLocation = { start: advance(start), end: advance(end) }
-    hunks.push({ path, verified: true, location })
+    // Refuse before allocating more hunk objects. A frequent-token replace_all
+    // can otherwise grow work quadratically.
+    if (hunks.length + ranges.length > MAX_VERIFIED_HUNKS) return undefined
+    const offset = beforeStart + shift
+    for (const [start, end] of ranges)
+      hunks.push({ path, verified: true, location: locate(offset + start, offset + end) })
     if (!replaceAll) break
     search = beforeStart + oldText.length
     shift += newText.length - oldText.length
@@ -421,23 +433,14 @@ const replacementHunks = (
   return hunks
 }
 
-/** A Write has one exact changed envelope; multiple roots inside it stay ambiguous. */
+/** A Write replaces the whole file, so its changed ranges are those between the two versions. */
 const writeHunks = (path: string, original: string, expected: string): ReadonlyArray<VerifiedPatchHunk> => {
-  let start = 0
-  while (start < original.length && start < expected.length && original[start] === expected[start]) start += 1
-  let oldEnd = original.length
-  let newEnd = expected.length
-  while (oldEnd > start && newEnd > start && original[oldEnd - 1] === expected[newEnd - 1]) {
-    oldEnd -= 1
-    newEnd -= 1
-  }
-  return [
-    {
-      path,
-      verified: true,
-      location: { start: sourcePosition(expected, start), end: sourcePosition(expected, newEnd) }
-    }
-  ]
+  const locate = forwardLocator(expected)
+  return boundedChangedRanges(original, expected).map(([start, end]) => ({
+    path,
+    verified: true,
+    location: locate(start, end)
+  }))
 }
 
 type ClaudeEvent = IdentifiedEvent & { readonly tool_name: "Edit" | "Write"; readonly tool_use_id: string }

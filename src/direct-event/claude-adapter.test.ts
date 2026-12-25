@@ -124,21 +124,20 @@ describe("Claude Code direct adapter", () => {
     ).toEqual(["A"])
   })
   describe("names why an ordinary Edit in a large workspace reaches no review", () => {
-    const preparedEdit = async (original: string, oldString: string, newString: string) => {
+    const preparedChange = async (
+      expected: string,
+      toolName: "Edit" | "Write",
+      input: Record<string, unknown>,
+      response: Record<string, unknown>
+    ) => {
       const root = await makeGitFixture()
       const path = join(root, "edited.ts")
-      await writeFile(path, original.replace(oldString, newString))
+      await writeFile(path, expected)
       const event = {
         ...base(root, path),
-        tool_input: { file_path: path, old_string: oldString, new_string: newString, replace_all: false },
-        tool_response: {
-          filePath: path,
-          oldString,
-          newString,
-          originalFile: original,
-          replaceAll: false,
-          userModified: false
-        }
+        tool_name: toolName,
+        tool_input: { file_path: path, ...input },
+        tool_response: { filePath: path, ...response, userModified: false }
       }
       const observation = await Effect.runPromise(adaptClaudeDirectEvent(event))
       if (observation === undefined) throw new Error("fixture observation missing")
@@ -159,6 +158,17 @@ describe("Claude Code direct adapter", () => {
         )
       }
     }
+    const preparedEdit = (original: string, oldString: string, newString: string) =>
+      preparedChange(
+        original.replace(oldString, newString),
+        "Edit",
+        { old_string: oldString, new_string: newString, replace_all: false },
+        { oldString, newString, originalFile: original, replaceAll: false }
+      )
+    const preparedWrite = (original: string, content: string) =>
+      preparedChange(content, "Write", { content }, { content, originalFile: original })
+    /** The type branch reports this for a fixture that declares only functions. */
+    const noTypes = [{ root: undefined, reason: "no-declarations" }]
 
     it("reviews a type edited in a file that imports types from a workspace package", async () => {
       const original = [
@@ -226,8 +236,8 @@ describe("Claude Code direct adapter", () => {
       ].join("\n")
       const result = await preparedEdit(
         original,
-        "  return 1\n}\nexport function second(): number {\n  return 2",
-        "  return 10\n}\nexport function second(): number {\n  return 20"
+        "  return 1\n}\nexport function second(): number {",
+        "  return 10 }\nexport function second(): string {"
       )
       expect(result.ready).toEqual([])
       expect(new Set(result.failures.map((failure) => failure.reason))).toEqual(new Set(["crosses-declaration"]))
@@ -242,7 +252,47 @@ describe("Claude Code direct adapter", () => {
         `${first(10)}\n${second(20)}`
       )
       expect(result.ready).toEqual(["first", "second"])
-      expect(result.failures).toEqual([])
+      expect(result.failures).toEqual(noTypes)
+    })
+
+    it("reviews adjacent one-line declarations that one Edit rewrites", async () => {
+      const result = await preparedEdit(
+        "export interface A { value: string }\nexport interface B { value: string }\n",
+        "export interface A { value: string }\nexport interface B { value: string }",
+        "export interface A { value: number }\nexport interface B { value: number }"
+      )
+      expect(result.ready).toEqual(["A", "B"])
+    })
+
+    const fn = (name: string, value: number) => `function ${name}(): number {\n  return ${value}\n}`
+
+    it("does not review the unchanged declaration that anchors an insertion", async () => {
+      const result = await preparedEdit(
+        `${fn("anchor", 1)}\n`,
+        fn("anchor", 1),
+        `${fn("anchor", 1)}\n${fn("added", 2)}`
+      )
+      expect(result.ready).toEqual(["added"])
+      expect(result.failures).toEqual(noTypes)
+    })
+
+    it.each(["Edit", "Write"] as const)("reviews the changes of one %s, not what lies between them", async (tool) => {
+      const file = (a: number, c: number) => `${fn("a", a)}\n${fn("b", 2)}\n${fn("c", c)}\n`
+      const before = file(1, 3)
+      const after = file(10, 30)
+      const result = await (tool === "Edit" ? preparedEdit(before, before, after) : preparedWrite(before, after))
+      expect(result.ready).toEqual(["a", "c"])
+      expect(result.failures).toEqual(noTypes)
+    })
+
+    it("reviews the function an Edit deletes a line from", async () => {
+      const result = await preparedEdit(
+        "function total(): number {\n  const unused = 1\n  return 2\n}\n",
+        "  const unused = 1\n  return 2",
+        "  return 2"
+      )
+      expect(result.ready).toEqual(["total"])
+      expect(result.failures).toEqual(noTypes)
     })
   })
 
