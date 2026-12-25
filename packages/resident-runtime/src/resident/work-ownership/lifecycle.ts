@@ -10,7 +10,8 @@ import { type WorkRevision } from "../state/revision.ts"
 import {
   recordRoundClosure,
   type RoundCloseReason,
-  recordActivity
+  recordActivity,
+  recordExpiryBeforeDelivery
 } from "@hapsland/activity-observation/activity/status"
 import * as Effect from "effect/Effect"
 import { randomUUID } from "node:crypto"
@@ -211,18 +212,48 @@ const residentRemoveAdvice = Effect.fn("ResidentRuntime.removeAdvice")(function*
 ) {
   const advice = (yield* deps.residentAdvice()).find((item) => item.id === id)
   if (advice === undefined) return false
-  const expired = yield* deps.residentAdviceExpired(advice, deps.residentNow())
   const findings = (yield* deps.residentLedger.advice.current(advice)).findings
-  const removed = yield* deps.residentLedger.advice.remove(advice, expired ? "expired" : "stale", token)
-  if (removed)
-    deps.residentInspection.observeAdviceFate(
-      advice,
-      findings,
-      expired ? "expired" : (retirement?.fate ?? "discarded"),
-      expired ? "retention-expired" : (retirement?.reason ?? "publication-retired")
-    )
-  return removed
+  if (!(yield* deps.residentAdviceExpired(advice, deps.residentNow()))) {
+    const removed = yield* deps.residentLedger.advice.remove(advice, "stale", token)
+    if (removed)
+      deps.residentInspection.observeAdviceFate(
+        advice,
+        findings,
+        retirement?.fate ?? "discarded",
+        retirement?.reason ?? "publication-retired"
+      )
+    return removed
+  }
+  // Removal forgets the composed submission, so read which findings were handed off first.
+  const { handedOff, undelivered } = yield* residentPartitionHandedOff(deps, advice, findings)
+  if (!(yield* deps.residentLedger.advice.remove(advice, "expired", token))) return false
+  if (handedOff.length > 0)
+    deps.residentInspection.observeAdviceFate(advice, handedOff, "discarded", "delivery-finalized")
+  if (undelivered.length > 0 || findings.length === 0)
+    deps.residentInspection.observeAdviceFate(advice, undelivered, "expired", "retention-expired")
+  recordExpiryBeforeDelivery({
+    statePath: advice.analyticsPath,
+    root: advice.observation.root,
+    advicee: advice.observation.advicee,
+    lifetime: deps.lifetime,
+    unitIdentity: advice.evaluationKey,
+    findings: undelivered.length
+  })
+  return true
 }, Effect.uninterruptible)
+const residentPartitionHandedOff = Effect.fn("ResidentRuntime.partitionHandedOff")(function* (
+  deps: Dependencies,
+  advice: PendingAdviceHandle,
+  findings: ReadonlyArray<Finding>
+) {
+  const partition = adviceeScopeKey(advice.observation.advicee)
+  const handedOff: Array<Finding> = []
+  const undelivered: Array<Finding> = []
+  for (const finding of findings)
+    if (yield* deps.residentComposedDelivery.suppresses(advice.id, partition, finding)) handedOff.push(finding)
+    else undelivered.push(finding)
+  return { handedOff, undelivered }
+})
 const residentExpirePending = Effect.fn("ResidentRuntime.expirePending")(function* (deps: Dependencies, now: number) {
   yield* deps.residentComposedDelivery.expire(now)
   for (const advice of [...(yield* deps.residentAdvice())]) {
