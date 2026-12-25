@@ -1477,11 +1477,6 @@ def after_snapshot(state: T.State) -> T.RuntimeSnapshot:
     case T.State{core, items, next, count, seed, environment, _, valid, _, jobs, host}:
       T.RuntimeSnapshot{core, items, next, Nat.add(count, 1n), seed, environment, valid, jobs, host}
 
-def provided_job(job: Maybe<&2, T.Job>) -> Maybe<&2, Nat>:
-  match job:
-    case Some{T.Job{partition, _, _, _, _, _, _, _, _, _}}: Some{partition}
-    case None{}: None{}
-
 def scope_commands(outputs: List<&2, Canonical.Output>, +before: EngineTypes.State,
     +after: EngineTypes.State, +provided: Maybe<&2, Nat>) -> List<&2, Maybe<&2, Nat>>:
   match outputs:
@@ -4018,13 +4013,13 @@ def quiet_after_window(
 def quiet_after_native(
   +state: T.State,
   +event: Canonical.CanonicalEvent,
-  job: Maybe<&2, T.Job>
+  before: EngineTypes.State
 ) -> T.State:
   quiet_after_window(
     quiet_window(runtime(state)),
     state,
     event,
-    Engine.scope_event(core(state), core(state), event, provided_job(job))
+    Engine.scope_event(before, core(state), event, None{})
   )
 
 def finalized_payload(+state: T.State, event: Canonical.CanonicalEvent,
@@ -4264,8 +4259,8 @@ def product_jobs_box(
   values: List<&2, ProductCarry>
 ) -> List<&2, T.State>:
   match states values:
-    case state <> Nil{} ProductCarry{+event, _, _, before, _, _, _, _, _, _, _, _} <> Nil{}:
-      [quiet_after_native(event_jobs(state, event, before), event, None{})]
+    case state <> Nil{} ProductCarry{+event, _, _, before, _, _, _, _, runtime_before, _, _, _} <> Nil{}:
+      [quiet_after_native(event_jobs(state, event, before), event, snapshot_core(runtime_before))]
     case _ _: []
 
 def product_scope(values: List<&2, ProductCarry>) -> Maybe<&2, Nat>:

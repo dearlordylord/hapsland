@@ -5926,7 +5926,7 @@ export const callbackNativeOwnerSources = [
   },
   {
     path: "packages/monkey-business-bend/conformance/advicee-lifecycle-driver.bend",
-    sha256: "225a9f33466a72a0f22bb9400846625d789e60a5f117726affe537f532f88aad"
+    sha256: "262e66a7cb57111bb2d71cfd157130fcebc645a80c0843475831ad4c7c032dde"
   },
   {
     path: "packages/monkey-business-bend/conformance/expiry-observed-driver.bend",
