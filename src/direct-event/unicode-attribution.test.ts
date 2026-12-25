@@ -84,7 +84,7 @@ describe("Unicode attribution across supported runtime adapters", () => {
                                   replaceAll: false,
                                   userModified: false
                                 }
-                        })
+                        }).pipe(Effect.map(({ observation }) => observation))
                       )
                     : await Effect.runPromise(
                         adaptOpenCodeDirectEvent({

@@ -9,6 +9,9 @@ import { analyzeFunctionFile } from "@hapsland/source-analysis/direct-event/func
 import { selectEditedRoots } from "@hapsland/native-observation/direct-event/edit-attribution"
 import { verifyCodexPostEditHunks } from "@hapsland/native-observation/direct-event/codex-patch-hunks"
 
+const observePi = (...args: Parameters<typeof adaptPiDirectEvent>) =>
+  adaptPiDirectEvent(...args).pipe(Effect.map(({ observation }) => observation))
+
 const fixture = async () => {
   const root = await makeGitFixture()
   await writeFile(join(root, "a.ts"), "function revised() {}\n")
@@ -36,11 +39,11 @@ it("discovers Pi's absolute edited target outside its runtime cwd", async () => 
     input: { ...event.input, path },
     details: { patch: event.details.patch.replaceAll("a.ts", path) }
   }
-  expect(await Effect.runPromise(adaptPiDirectEvent(input))).toMatchObject({ root, candidates: [{ path: "a.ts" }] })
+  expect(await Effect.runPromise(observePi(input))).toMatchObject({ root, candidates: [{ path: "a.ts" }] })
 })
 it("captures Pi patch coordinates with main-thread identity and current content hash", async () => {
   const { root, event } = await fixture()
-  const result = await Effect.runPromise(adaptPiDirectEvent(event))
+  const result = await Effect.runPromise(observePi(event))
   expect(result).toMatchObject({
     root,
     advicee: { agentRuntime: "pi", agentRuntimeVersion: "1.0.0", turnId: null, subagentId: null },
@@ -64,7 +67,7 @@ it("rejects unsupported identities, operations, errors, input shapes and oversiz
     { ...event, input: { path: "a.ts", edits: [{ oldText: "é", newText: "x" }] } },
     { ...event, details: { patch: "x".repeat(MAX_SOURCE_BYTES + 1) } }
   ]
-  for (const value of variants) expect(await Effect.runPromise(adaptPiDirectEvent(value))).toBeUndefined()
+  for (const value of variants) expect(await Effect.runPromise(observePi(value))).toBeUndefined()
 })
 it("rejects forged post-images, malformed counts and unrelated paths", async () => {
   const { event } = await fixture()
@@ -75,21 +78,19 @@ it("rejects forged post-images, malformed counts and unrelated paths", async () 
     event.details.patch.replace("@@ -1,1 +1,1 @@", "@@ -1,1 +2,1 @@"),
     "display diff"
   ]) {
-    expect(await Effect.runPromise(adaptPiDirectEvent({ ...event, details: { patch } }))).toBeUndefined()
+    expect(await Effect.runPromise(observePi({ ...event, details: { patch } }))).toBeUndefined()
   }
 })
 it("selects cwd-relative paths and rejects unselected or nonASCII current source", async () => {
   const { root, event } = await fixture()
   await mkdir(join(root, "nested"))
   await writeFile(join(root, "nested", "a.ts"), "function revised() {}\r\n")
-  expect(await Effect.runPromise(adaptPiDirectEvent({ ...event, cwd: join(root, "nested") }))).toMatchObject({
+  expect(await Effect.runPromise(observePi({ ...event, cwd: join(root, "nested") }))).toMatchObject({
     candidates: [{ path: "nested/a.ts" }]
   })
   await writeFile(join(root, "a.ts"), "function revised() {}\n// é\n")
-  expect(await Effect.runPromise(adaptPiDirectEvent(event))).toBeUndefined()
-  expect(
-    await Effect.runPromise(adaptPiDirectEvent({ ...event, input: { ...event.input, path: "../a.ts" } }))
-  ).toBeUndefined()
+  expect(await Effect.runPromise(observePi(event))).toBeUndefined()
+  expect(await Effect.runPromise(observePi({ ...event, input: { ...event.input, path: "../a.ts" } }))).toBeUndefined()
 })
 it("preserves separate native patch coordinates including repeated post-image text", async () => {
   const { root, event } = await fixture()
@@ -97,7 +98,7 @@ it("preserves separate native patch coordinates including repeated post-image te
   const patch =
     "--- a.ts\n+++ a.ts\n@@ -1,1 +1,1 @@\n-function old() {}\n+function revised() {}\n@@ -3,1 +3,1 @@\n-function other() {}\n+function revised() {}\n"
   const result = await Effect.runPromise(
-    adaptPiDirectEvent({
+    observePi({
       ...event,
       input: {
         ...event.input,
@@ -111,7 +112,7 @@ it("preserves separate native patch coordinates including repeated post-image te
   )
   expect(result?.verifiedPostEditHunks?.hunks.map((hunk) => hunk.location.start.line)).toEqual([1, 3])
   expect(
-    await Effect.runPromise(adaptPiDirectEvent({ ...event, details: { patch: patch.replace("-3,1", "-4,1") } }))
+    await Effect.runPromise(observePi({ ...event, details: { patch: patch.replace("-3,1", "-4,1") } }))
   ).toBeUndefined()
 })
 it("accepts native no-newline evidence while rejecting an unsupported deletion-only edit", async () => {
@@ -119,11 +120,11 @@ it("accepts native no-newline evidence while rejecting an unsupported deletion-o
   await writeFile(join(root, "a.ts"), "function revised() {}")
   const patch =
     "--- a.ts\n+++ a.ts\n@@ -1,1 +1,1 @@\n-function old() {}\n\\ No newline at end of file\n+function revised() {}\n\\ No newline at end of file\n"
-  expect(await Effect.runPromise(adaptPiDirectEvent({ ...event, details: { patch } }))).toBeDefined()
+  expect(await Effect.runPromise(observePi({ ...event, details: { patch } }))).toBeDefined()
   await writeFile(join(root, "a.ts"), "")
   expect(
     await Effect.runPromise(
-      adaptPiDirectEvent({ ...event, details: { patch: "--- a.ts\n+++ a.ts\n@@ -1,1 +0,0 @@\n-function old() {}\n" } })
+      observePi({ ...event, details: { patch: "--- a.ts\n+++ a.ts\n@@ -1,1 +0,0 @@\n-function old() {}\n" } })
     )
   ).toBeUndefined()
 })
@@ -131,7 +132,7 @@ it("uses the successful native patch rather than replacement text to locate chan
   const { event } = await fixture()
   expect(
     await Effect.runPromise(
-      adaptPiDirectEvent({ ...event, input: { ...event.input, edits: [{ oldText: "unrelated", newText: "revised" }] } })
+      observePi({ ...event, input: { ...event.input, edits: [{ oldText: "unrelated", newText: "revised" }] } })
     )
   ).toMatchObject({ verifiedPostEditHunks: { hunks: [{ location: { start: { line: 1, column: 1 } } }] } })
 })
@@ -141,7 +142,7 @@ it("accepts multiline native replacements with normalized CRLF input and termina
   const patch =
     "--- a.ts\n+++ a.ts\n@@ -1,3 +1,3 @@\n-function old() {\n-  return 1;\n+function revised() {\n+  return 2;\n }\n"
   const result = await Effect.runPromise(
-    adaptPiDirectEvent({
+    observePi({
       ...event,
       details: { patch },
       input: {
@@ -169,7 +170,7 @@ it("attributes the same patch for whole-function and targeted replacements", asy
     '--- options.ts\n+++ options.ts\n@@ -1,7 +1,7 @@\n export function buildOptions() {\n   return {\n-    timeoutMs: 1000,\n+    timeoutMs: 2000,\n     cache: true,\n     strict: true,\n     trace: false,\n     debug: false,\n@@ -10,7 +10,7 @@\n     mode: "safe",\n     format: "json",\n     compress: true,\n     secure: true,\n-    retries: 3,\n+    retries: 5,\n   };\n }\n'
   await writeFile(join(root, "a.ts"), after)
   const whole = await Effect.runPromise(
-    adaptPiDirectEvent({
+    observePi({
       ...event,
       input: { path: "a.ts", edits: [{ oldText: before, newText: after }] },
       details: { patch: patch.replaceAll("options.ts", "a.ts") }
@@ -177,7 +178,7 @@ it("attributes the same patch for whole-function and targeted replacements", asy
   )
   expect(whole?.verifiedPostEditHunks?.hunks.map((hunk) => hunk.location.start.line)).toEqual([3, 14])
   const targeted = await Effect.runPromise(
-    adaptPiDirectEvent({
+    observePi({
       ...event,
       input: {
         path: "a.ts",
@@ -213,11 +214,7 @@ it("keeps adjacent Pi functions individually attributable", async () => {
     "--- a.ts\n+++ a.ts\n@@ -1,2 +1,2 @@\n-function a() { return 1 }\n-function b() { return 1 }\n+function a() { return 2 }\n+function b() { return 2 }\n"
   await writeFile(join(root, "a.ts"), after)
   const observation = await Effect.runPromise(
-    adaptPiDirectEvent({
-      ...event,
-      input: { path: "a.ts", edits: [{ oldText: before, newText: after }] },
-      details: { patch }
-    })
+    observePi({ ...event, input: { path: "a.ts", edits: [{ oldText: before, newText: after }] }, details: { patch } })
   )
   const declarations = [...analyzeFunctionFile("a.ts", after)!.functions.values()].map((fact) => ({
     path: "a.ts",
@@ -237,7 +234,7 @@ it("keeps adjacent Pi functions individually attributable", async () => {
 it("uses Pi coordinates where Codex requires unique matching text", async () => {
   const { root, event } = await fixture()
   await writeFile(join(root, "a.ts"), "function revised() {}\nfunction revised() {}\n")
-  const observation = await Effect.runPromise(adaptPiDirectEvent(event))
+  const observation = await Effect.runPromise(observePi(event))
   expect(observation?.verifiedPostEditHunks?.hunks.map((hunk) => hunk.location.start.line)).toEqual([1])
   const codex = "*** Begin Patch\n*** Update File: a.ts\n@@\n-function old() {}\n+function revised() {}\n*** End Patch"
   expect(verifyCodexPostEditHunks(codex, "a.ts", "function revised() {}\nfunction revised() {}\n")).toBeUndefined()
@@ -246,14 +243,14 @@ it("uses Pi coordinates where Codex requires unique matching text", async () => 
 it("does not fall back to text search when native Pi coordinates disagree", async () => {
   const { root, event } = await fixture()
   await writeFile(join(root, "a.ts"), "unrelated\nfunction revised() {}\n")
-  expect(await Effect.runPromise(adaptPiDirectEvent(event))).toBeUndefined()
+  expect(await Effect.runPromise(observePi(event))).toBeUndefined()
 })
 
 it("rejects a no-newline marker on an intermediate post-image line", async () => {
   const { root, event } = await fixture()
   await writeFile(join(root, "a.ts"), "c\nd")
   const patch = "--- a.ts\n+++ a.ts\n@@ -1,2 +1,2 @@\n-a\n-b\n+c\n\\ No newline at end of file\n+d\n"
-  expect(await Effect.runPromise(adaptPiDirectEvent({ ...event, details: { patch } }))).toBeUndefined()
+  expect(await Effect.runPromise(observePi({ ...event, details: { patch } }))).toBeUndefined()
 })
 
 it("rejects malformed unified envelopes, headers, bodies, and counts", async () => {
@@ -268,7 +265,7 @@ it("rejects malformed unified envelopes, headers, bodies, and counts", async () 
     event.details.patch.replace("-function old() {}", "\\ No newline at end of file"),
     event.details.patch.replace("+function revised() {}", "+function revised() {}\n\\ No newline at end of file")
   ]) {
-    const result = await Effect.runPromise(adaptPiDirectEvent({ ...event, details: { patch } }))
+    const result = await Effect.runPromise(observePi({ ...event, details: { patch } }))
     if (patch.includes("@@ -1 +1 @@")) expect(result).toBeDefined()
     else expect(result).toBeUndefined()
   }
@@ -283,7 +280,7 @@ it("bounds added-line evidence independently of replacement grouping", async () 
     .slice(0, -1)
     .map((line) => `+${line}`)
     .join("\n")}\n`
-  expect(await Effect.runPromise(adaptPiDirectEvent({ ...event, details: { patch } }))).toBeUndefined()
+  expect(await Effect.runPromise(observePi({ ...event, details: { patch } }))).toBeUndefined()
 })
 
 it("rejects an intermediate no-newline marker even when a final marker follows", async () => {
@@ -291,7 +288,7 @@ it("rejects an intermediate no-newline marker even when a final marker follows",
   await writeFile(join(root, "a.ts"), "c\nd")
   const patch =
     "--- a.ts\n+++ a.ts\n@@ -1,2 +1,2 @@\n-a\n-b\n+c\n\\ No newline at end of file\n+d\n\\ No newline at end of file\n"
-  expect(await Effect.runPromise(adaptPiDirectEvent({ ...event, details: { patch } }))).toBeUndefined()
+  expect(await Effect.runPromise(observePi({ ...event, details: { patch } }))).toBeUndefined()
 })
 
 it("enforces the aggregate added-line bound across separate native hunks", async () => {
@@ -303,42 +300,37 @@ it("enforces the aggregate added-line bound across separate native hunks", async
     (_, index) => `@@ -${index + 1} +${index + 1} @@\n-old${index}\n+value${index}\n`
   )
   const bounded = await Effect.runPromise(
-    adaptPiDirectEvent({ ...event, details: { patch: `--- a.ts\n+++ a.ts\n${hunks.slice(0, 64).join("")}` } })
+    observePi({ ...event, details: { patch: `--- a.ts\n+++ a.ts\n${hunks.slice(0, 64).join("")}` } })
   )
   expect(bounded?.verifiedPostEditHunks?.hunks).toHaveLength(64)
   expect(
-    await Effect.runPromise(
-      adaptPiDirectEvent({ ...event, details: { patch: `--- a.ts\n+++ a.ts\n${hunks.join("")}` } })
-    )
+    await Effect.runPromise(observePi({ ...event, details: { patch: `--- a.ts\n+++ a.ts\n${hunks.join("")}` } }))
   ).toBeUndefined()
 })
 
 it("observes an excluded Pi candidate without reading its source", async () => {
   const { root, event } = await fixture()
   await writeFile(join(root, "private.mjs"), "PRIVATE_EXCLUDED_PI_SOURCE\n")
-  const observed: Array<import("@hapsland/native-observation/direct-event/observation").NativeEditMetadata> = []
   let reads = 0
-  expect(
-    await Effect.runPromise(
-      adaptPiDirectEvent(
-        {
-          ...event,
-          input: { ...event.input, path: "private.mjs" },
-          details: { patch: event.details.patch.replaceAll("a.ts", "private.mjs") }
-        },
-        {
-          observeNative: (metadata) => observed.push(metadata),
-          captureHooks: {
-            sourceRead: () => {
-              reads += 1
-            }
+  const { observation, metadata } = await Effect.runPromise(
+    adaptPiDirectEvent(
+      {
+        ...event,
+        input: { ...event.input, path: "private.mjs" },
+        details: { patch: event.details.patch.replaceAll("a.ts", "private.mjs") }
+      },
+      {
+        captureHooks: {
+          sourceRead: () => {
+            reads += 1
           }
         }
-      )
+      }
     )
-  ).toBeUndefined()
+  )
+  expect(observation).toBeUndefined()
   expect(reads).toBe(0)
-  expect(observed[0]?.candidates).toEqual([
+  expect(metadata?.candidates).toEqual([
     {
       position: 0,
       operation: "update",
@@ -349,34 +341,25 @@ it("observes an excluded Pi candidate without reading its source", async () => {
       }
     }
   ])
-  expect(JSON.stringify(observed)).not.toContain("PRIVATE_EXCLUDED_PI_SOURCE")
+  expect(JSON.stringify(metadata)).not.toContain("PRIVATE_EXCLUDED_PI_SOURCE")
 })
 
 it("records a source-free Pi capture panic at the failing boundary", async () => {
   const { event } = await fixture()
-  const observed: Array<import("@hapsland/native-observation/direct-event/observation").NativeEditMetadata> = []
-  expect(
-    await Effect.runPromise(
-      adaptPiDirectEvent(event, {
-        observeNative: (metadata) => observed.push(metadata),
-        captureHooks: { betweenReads: () => Effect.die("PRIVATE_PI_CAPTURE_ERROR") }
-      })
-    )
-  ).toBeUndefined()
-  expect(observed.map((metadata) => metadata.diagnostic).filter(Boolean)).toEqual([
-    { stage: "capture", code: "panic", args: { boundary: "stable-capture" } }
-  ])
-  expect(JSON.stringify(observed)).not.toContain("PRIVATE_PI_CAPTURE_ERROR")
+  const { observation, metadata } = await Effect.runPromise(
+    adaptPiDirectEvent(event, { captureHooks: { betweenReads: () => Effect.die("PRIVATE_PI_CAPTURE_ERROR") } })
+  )
+  expect(observation).toBeUndefined()
+  expect(metadata?.diagnostic).toEqual({ stage: "capture", code: "panic", args: { boundary: "stable-capture" } })
+  expect(JSON.stringify(metadata)).not.toContain("PRIVATE_PI_CAPTURE_ERROR")
 })
 it.each(["permit-missing", "permit-late"] as const)(
   "records why Pi had no pre-edit policy (%s) without reading source",
   async (reason) => {
     const { root, event } = await fixture()
-    const observed: Array<import("@hapsland/native-observation/direct-event/observation").NativeEditMetadata> = []
     let reads = 0
-    const result = await Effect.runPromise(
+    const { observation, metadata, policy } = await Effect.runPromise(
       adaptPiDirectEvent(event, {
-        observeNative: (metadata) => observed.push(metadata),
         capturePolicy: () => Effect.succeed({ status: "refused", reason }),
         captureHooks: {
           sourceRead: () => {
@@ -385,9 +368,10 @@ it.each(["permit-missing", "permit-late"] as const)(
         }
       })
     )
-    expect(result).toBeUndefined()
+    expect(observation).toBeUndefined()
+    expect(policy).toBeUndefined()
     expect(reads).toBe(0)
-    expect(observed).toEqual([
+    expect(metadata).toEqual(
       expect.objectContaining({
         root,
         candidates: [
@@ -402,22 +386,18 @@ it.each(["permit-missing", "permit-late"] as const)(
           }
         ]
       })
-    ])
+    )
   }
 )
 it("marks another pinned root as skipped without evaluating Pi selection", async () => {
   const { event } = await fixture()
-  const observed: Array<import("@hapsland/native-observation/direct-event/observation").NativeEditMetadata> = []
-  await Effect.runPromise(
-    adaptPiDirectEvent(event, {
-      observeNative: (metadata) => observed.push(metadata),
-      capturePolicy: () => Effect.succeed({ status: "skipped-other-root" })
-    })
+  const { metadata } = await Effect.runPromise(
+    adaptPiDirectEvent(event, { capturePolicy: () => Effect.succeed({ status: "skipped-other-root" }) })
   )
-  expect(observed).toEqual([
+  expect(metadata).toEqual(
     expect.objectContaining({
       admission: "skipped-other-root",
       candidates: [expect.objectContaining({ selection: { status: "not-evaluated" } })]
     })
-  ])
+  )
 })

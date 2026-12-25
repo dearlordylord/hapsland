@@ -15,7 +15,6 @@ import {
   inspectResidentEffect,
   makeResidentReviewExecutionContextEffect,
   readComposedEditPolicyEffect,
-  editFilePolicyRead,
   registerComposedEditEffect,
   residentRequestEffect,
   resolveComposedRootEffect,
@@ -25,7 +24,7 @@ import type {
   ResidentControlledOptions,
   ResidentReviewExecutionContext
 } from "@hapsland/resident-transport/resident/protocol"
-import type { NativeEditMetadata, DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
+import type { DirectAdvicee } from "@hapsland/native-observation/direct-event/observation"
 
 /** Pi has an awaited boundary, with a four-second Hapsland wait inside its five-second resident fence. */
 export const PI_FINISH_DEADLINE_MS = 4_000
@@ -99,19 +98,8 @@ const close = Effect.fn("Pi.close")(function* ({ root, advicee, paths }: Context
 const admitEdit = Effect.fn("Pi.admit")(function* (context: Context) {
   const { event, paths, options } = context
   const answerBy = hookAnswerDeadline(hookProcessStartedAt, options.hostTimeoutMs)
-  let metadata: NativeEditMetadata | undefined
-  let policy: import("@hapsland/resident-transport/resident/protocol").ResidentEditPolicy | undefined
-  const observation = yield* adaptPiDirectEvent(event, {
-    observeNative: (value) => {
-      metadata = value
-    },
-    capturePolicy: (root, advicee, path) =>
-      readComposedEditPolicyEffect(root, advicee, answerBy, paths, [path]).pipe(
-        Effect.map((read) => {
-          if (read.status === "policy") policy = read.policy
-          return editFilePolicyRead(read)
-        })
-      )
+  const { observation, metadata, policy } = yield* adaptPiDirectEvent(event, {
+    capturePolicy: (root, advicee, path) => readComposedEditPolicyEffect(root, advicee, answerBy, paths, [path])
   })
   if (observation === undefined) {
     if (metadata !== undefined)

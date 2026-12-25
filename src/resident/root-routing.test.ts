@@ -21,7 +21,7 @@ import { loadReviewSettings } from "@hapsland/review-definition/runtime/review-c
 import { residentUnitReservationBytes } from "@hapsland/resident-runtime/resident/server"
 import { residentRequestEffect } from "@hapsland/resident-transport/resident/client"
 import { residentPaths } from "@hapsland/resident-transport/resident/paths"
-import type { ResidentReviewExecutionContext, ResidentEditPolicy } from "@hapsland/resident-transport/resident/protocol"
+import type { ResidentReviewExecutionContext } from "@hapsland/resident-transport/resident/protocol"
 import * as residentCapacity from "@hapsland/resident-runtime/resident/capacity"
 import type { CapacityLimits } from "@hapsland/resident-runtime/resident/capacity"
 
@@ -360,7 +360,6 @@ describe("target-root virtual rounds", () => {
       ).status
     ).toBe("advanced")
     await put(b, ".hapsland.jsonc", "invalid configuration after tool start")
-    let capturedPolicy: ResidentEditPolicy | undefined
     const policy = (root: string, identity: typeof advicee) =>
       server
         .handle({
@@ -373,8 +372,7 @@ describe("target-root virtual rounds", () => {
         .pipe(
           Effect.catch(() => Effect.succeed(undefined)),
           Effect.map((response) => {
-            capturedPolicy = response?.status === "edit-policy" ? response.policy : undefined
-            if (capturedPolicy !== undefined) return { status: "policy", policy: capturedPolicy.filePolicy } as const
+            if (response?.status === "edit-policy") return { status: "policy", policy: response.policy } as const
             if (response?.status === "skipped-other-root") return { status: "skipped-other-root" } as const
             return {
               status: "refused",
@@ -382,7 +380,7 @@ describe("target-root virtual rounds", () => {
             } as const
           })
         )
-    const observation = await Effect.runPromise(
+    const { observation, policy: capturedPolicy } = await Effect.runPromise(
       adaptClaudeDirectEvent(native(fileB, "type OrderCount = number\n", "b"), {
         capturePolicy: (root, identity) => policy(root, identity as typeof advicee)
       })
@@ -399,7 +397,7 @@ describe("target-root virtual rounds", () => {
     expect((await Effect.runPromise(server.admit(observation, dispatch, true, true))).status).toBe("accepted")
     await Effect.runPromise(server.whenIdle())
     let captures = 0
-    const skipped = await Effect.runPromise(
+    const { observation: skipped } = await Effect.runPromise(
       adaptClaudeDirectEvent(native(fileC, "type OtherCount = number\n", "c"), {
         capturePolicy: (root, identity) => policy(root, identity as typeof advicee),
         captureHooks: {

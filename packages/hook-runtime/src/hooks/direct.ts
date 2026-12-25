@@ -29,7 +29,6 @@ import {
   ensureResidentEffect,
   makeResidentReviewExecutionContextEffect,
   readComposedEditPolicyEffect,
-  editFilePolicyRead,
   retireComposedEditEffect,
   type ResidentStartup,
   type CollectedAdvice
@@ -119,7 +118,7 @@ export const makeDirectHookDispatch = (options: DirectHookOptions) => {
   }
   const resolveCodexDispatch = Effect.fn("CodexHook.resolveDispatch")(function* (
     projections: Map<string, NativeEditMetadata>,
-    policies: ReadonlyMap<string, ResidentEditPolicy>,
+    reads: ReadonlyMap<string, EditPolicyRead<ResidentEditPolicy>>,
     options: CodexDispatchOptions
   ) {
     let dispatch: import("@hapsland/resident-transport/resident/protocol").ResidentReviewExecutionContext | undefined
@@ -127,13 +126,14 @@ export const makeDirectHookDispatch = (options: DirectHookOptions) => {
     // Resolve review authority only after the source-free selection facts exist.
     for (const [root, metadata] of projections) {
       if (!metadata.candidates.some((candidate) => candidate.selection.status === "selected")) continue
+      const read = reads.get(root)
       const selected = yield* makeResidentReviewExecutionContextEffect(
         root,
         options.statePath,
         options.activityPath,
         options.userConfigPath,
         options.controlled,
-        policies.get(root)
+        read?.status === "policy" ? read.policy : undefined
       ).pipe(Effect.catch(() => Effect.succeed(undefined)))
       if (selected === undefined) {
         projections.set(root, {
@@ -186,12 +186,7 @@ export const makeDirectHookDispatch = (options: DirectHookOptions) => {
       }
       const metadata = projections.get(single.root)!
       const candidate = single.candidates[0]!
-      const selection = yield* nativeSelection(
-        single.root,
-        candidate,
-        editFilePolicyRead(reads.get(single.root)!),
-        single.rootIdentity
-      )
+      const selection = yield* nativeSelection(single.root, candidate, reads.get(single.root)!, single.rootIdentity)
       projections.set(single.root, {
         ...metadata,
         candidates: [
@@ -206,10 +201,7 @@ export const makeDirectHookDispatch = (options: DirectHookOptions) => {
         ]
       })
     }
-    const policies = new Map(
-      [...reads].flatMap(([root, read]) => (read.status === "policy" ? [[root, read.policy] as const] : []))
-    )
-    return yield* resolveCodexDispatch(projections, policies, options)
+    return yield* resolveCodexDispatch(projections, reads, options)
   })
   const codexObservationStage = (
     observation: DirectObservation | undefined,

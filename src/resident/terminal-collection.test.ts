@@ -27,7 +27,7 @@ const fixture = async () => {
   const root = await makeGitFixture()
   const path = await put(root, "type.ts", "type OrderCount = number\n")
   const statePath = join(root, "consent")
-  const observation = await Effect.runPromise(
+  const { observation } = await Effect.runPromise(
     adaptClaudeDirectEvent({
       hook_event_name: "PostToolUse",
       tool_name: "Write",
@@ -199,7 +199,10 @@ describe("common collection and reuse invariants", () => {
     if (firstCandidate === undefined) throw new Error("no candidate")
     const observation = {
       ...data.observation,
-      candidates: [firstCandidate, { ...firstCandidate, path: secondPath, addedLines: ["type SecondCount = number"] }]
+      candidates: [
+        firstCandidate,
+        { operation: "add" as const, path: secondPath, addedLines: ["type SecondCount = number"] }
+      ]
     }
     const server = await acquireResidentFixture(residentPaths(join(data.root, "runtime")), undefined, {
       reviewControls: reviewControlsLayer({

@@ -31,14 +31,13 @@ vi.mock("node:fs", async (original) => {
 })
 vi.mock("../../packages/hook-runtime/src/pi/transport.ts", () => ({ runPiHook: ports.pi }))
 vi.mock("@hapsland/native-observation/direct-event/adapter", () => ({ adaptClaudeDirectEvent: ports.adaptClaude }))
-vi.mock("@hapsland/resident-transport/resident/client", async (original) => {
+vi.mock("@hapsland/resident-transport/resident/client", async () => {
   const Context = await import("effect/Context")
   class ResidentUpdateNotice extends Context.Service<
     ResidentUpdateNotice,
     { readonly eligible: boolean; readonly record: Effect.Effect<void> }
   >()("hapsland/ResidentUpdateNotice") {}
   return {
-    ...(await original<typeof import("@hapsland/resident-transport/resident/client")>()),
     ResidentUpdateNotice,
     residentStartupLayer: (await import("effect/Layer")).empty,
     readComposedEditPolicyEffect: (...args: unknown[]) => ports.policy(...args)
@@ -77,7 +76,7 @@ beforeEach(() => {
   ports.input.mockReturnValue('{"fixture":true}')
   ports.composed.mockReturnValue(Effect.void)
   ports.pi.mockReturnValue(Effect.succeed({ status: "empty" }))
-  ports.adaptClaude.mockReturnValue(Effect.succeed(undefined))
+  ports.adaptClaude.mockReturnValue(Effect.succeed({ observation: undefined, metadata: undefined, policy: undefined }))
   ports.policy.mockReturnValue(Effect.succeed({ status: "refused", reason: "resident-unavailable" }))
   ports.claude.mockReturnValue(Effect.succeed({ channel: "claude" }))
   ports.codex.mockReturnValue(Effect.succeed({ handled: true, output: { channel: "codex" } }))
@@ -138,11 +137,7 @@ it("routes direct Claude with its checked observation", async () => {
   await run(["--claude-hook", "--composed-edit-hook", "--claude-version=2.1.293"])
   expect(ports.adaptClaude).toHaveBeenCalledWith(
     { fixture: true },
-    {
-      userConfigPath: "/tmp/fixture-user.json",
-      capturePolicy: expect.any(Function),
-      observeNative: expect.any(Function)
-    },
+    { userConfigPath: "/tmp/fixture-user.json", capturePolicy: expect.any(Function) },
     "2.1.293"
   )
   expect(ports.write).toHaveBeenCalledWith('{"channel":"claude"}\n', expect.any(Number))
@@ -186,7 +181,8 @@ it.each([
     )
     await run(["--claude-hook", "--composed-edit-hook", "--claude-version=2.1.293"])
     const [observation, , , , , editPolicy, deliveryCwd, metadata] = ports.claude.mock.calls[0]!
-    expect(observation === undefined).toBe(!attributed)
+    if (attributed) expect(observation).toMatchObject({ root, candidates: [{ path: "types.ts" }] })
+    else expect(observation).toBeUndefined()
     expect(editPolicy).toEqual(registered)
     expect(deliveryCwd).toBe(root)
     expect(metadata).toEqual({

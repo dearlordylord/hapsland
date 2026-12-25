@@ -28,7 +28,6 @@ import type {
 
 import { ReviewConfigError } from "@hapsland/runtime-inputs/runtime/review-settings-error"
 import { loadConfiguration } from "@hapsland/runtime-inputs/configuration/load"
-import type { DirectFilePolicy } from "@hapsland/native-observation/direct-event/selection"
 import {
   type ResidentControlledOptions,
   CLIENT_REQUEST_DEADLINE_MS,
@@ -498,9 +497,6 @@ export const readComposedEditPolicyEffect = Effect.fn("ResidentClient.readCompos
     )
   )
 }, refusedAfterDeadline)
-
-export const editFilePolicyRead = (read: EditPolicyRead<ResidentEditPolicy>): EditPolicyRead<DirectFilePolicy> =>
-  read.status === "policy" ? { status: "policy", policy: read.policy.filePolicy } : read
 
 export const makeResidentReviewExecutionContextEffect = Effect.fn("ResidentClient.makeResidentReviewExecutionContext")(
   function* (

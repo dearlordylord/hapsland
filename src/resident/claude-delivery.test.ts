@@ -39,7 +39,7 @@ const fixture = async () => {
   ): Promise<DirectObservation> => {
     const content = source ?? `type ${toolUseId}Count = number\n`
     const path = await put(root, `${toolUseId}.ts`, content)
-    const value = await Effect.runPromise(
+    const { observation: value } = await Effect.runPromise(
       adaptClaudeDirectEvent({
         hook_event_name: "PostToolUse",
         tool_name: "Write",

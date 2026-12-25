@@ -32,7 +32,7 @@ const fixture = async (options: Parameters<typeof acquireResidentFixture>[2] = {
   await put(root, ".hapsland.jsonc", JSON.stringify({ version: 1, rules: [{ path: "rule.jsonc" }] }))
   const content = "type Count = number\n"
   const path = await put(root, "type.ts", content)
-  const observation = await Effect.runPromise(
+  const { observation } = await Effect.runPromise(
     adaptClaudeDirectEvent({
       hook_event_name: "PostToolUse",
       tool_name: "Write",
@@ -181,7 +181,7 @@ describe("edit-owned settings", () => {
     await Effect.runPromise(f.server.whenIdle())
     const content = "type OtherCount = number\n"
     const path = await put(f.root, "other.ts", content)
-    const blocking = await Effect.runPromise(
+    const { observation: blocking } = await Effect.runPromise(
       adaptClaudeDirectEvent({
         hook_event_name: "PostToolUse",
         tool_name: "Write",

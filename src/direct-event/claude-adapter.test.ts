@@ -11,6 +11,9 @@ import { MAX_SOURCE_BYTES } from "@hapsland/native-observation/direct-event/capt
 import { prepareObservation } from "@hapsland/review-execution/direct-event/pipeline"
 import { DEFAULT_BACKEND, DEFAULT_DESTINATION } from "@hapsland/review-definition/runtime/review-config"
 
+const observeClaude = (...args: Parameters<typeof adaptClaudeDirectEvent>) =>
+  adaptClaudeDirectEvent(...args).pipe(Effect.map(({ observation }) => observation))
+
 const base = (root: string, path: string) => ({
   hook_event_name: "PostToolUse",
   cwd: root,
@@ -34,7 +37,7 @@ describe("Claude Code direct adapter", () => {
     const targetRoot = await makeGitFixture()
     const path = join(targetRoot, "types.ts")
     await writeFile(path, "export interface Item { value: number }\n")
-    expect(await Effect.runPromise(adaptClaudeDirectEvent(base(cwd, path)))).toMatchObject({
+    expect(await Effect.runPromise(observeClaude(base(cwd, path)))).toMatchObject({
       root: targetRoot,
       candidates: [{ path: "types.ts", operation: "update" }]
     })
@@ -57,7 +60,7 @@ describe("Claude Code direct adapter", () => {
         userModified: false
       }
     }
-    const observation = await Effect.runPromise(adaptClaudeDirectEvent(event))
+    const observation = await Effect.runPromise(observeClaude(event))
     expect(observation?.verifiedPostEditHunks?.hunks).toHaveLength(1)
     if (observation === undefined) throw new Error("fixture observation missing")
     const prepared = await Effect.runPromise(
@@ -105,7 +108,7 @@ describe("Claude Code direct adapter", () => {
             tool_input: { file_path: path, content: expected },
             tool_response: { filePath: path, content: expected, originalFile: original, userModified: false }
           }
-    const observation = await Effect.runPromise(adaptClaudeDirectEvent(event))
+    const observation = await Effect.runPromise(observeClaude(event))
     expect(observation?.candidates[0]?.addedLines).toEqual([])
     expect(observation?.verifiedPostEditHunks?.hunks).toHaveLength(1)
     if (observation === undefined) throw new Error("fixture observation missing")
@@ -140,10 +143,10 @@ describe("Claude Code direct adapter", () => {
         userModified: false
       }
     }
-    expect(await Effect.runPromise(adaptClaudeDirectEvent(event))).toBeUndefined()
+    expect(await Effect.runPromise(observeClaude(event))).toBeUndefined()
     await writeFile(path, "b".repeat(64))
     const accepted = { ...event, tool_response: { ...event.tool_response, originalFile: "a".repeat(64) } }
-    expect((await Effect.runPromise(adaptClaudeDirectEvent(accepted)))?.verifiedPostEditHunks?.hunks).toHaveLength(64)
+    expect((await Effect.runPromise(observeClaude(accepted)))?.verifiedPostEditHunks?.hunks).toHaveLength(64)
   })
   it("selects configured files before the first source read", async () => {
     const root = await makeGitFixture()
@@ -172,12 +175,12 @@ describe("Claude Code direct adapter", () => {
       }
     }
     for (const name of ["excluded.ts", "user-excluded.ts", ".env.local", "ignored.ts"]) {
-      expect(await Effect.runPromise(adaptClaudeDirectEvent(await eventFor(name), options))).toBeUndefined()
+      expect(await Effect.runPromise(observeClaude(await eventFor(name), options))).toBeUndefined()
       expect(reads, name).toEqual([])
     }
-    expect(
-      (await Effect.runPromise(adaptClaudeDirectEvent(await eventFor("allowed.ts"), options)))?.candidates
-    ).toMatchObject([{ path: "allowed.ts" }])
+    expect((await Effect.runPromise(observeClaude(await eventFor("allowed.ts"), options)))?.candidates).toMatchObject([
+      { path: "allowed.ts" }
+    ])
     expect(reads).toEqual(["allowed.ts", "allowed.ts"])
   })
 
@@ -186,7 +189,7 @@ describe("Claude Code direct adapter", () => {
     const path = join(root, "item.ts")
     await writeFile(path, "export interface Item { value: number }\n")
     const event = base(root, path)
-    const observation = await Effect.runPromise(adaptClaudeDirectEvent(event, {}, "2.1.293"))
+    const observation = await Effect.runPromise(observeClaude(event, {}, "2.1.293"))
     expect(observation).toMatchObject({
       root,
       advicee: {
@@ -209,8 +212,8 @@ describe("Claude Code direct adapter", () => {
     }
     expect(decodeResidentRequest(JSON.stringify({ ...admission, composed: true }))?.operation).toBe("admit")
     expect(decodeResidentRequest(JSON.stringify(admission))).toBeUndefined()
-    expect(await Effect.runPromise(adaptClaudeDirectEvent({ ...event, tool_use_id: "" }))).toBeUndefined()
-    expect(await Effect.runPromise(adaptClaudeDirectEvent({ ...event, turn_id: "invented" }))).toBeUndefined()
+    expect(await Effect.runPromise(observeClaude({ ...event, tool_use_id: "" }))).toBeUndefined()
+    expect(await Effect.runPromise(observeClaude({ ...event, turn_id: "invented" }))).toBeUndefined()
   })
 
   it("accepts a completed Write and rejects mismatched or failed file state", async () => {
@@ -224,16 +227,16 @@ describe("Claude Code direct adapter", () => {
       tool_input: { file_path: path, content },
       tool_response: { filePath: path, content, originalFile: null, userModified: false }
     }
-    expect((await Effect.runPromise(adaptClaudeDirectEvent(event)))?.candidates).toEqual([
+    expect((await Effect.runPromise(observeClaude(event)))?.candidates).toEqual([
       { operation: "add", path: "item.ts", addedLines: ["export type Item = { value: number };", ""] }
     ])
     expect(
       await Effect.runPromise(
-        adaptClaudeDirectEvent({ ...event, tool_response: { ...event.tool_response, userModified: true } })
+        observeClaude({ ...event, tool_response: { ...event.tool_response, userModified: true } })
       )
     ).toBeUndefined()
     await writeFile(path, "different")
-    expect(await Effect.runPromise(adaptClaudeDirectEvent(event))).toBeUndefined()
+    expect(await Effect.runPromise(observeClaude(event))).toBeUndefined()
   })
 
   it("rejects targets outside Git, symlink, and oversized source before an adapter read", async () => {
@@ -248,15 +251,15 @@ describe("Claude Code direct adapter", () => {
       tool_input: { file_path: path, content: text },
       tool_response: { filePath: path, content: text, originalFile: null, userModified: false }
     })
-    expect(await Effect.runPromise(adaptClaudeDirectEvent(eventFor(outside)))).toBeUndefined()
+    expect(await Effect.runPromise(observeClaude(eventFor(outside)))).toBeUndefined()
     const linked = join(root, "linked.ts")
     await symlink(outside, linked)
-    expect(await Effect.runPromise(adaptClaudeDirectEvent(eventFor(linked)))).toBeUndefined()
+    expect(await Effect.runPromise(observeClaude(eventFor(linked)))).toBeUndefined()
     const oversized = join(root, "oversized.ts")
     const large = `export type Huge = "${"x".repeat(MAX_SOURCE_BYTES)}";\n`
     await writeFile(oversized, large)
-    expect(await Effect.runPromise(adaptClaudeDirectEvent(eventFor(oversized, large)))).toBeUndefined()
-    expect(await Effect.runPromise(adaptClaudeDirectEvent(eventFor(oversized, content)))).toBeUndefined()
+    expect(await Effect.runPromise(observeClaude(eventFor(oversized, large)))).toBeUndefined()
+    expect(await Effect.runPromise(observeClaude(eventFor(oversized, content)))).toBeUndefined()
   })
 
   it("rejects replace-all expansion beyond the source bound", async () => {
@@ -266,7 +269,7 @@ describe("Claude Code direct adapter", () => {
     const event = base(root, path)
     expect(
       await Effect.runPromise(
-        adaptClaudeDirectEvent({
+        observeClaude({
           ...event,
           tool_input: { file_path: path, old_string: "x", new_string: "z".repeat(1_000), replace_all: true },
           tool_response: {
@@ -287,22 +290,19 @@ it("observes an excluded Claude candidate without reading its source", async () 
   const root = await makeGitFixture()
   const path = join(root, "private.mjs")
   await writeFile(path, "PRIVATE_EXCLUDED_CLAUDE_SOURCE\n")
-  const observed: Array<import("@hapsland/native-observation/direct-event/observation").NativeEditMetadata> = []
   let reads = 0
-  expect(
-    await Effect.runPromise(
-      adaptClaudeDirectEvent(base(root, path), {
-        observeNative: (metadata) => observed.push(metadata),
-        captureHooks: {
-          sourceRead: () => {
-            reads += 1
-          }
+  const { observation, metadata } = await Effect.runPromise(
+    adaptClaudeDirectEvent(base(root, path), {
+      captureHooks: {
+        sourceRead: () => {
+          reads += 1
         }
-      })
-    )
-  ).toBeUndefined()
+      }
+    })
+  )
+  expect(observation).toBeUndefined()
   expect(reads).toBe(0)
-  expect(observed[0]?.candidates).toEqual([
+  expect(metadata?.candidates).toEqual([
     {
       position: 0,
       operation: "update",
@@ -313,24 +313,19 @@ it("observes an excluded Claude candidate without reading its source", async () 
       }
     }
   ])
-  expect(JSON.stringify(observed)).not.toContain("PRIVATE_EXCLUDED_CLAUDE_SOURCE")
+  expect(JSON.stringify(metadata)).not.toContain("PRIVATE_EXCLUDED_CLAUDE_SOURCE")
 })
 
 it("records a source-free panic only when stable capture unexpectedly defects", async () => {
   const root = await makeGitFixture()
   const path = join(root, "types.ts")
   await writeFile(path, "export interface Item { value: number }\n")
-  const observed: Array<import("@hapsland/native-observation/direct-event/observation").NativeEditMetadata> = []
-  expect(
-    await Effect.runPromise(
-      adaptClaudeDirectEvent(base(root, path), {
-        observeNative: (metadata) => observed.push(metadata),
-        captureHooks: { betweenReads: () => Effect.die("PRIVATE_CAPTURE_ERROR") }
-      })
-    )
-  ).toBeUndefined()
-  expect(observed.map((metadata) => metadata.diagnostic).filter(Boolean)).toEqual([
-    { stage: "capture", code: "panic", args: { boundary: "stable-capture" } }
-  ])
-  expect(JSON.stringify(observed)).not.toContain("PRIVATE_CAPTURE_ERROR")
+  const { observation, metadata } = await Effect.runPromise(
+    adaptClaudeDirectEvent(base(root, path), {
+      captureHooks: { betweenReads: () => Effect.die("PRIVATE_CAPTURE_ERROR") }
+    })
+  )
+  expect(observation).toBeUndefined()
+  expect(metadata?.diagnostic).toEqual({ stage: "capture", code: "panic", args: { boundary: "stable-capture" } })
+  expect(JSON.stringify(metadata)).not.toContain("PRIVATE_CAPTURE_ERROR")
 })
