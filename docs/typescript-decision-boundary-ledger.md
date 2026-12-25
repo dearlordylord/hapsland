@@ -109,7 +109,7 @@ The [Pi attribution checks](../src/direct-event/pi-adapter.test.ts) and [install
 | --- | --- |
 | Decision | A host runs the edit tool once its pre-edit hook times out, so a permit proves the tool was held only if it is issued before that timeout. TypeScript measures monotonic hook-start and current times and passes them, with the installed host timeout and a safety margin, as numeric values. Bend derives the window as the host timeout less the margin, admits nothing when the margin covers the timeout, and rejects an edit attempt at or after the window's end. Bend also checks that the start is no later than the current reading and later than the prior round's closure. The hook itself stops waiting for the resident at its answer deadline, the host timeout less half the margin (`preEditHookDeadlineMs`), so it still answers before the host gives up. A hook that cannot reach the resident by then sends no registration; the post-edit hook then reports `permit-missing`, not `permit-late`. |
 | TypeScript owner | [@hapsland/resident-runtime/resident/composed-delivery](../packages/resident-runtime/src/resident/state/delivery/operations.ts) |
-| Bend boundary | [Admission](../packages/agent-flow-bend/Admission.bend) receives start, now, host timeout, and margin values, derives the window in `pre_edit_window`, and makes the time comparison. Its permit transition checks the closure fence. An attempt past the window is rejected as `LateInvocation`; the closure fence and the TS-005h freshness floor reject with `StaleInvocation`. TypeScript reports only `LateInvocation` as a late registration. |
+| Bend boundary | [Admission](../packages/agent-flow-bend/Admission.bend) receives start, now, host timeout, and margin values, derives the window in `pre_edit_window`, and makes the time comparison. Its permit transition checks the closure fence. An attempt past the window is rejected as `LateInvocation`; the closure fence and the TS-005h freshness floor reject with `StaleInvocation`. Bend's `RegisterEdit` remembers a `LateInvocation` as a late registration and every other rejection as a rejected one (TS-005b). |
 | Why outside Bend | Reading the runtime's monotonic clock, the installed hook configuration, and converting units are native measurements. The window and deadline rules belong in the reducer. The [hook catalog](../packages/runtime-environment/src/runtime/hook-catalog.ts) declares each pre-edit timeout and installs it as `--pre-edit-host-timeout-ms`; the hook sends it with `register-edit`. The margin is `PRE_EDIT_HOST_MARGIN_MS` in [the shared hook clock](../packages/resident-transport/src/resident/hook-clock.ts). |
 | Review and limits | On 2026-09-29 the owner approved moving the time decision into Bend and using a fixed 2,500 ms value while preparing for configuration. The window now follows the installed host timeout (15 s for Claude Code and Codex CLI, 7 s for Pi) less a 3 s margin: it closes 12 s or 4 s after the hook starts, and the answer deadline falls 1.5 s later, at 13.5 s or 5.5 s. These values await owner review. A before-edit hook installed without the timeout flag does not register, because it cannot show that the host still waits. Integer-microsecond bounds can conservatively reject a valid attempt near a boundary; they cannot admit an expired or reversed one. |
 
@@ -117,11 +117,11 @@ The [Pi attribution checks](../src/direct-event/pi-adapter.test.ts) and [install
 
 | Field | Reviewed boundary |
 | --- | --- |
-| Decision | A repeated pre-edit notification while its permit is pending reuses that permit. After settlement, completed edit identities within the declared resident-wide history bound cannot receive a new permit; repeats in this window produce a source-free diagnostic. The oldest completed identity is evicted on overflow. A repeat after eviction may be admitted as a new attempt. A repeated post-edit notification without a permit starts no second review. |
+| Decision | A repeated pre-edit notification while its permit is pending reuses that permit. After settlement, completed edit identities within the declared resident-wide history bound cannot receive a new permit; repeats in this window produce a source-free diagnostic. The oldest completed identity is evicted on overflow. A repeat after eviction may be admitted as a new attempt. A repeated post-edit notification without a permit starts no second review. When a registration leaves an edit without a permit, the post-edit hook reports why: the registration was late, its permit expired, the resident rejected it, or its repository root changed. Only the most recent refusal of an edit counts; admitting, completing or retiring the edit clears it, and an expired permit leaves `permit-expired`. An edit with neither a permit nor a remembered refusal is reported as `permit-missing`. |
 | TypeScript owner | [@hapsland/resident-runtime/resident/composed-delivery](../packages/resident-runtime/src/resident/state/delivery/operations.ts) |
-| Bend boundary | [Admission](../packages/agent-flow-bend/Admission.bend) owns pending permit uniqueness. [Edit history](../packages/agent-flow-bend/EditHistory.bend), inside the [canonical reducer](../packages/agent-flow-bend/Canonical.bend), owns the bounded resident-wide completed-history window, repeat decision, first-repeat reporting flag, and eviction order. |
-| Why outside Bend | Reading native runtime identities, maintaining their opaque numeric mapping, and writing diagnostic output are adapter operations. TypeScript makes no completed-history retention or repeat-admission decision. |
-| Review and limits | The declared window limits completed edit history, not pending permits, open virtual rounds, or retained advicee records. Those records have their own bounds, described in TS-005c, TS-005d, and TS-005h. |
+| Bend boundary | [Admission](../packages/agent-flow-bend/Admission.bend) owns pending permit uniqueness. [Edit history](../packages/agent-flow-bend/EditHistory.bend), inside the [canonical reducer](../packages/agent-flow-bend/Canonical.bend), owns the bounded resident-wide completed-history window, repeat decision, first-repeat reporting flag, and eviction order. It also owns the refusal history: one `RegisterEdit` transition decides every registration outcome and remembers its refusal in the same step, so no adapter branch can leave one unrecorded. Bend maps each resident check (`ConfigurationUnreadable`, `RootChanged`, `RootUnanswered`, `AdviceeUnmappable`, `ClockUnrepresentable`) and each admission rejection to a refusal reason, and reports the cause beside it. It keeps the 256 most recent refusals, the newest refusal of an edit replacing older ones, clears a refusal when the edit is admitted, completed or retired (`ForgetEditRefusal`), and records `RegistrationExpired` when a permit completes as expired. `ClassifyRefusal` names the reason for a root check made after the edit without remembering it. |
+| Why outside Bend | Reading native runtime identities, maintaining their opaque numeric mapping, and writing diagnostic output are adapter operations. Reading the configuration and asking Git for the repository root are filesystem and process effects; TypeScript passes their outcome to `RegisterEdit` as a `RegistrationCheck` fact, together with an advicee identity the resident could not map or a clock value Bend cannot represent. TypeScript makes no completed-history retention, repeat-admission or refusal decision. It names Bend's refusal constructors with the wire reasons one for one, keeps an identity mapping exactly while Bend's history or a pending permit holds the identity, and names the `register-edit` diagnostic for each resident check. |
+| Review and limits | The declared window limits completed edit history, not pending permits, open virtual rounds, or retained advicee records. Those records have their own bounds, described in TS-005c, TS-005d, and TS-005h. The post-edit root check retires the edit and answers its own `edit-policy` read with Bend's classification; it is not a registration refusal, so a later read of the retired edit reports `permit-missing`. Synthetic edits from deterministic fixtures and the non-installed API still issue and consume their permit directly with `IssuePermit` and remember no refusal. |
 
 ## TS-005c — Bound pending edit permits in Bend
 
@@ -289,6 +289,7 @@ Schema owner: [packages/canonical-policy/src/canonical/models.ts](../packages/ca
 | cancelReview | lifetime, operation, partition, round |
 | candidateFileCheck | gitAdmin, gitAllowed, physicalSafe |
 | checkCompletedEdit | tool |
+| classifyRefusal | check |
 | cleanupCheck | facts |
 | cleanupCommit | — |
 | closeDispatch | — |
@@ -340,6 +341,7 @@ Schema owner: [packages/canonical-policy/src/canonical/models.ts](../packages/ca
 | finishReserve | attempt, bindingValid, canWrite, deadlineReached, group, hasNotice, lifetime, passNotices, round, selected, token |
 | finishTerminal | attempt, group, outcome, round, selected, token |
 | forgetAdmission | lifetime, partition |
+| forgetEditRefusal | tool |
 | includeLayerCheck | candidateRank, currentRank, supplied |
 | interruptObservation | lifetime, observation, partition, round |
 | interruptPreparation | lifetime, operation, partition, round |
@@ -360,6 +362,7 @@ Schema owner: [packages/canonical-policy/src/canonical/models.ts](../packages/ca
 | queueDispatch | lifetime, operation, partition, round |
 | quietRoundReset | lifetime, partition, round |
 | quietRoundTick | facts, lifetime, now, partition, round, window |
+| registerEdit | attempt, tool |
 | releaseCapacity | reservation |
 | releasePermit | lifetime, partition, token |
 | rememberCompletedEdit | reason, tool |
@@ -474,7 +477,7 @@ Schema owner: [packages/canonical-policy/src/canonical/models.ts](../packages/ca
 | collectorProceed | decision | — |
 | collectorUnavailable | decision | reason |
 | completedEditAbsent | decision | — |
-| completedEditRemembered | event | evicted? |
+| completedEditRemembered | event | — |
 | completedEditSeen | event | reason, report |
 | continuationConsumed | event | — |
 | continuationRefused | decision | — |
@@ -507,6 +510,7 @@ Schema owner: [packages/canonical-policy/src/canonical/models.ts](../packages/ca
 | discardNamedOnly | decision | — |
 | dispatchDiscarded | event | operation, running |
 | dispatchStarted | event | operation, sequence |
+| editRegistrationRefused | event | cause, reason |
 | emptyAccepted | decision | — |
 | emptyLost | decision | — |
 | failureBackend | decision | — |
@@ -553,6 +557,7 @@ Schema owner: [packages/canonical-policy/src/canonical/models.ts](../packages/ca
 | permitIssued | event | round, token |
 | permitKept | decision | — |
 | permitReleased | event | — |
+| permitReused | event | — |
 | permitRoundClosed | event | round |
 | permitsRetired | event | count |
 | preparationRefused | decision | — |
@@ -565,6 +570,7 @@ Schema owner: [packages/canonical-policy/src/canonical/models.ts](../packages/ca
 | quietRoundExpired | decision | since |
 | quietRoundResetRecorded | event | — |
 | quietRoundWaiting | event | since |
+| refusalClassified | decision | reason |
 | releaseCandidate | decision | — |
 | reofferAtStop | event | — |
 | reservationReleased | event | id |
