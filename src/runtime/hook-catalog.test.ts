@@ -4,11 +4,13 @@ import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
 import {
   commandHooks,
+  commandHookFlags,
   commandHookGroup,
   piHookCommand,
   piHooks
 } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
+import { parseHookArguments } from "@hapsland/hook-runtime/hooks/command"
 import { createPiExtension } from "@hapsland/pi-extension/pi/extension"
 
 const roots: string[] = []
@@ -30,13 +32,13 @@ it("generates installed command groups with ownership, bounded async delivery an
     {
       type: "command",
       command:
-        "hapsland --codex-hook --controlled-reviewer --controlled-writer --composed-edit-hook owned-edit --codex-version=0.160.0",
+        "hapsland --codex-hook --controlled-reviewer --controlled-writer --composed-edit-hook --host-timeout-ms=10000 owned-edit --codex-version=0.160.0",
       timeout: 10
     },
     {
       type: "command",
       command:
-        "hapsland --composed-background-hook --composed-host=codex-cli --controlled-reviewer owned-composed --codex-version=0.160.0",
+        "hapsland --composed-background-hook --composed-host=codex-cli --controlled-reviewer --host-timeout-ms=25000 owned-composed --codex-version=0.160.0",
       timeout: 25,
       async: true
     }
@@ -46,15 +48,16 @@ it("generates installed command groups with ownership, bounded async delivery an
   expect(commandHookGroup("codex", "PreToolUse", options).hooks[0]?.command).toMatch(/^exec /)
 })
 
-it("tells every pre-edit hook the host timeout it is installed with", () => {
-  const options = { command: "hapsland", editMarker: "owned-edit", composedMarker: "owned-composed" }
-  for (const runtime of ["claude", "codex"] as const) {
-    const [hook] = commandHookGroup(runtime, "PreToolUse", options).hooks
-    expect(hook?.timeout).toBe(15)
-    expect(hook?.command).toContain("--pre-edit-host-timeout-ms=15000")
-  }
-  expect(commandHookGroup("claude", "PostToolUse", options).hooks[0]?.command).not.toContain("pre-edit-host-timeout")
-  expect(piHookCommand.flags).toContain(`--pre-edit-host-timeout-ms=${piHookCommand.timeoutMs}`)
+it.each(
+  Object.entries(commandHooks).flatMap(([runtime, hooks]) =>
+    Object.entries(hooks).map(([name, hook]) => [`${runtime} ${name}`, hook] as const)
+  )
+)("tells the %s hook the host timeout it is installed with", async (_hook, hook) => {
+  expect((await parseHookArguments(commandHookFlags(hook)))?.["host-timeout-ms"]).toBe(hook.timeout * 1000)
+})
+
+it("tells every Pi hook call the timeout the extension enforces", async () => {
+  expect((await parseHookArguments(piHookCommand.flags))?.["host-timeout-ms"]).toBe(piHookCommand.timeoutMs)
 })
 
 it("Pi registers every catalog callback once", () => {

@@ -42,7 +42,9 @@ it.each(
     ["--composed-stop-hook", "--composed-prompt-hook"],
     ["--codex-hook", "--codex-hook"],
     ["--codex-hook", "--codex-version="],
-    ["--composed-stop-hook", "--composed-host=unknown"]
+    ["--composed-stop-hook", "--composed-host=unknown"],
+    ["--composed-before-edit-hook", "--pre-edit-host-timeout-ms=15000"],
+    ["--composed-stop-hook", "--host-timeout-ms=600001"]
   ].map((args) => ({ args }))
 )("rejects unsupported arguments quietly: $args", async ({ args }) => {
   const stdout = vi.spyOn(process.stdout, "write")

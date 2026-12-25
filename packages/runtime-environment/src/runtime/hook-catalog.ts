@@ -13,7 +13,7 @@ type CommandHookDefinition = {
   readonly purpose: string
 }
 const PRE_EDIT_HOOK_TIMEOUT_SECONDS = 15
-const preEditHostTimeoutFlag = (timeoutMs: number) => `--pre-edit-host-timeout-ms=${timeoutMs}`
+const hostTimeoutFlag = (timeoutMs: number) => `--host-timeout-ms=${timeoutMs}`
 const codexMatcher = "^(apply_patch|Edit|Write|Bash)$"
 const claudeMatcher = "Edit|Write"
 export const commandHooks = {
@@ -132,7 +132,7 @@ export const commandHookEvents = (runtime: keyof typeof commandHooks, hostVersio
 
 const PI_HOOK_TIMEOUT_MS = 7_000
 export const piHookCommand = {
-  flags: ["--pi-hook", preEditHostTimeoutFlag(PI_HOOK_TIMEOUT_MS)],
+  flags: ["--pi-hook", hostTimeoutFlag(PI_HOOK_TIMEOUT_MS)],
   timeoutMs: PI_HOOK_TIMEOUT_MS
 } as const
 export const piHooks = {
@@ -168,7 +168,7 @@ export function commandHookFlags(
 ): string[] {
   const flags = [...definition.flags]
   if (controlledReviewer) flags.splice(definition.ownership === "edit" ? 1 : flags.length, 0, "--controlled-reviewer")
-  if (definition.event === "PreToolUse") flags.push(preEditHostTimeoutFlag(definition.timeout * 1000))
+  flags.push(hostTimeoutFlag(definition.timeout * 1000))
   return flags
 }
 

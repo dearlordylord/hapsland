@@ -750,7 +750,7 @@ describe("Claude installation lifecycle", () => {
     expect(await runPreview(inspectClaudeInstallation(request))).toMatchObject({ installed: true })
   })
 
-  it("asks for an update when installed PreToolUse hooks predate the current hook catalog", async () => {
+  it("asks for an update when installed hooks predate the host timeout flag", async () => {
     const { home, claudeExecutable } = fixture()
     const request = { claudeHome: home, claudeExecutable }
     await runInstallation(
@@ -765,15 +765,18 @@ describe("Claude installation lifecycle", () => {
       )
     expect(await hookDefinitions()).toMatchObject({ status: "ready" })
     const previous = settings(home)
-    const group = (previous.hooks as Record<string, Array<{ hooks: Array<{ command: string; timeout: number }> }>>)
-      .PreToolUse![0]!
-    group.hooks[0]!.command = group.hooks[0]!.command.replace(/ --pre-edit-host-timeout-ms=\d+/, "")
-    group.hooks[0]!.timeout = 5
-    writeFileSync(join(home, "settings.json"), JSON.stringify(previous))
     const recordPath = join(home, ".hapsland", "claude-installation-v1.json")
     const record = JSON.parse(readFileSync(recordPath, "utf8"))
-    record.hookGroups.PreToolUse = group
-    record.composed.preToolUseDigest = createHash("sha256").update(canonicalJson(group)).digest("hex")
+    for (const [event, digest, previousFlag] of [
+      ["PreToolUse", "preToolUseDigest", " --pre-edit-host-timeout-ms=$1"],
+      ["Stop", "stopDigest", ""]
+    ] as const) {
+      const group = (previous.hooks as Record<string, Array<{ hooks: Array<{ command: string }> }>>)[event]![0]!
+      group.hooks[0]!.command = group.hooks[0]!.command.replace(/ --host-timeout-ms=(\d+)/, previousFlag)
+      record.hookGroups[event] = group
+      record.composed[digest] = createHash("sha256").update(canonicalJson(group)).digest("hex")
+    }
+    writeFileSync(join(home, "settings.json"), JSON.stringify(previous))
     writeFileSync(recordPath, JSON.stringify(record))
 
     const outdated = await runPreview(diagnoseClaudeIntegration({ ...request, cwd: home }))
@@ -782,7 +785,7 @@ describe("Claude installation lifecycle", () => {
     expect(outdated.checks.find((check) => check.stage === "hook-definitions")).toEqual({
       stage: "hook-definitions",
       status: "missing",
-      observed: "installed PreToolUse hooks predate this package",
+      observed: "installed PreToolUse, Stop hooks predate this package",
       action: "run hapsland update claude, then restart Claude Code"
     })
     const proposal = await runPreview(previewClaudeUpdate(request))
