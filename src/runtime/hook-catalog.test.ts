@@ -5,10 +5,10 @@ import { afterEach, expect, it, vi } from "vitest"
 import {
   commandHooks,
   commandHookGroup,
-  EDIT_PERMIT_EXPIRY_MS,
   piHookCommand,
   piHooks
 } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 import { createPiExtension } from "@hapsland/pi-extension/pi/extension"
 
 const roots: string[] = []

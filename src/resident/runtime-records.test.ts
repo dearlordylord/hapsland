@@ -12,7 +12,7 @@ import { TYPE_INPUT_CONTRACT } from "@hapsland/review-definition/rules/targets"
 import { makeResidentState, MAX_PARTITION_IDENTITIES } from "@hapsland/resident-runtime/resident/capacity"
 import { MAX_REGISTRATION_REFUSALS } from "@hapsland/resident-runtime/resident/composed-delivery"
 import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
-import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 
 it.effect("bounds connection leases and fences foreign and duplicate release", () =>
   Effect.gen(function* () {

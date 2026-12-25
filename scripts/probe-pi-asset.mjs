@@ -60,20 +60,24 @@ for (const [name, overrides] of [
   const inputs = lines.filter((line) => !line.startsWith("TSFILE: "))
   const owned = inputs.filter((path) => path.startsWith(join(repository, "src") + "/"))
   if (
-    owned.length !== 2 ||
+    owned.length !== 3 ||
     owned.some(
       (path) =>
         ![
           "packages/pi-extension/src/pi/extension.ts",
-          "packages/runtime-environment/src/runtime/hook-catalog.ts"
+          "packages/runtime-environment/src/runtime/hook-catalog.ts",
+          "packages/runtime-environment/src/runtime/hook-timing.ts"
         ].includes(relative(repository, path))
     )
   )
     throw new Error("Unexpected Pi compiler source input")
   if (
-    outputs.length !== 2 ||
+    outputs.length !== 3 ||
     outputs.some(
-      (path) => !["pi/extension.js", "runtime/hook-catalog.js"].includes(relative(join(directory, "dist"), path))
+      (path) =>
+        !["pi/extension.js", "runtime/hook-catalog.js", "runtime/hook-timing.js"].includes(
+          relative(join(directory, "dist"), path)
+        )
     )
   )
     throw new Error("Unexpected Pi emitted artifact")

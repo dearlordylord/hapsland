@@ -33,22 +33,33 @@ describe("hook budgets given to resident startup", () => {
   }
   const dispatch = { statePath: "/fixture/state", userConfigPath: null, credential: null, controlled: {} }
 
-  effectIt.effect.each([
-    { elapsedMs: 0, hostTimeoutMs: 15_000, readiness: [13_500] },
-    { elapsedMs: 4_000, hostTimeoutMs: 7_000, readiness: [1_500] },
-    { elapsedMs: 13_500, hostTimeoutMs: 15_000, readiness: [] }
-  ])(
-    "registers an edit $elapsedMs ms after hook start within its answer deadline",
-    ({ elapsedMs, hostTimeoutMs, readiness }) =>
-      Effect.gen(function* () {
-        const observed: Array<number> = []
-        yield* TestClock.adjust(elapsedMs)
-        yield* registerComposedEditEffect("/repo", fixtureAdvicee(), 0, hostTimeoutMs, paths).pipe(
-          Effect.provideService(ResidentStartup, readyStartup(observed)),
-          Effect.ignore
-        )
-        expect(observed).toEqual(readiness)
-      })
+  effectIt.effect("gives resident startup the time left before the registration's answer deadline", () =>
+    Effect.gen(function* () {
+      const observed: Array<number> = []
+      yield* TestClock.adjust(4_000)
+      yield* registerComposedEditEffect(
+        "/repo",
+        fixtureAdvicee(),
+        { startedAt: 0, hostTimeoutMs: 7_000, answerBy: 5_500 },
+        paths
+      ).pipe(Effect.provideService(ResidentStartup, readyStartup(observed)), Effect.ignore)
+      expect(observed).toEqual([1_500])
+    })
+  )
+
+  effectIt.effect("does not register an edit once its answer deadline has passed", () =>
+    Effect.gen(function* () {
+      const observed: Array<number> = []
+      yield* TestClock.adjust(13_500)
+      const registered = yield* registerComposedEditEffect(
+        "/repo",
+        fixtureAdvicee(),
+        { startedAt: 0, hostTimeoutMs: 15_000, answerBy: 13_500 },
+        paths
+      ).pipe(Effect.provideService(ResidentStartup, readyStartup(observed)))
+      expect(registered).toBe(false)
+      expect(observed).toEqual([])
+    })
   )
 
   effectIt.effect.each([

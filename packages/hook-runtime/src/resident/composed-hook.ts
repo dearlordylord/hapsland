@@ -1,9 +1,6 @@
 import type { RoundCloseReason } from "@hapsland/activity-observation/activity/status"
-import {
-  hookProcessStartedAt,
-  hookMonotonicMillis,
-  preEditHookDeadlineMs
-} from "@hapsland/resident-transport/resident/hook-clock"
+import { hookProcessStartedAt, hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
+import { hookAnswerDeadline } from "@hapsland/runtime-environment/runtime/hook-timing"
 import { createHash, randomUUID } from "node:crypto"
 import { stat } from "node:fs/promises"
 import * as Effect from "effect/Effect"
@@ -127,11 +124,11 @@ const admissionGrace = (agentRuntime: ComposedHookHost): number => (agentRuntime
 // whole budget rather than a best-effort 250 ms: the catalog gives Interrupt 5 s, and answering by
 // 4 s leaves a second for the process to exit under load.
 const INTERRUPT_HOOK_DEADLINE_MS = 4_000
-const hookDuration = (kind: ComposedHookKind, hostTimeoutMs: number | undefined): number => {
-  if (kind === "background") return 20_000
-  if (kind === "interrupt") return INTERRUPT_HOOK_DEADLINE_MS
-  if (kind === "before-edit" && hostTimeoutMs !== undefined) return preEditHookDeadlineMs(hostTimeoutMs)
-  return kind === "stop" ? 4_200 : 2_500
+const hookDeadline = (kind: ComposedHookKind, startedAt: number, hostTimeoutMs: number | undefined): number => {
+  if (kind === "before-edit" && hostTimeoutMs !== undefined) return hookAnswerDeadline(startedAt, hostTimeoutMs)
+  if (kind === "background") return startedAt + 20_000
+  if (kind === "interrupt") return startedAt + INTERRUPT_HOOK_DEADLINE_MS
+  return startedAt + (kind === "stop" ? 4_200 : 2_500)
 }
 const hookEventName = (kind: ComposedHookKind, event: Readonly<Record<string, unknown>>) => {
   if (kind === "before-edit") return "PreToolUse" as const
@@ -191,7 +188,7 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
     releaseComposedBackgroundEffect,
     retireComposedFinishPermitsEffect
   } = runtime.client
-  const deadlineAt = runtime.startedAt + hookDuration(input.kind, input.hostTimeoutMs)
+  const deadlineAt = hookDeadline(input.kind, runtime.startedAt, input.hostTimeoutMs)
   const output = yield* HookOutput
   const writeJson = output.write
   let beforeQuiet = () => Effect.void
@@ -229,8 +226,7 @@ export const runComposedHookEffect = Effect.fn("ComposedHook.run")(function* (in
         yield* registerComposedEditEffect(
           targetRoot,
           advicee,
-          runtime.startedAt,
-          hostTimeoutMs,
+          { startedAt: runtime.startedAt, hostTimeoutMs, answerBy: deadlineAt },
           paths,
           input.activityPath,
           input.userConfigPath ?? undefined

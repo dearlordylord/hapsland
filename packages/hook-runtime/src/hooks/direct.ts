@@ -19,7 +19,7 @@ import type {
 } from "@hapsland/native-observation/direct-event/observation"
 import type { ClaudeHostOutput } from "@hapsland/delivery-output/direct-event/claude-output"
 import type { ResidentControlledOptions, ResidentEditPolicy } from "@hapsland/resident-transport/resident/protocol"
-import { hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
+import { hookBudget, hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
 import { recordActivity } from "@hapsland/activity-observation/activity/status"
 import { recordDemoTraceEffect } from "@hapsland/activity-observation/activity/demo-trace"
 import {
@@ -288,22 +288,13 @@ export const makeDirectHookDispatch = (options: DirectHookOptions) => {
     nativeMetadata?: NativeEditMetadata
   ): Effect.fn.Return<unknown, never, ResidentStartup> {
     if (!isControlledWriter) return {}
-    const deadline = directHookDeadline
-    const bounded = <A, E, R>(task: Effect.Effect<A, E, R>): Effect.Effect<A | undefined, never, R> =>
-      Effect.gen(function* () {
-        const time = Math.max(0, deadline - (yield* hookMonotonicMillis))
-        if (time <= 0) return undefined
-        return yield* task.pipe(
-          Effect.timeoutOrElse({ duration: time, orElse: () => Effect.succeed(undefined) }),
-          Effect.catch(() => Effect.succeed(undefined))
-        )
-      })
+    const budget = hookBudget(directHookDeadline)
     if (observation === undefined) {
       if (nativeMetadata !== undefined)
-        yield* bounded(recordNativeMetadataEffect([nativeMetadata], userConfigPath, activityPath))
+        yield* budget.attempt(recordNativeMetadataEffect([nativeMetadata], userConfigPath, activityPath))
       return {}
     }
-    const dispatch = yield* bounded(
+    const dispatch = yield* budget.attempt(
       makeResidentReviewExecutionContextEffect(
         observation.root,
         statePath,
@@ -314,14 +305,14 @@ export const makeDirectHookDispatch = (options: DirectHookOptions) => {
       )
     )
     if (dispatch === undefined) {
-      yield* bounded(recordUnavailableDispatchMetadata(observation, userConfigPath, activityPath))
+      yield* budget.attempt(recordUnavailableDispatchMetadata(observation, userConfigPath, activityPath))
       return {}
     }
-    const outcome = yield* bounded(
+    const outcome = yield* budget.attempt(
       admitAndCollectEffect(
         observation,
         { ...dispatch, ...(deliveryCwd === undefined ? {} : { deliveryCwd }) },
-        deadline - 150
+        directHookDeadline - 150
       )
     )
     return outcome?.status === "advice"

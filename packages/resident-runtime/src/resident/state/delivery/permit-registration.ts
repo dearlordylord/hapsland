@@ -1,4 +1,4 @@
-import { monotonicNow, PRE_EDIT_HOST_MARGIN_MS } from "@hapsland/resident-transport/resident/hook-clock"
+import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
 import type { CapacityLedger } from "../capacity/operations.ts"
 import {
   DEFAULT_EDIT_PERMIT_LIMITS,
@@ -13,7 +13,7 @@ import {
   type EditDecision,
   type EditRegistrationRefusal
 } from "./model.ts"
-import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { EDIT_PERMIT_EXPIRY_MS, HOST_TIMEOUT_MARGIN_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 import { type DeliveryPorts } from "./ports.ts"
 
 export const deliveryPermitRegistration = (
@@ -87,7 +87,7 @@ export const deliveryPermitRegistration = (
     return {
       clockValid: Number.isFinite(now) && positiveFiniteStart(started),
       hostTimeout: bendTime(hostTimeoutMs),
-      hostMargin: bendTime(PRE_EDIT_HOST_MARGIN_MS),
+      hostMargin: bendTime(HOST_TIMEOUT_MARGIN_MS),
       startedUpper: bendUpperTime(started),
       nowLower: bendTime(now),
       adviceePermitLimit: limits.perAdvicee,

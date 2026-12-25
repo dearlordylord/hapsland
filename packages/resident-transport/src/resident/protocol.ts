@@ -7,6 +7,7 @@ import {
   InspectionRecordingRoot
 } from "@hapsland/inspection-records/inspection/contract"
 import { ROUND_CLOSE_REASONS, type RoundCloseReason } from "@hapsland/activity-observation/activity/status"
+import { MAX_HOST_TIMEOUT_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 import {
   isCodexAgentRuntimeVersion,
   isClaudeAgentRuntimeVersion,
@@ -26,8 +27,6 @@ import type { ClaudeHostOutput } from "@hapsland/delivery-output/direct-event/cl
 export const MAX_IPC_FRAME_BYTES = 262_144
 export const MAX_IPC_CONNECTIONS = 32
 export const CLIENT_REQUEST_DEADLINE_MS = 4_000
-/** Upper bound on a declared host hook timeout; Claude's documented default is 600 s. */
-export const MAX_HOST_TIMEOUT_MS = 600_000
 export const STARTUP_READINESS_DEADLINE_MS = 10_000
 export const DELIVERY_LEASE_MS = 5_000
 export type CollectionMode = "ordinary" | "turn-end"

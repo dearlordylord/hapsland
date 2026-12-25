@@ -95,7 +95,8 @@ test("production source closures account for dedicated hooks and the host-loaded
   assert.ok(result["standalone-hook"].includes("packages/runtime-inputs/src/credentials/input.ts"))
   assert.deepEqual(result["pi-extension"], [
     "packages/pi-extension/src/pi/extension.ts",
-    "packages/runtime-environment/src/runtime/hook-catalog.ts"
+    "packages/runtime-environment/src/runtime/hook-catalog.ts",
+    "packages/runtime-environment/src/runtime/hook-timing.ts"
   ])
 })
 for (const source of [

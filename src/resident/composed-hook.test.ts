@@ -439,9 +439,9 @@ it.effect("registers before-edit evidence with the installed host timeout withou
       Effect.provideService(
         ComposedHookRuntime,
         runtime({
-          registerComposedEditEffect: (_root, _advicee, _startedAt, hostTimeoutMs) =>
+          registerComposedEditEffect: (_root, _advicee, { hostTimeoutMs, answerBy }) =>
             Effect.sync(() => {
-              calls.push(`register:${hostTimeoutMs}`)
+              calls.push(`register:${hostTimeoutMs}:${answerBy}`)
               return true
             })
         })
@@ -458,7 +458,7 @@ it.effect("registers before-edit evidence with the installed host timeout withou
         })
       )
     )
-    expect(calls).toEqual(["register:15000", "quiet"])
+    expect(calls).toEqual(["register:15000:13500", "quiet"])
   })
 )
 

@@ -13,14 +13,6 @@ type CommandHookDefinition = {
   readonly purpose: string
 }
 const PRE_EDIT_HOOK_TIMEOUT_SECONDS = 15
-/**
- * How long a pre-edit permit waits for its edit. It spans the host's permission prompt, so an edit
- * the user approves minutes later is still reviewed; a 30 s lifetime lost those reviews. The cost
- * falls on edits that never run: until expiry an abandoned permit counts against the permit
- * limits, makes its advicee's finish wait its full budget, and keeps an idle resident running.
- * Claude retires such permits at Interrupt and Stop; Codex and Pi have no such signal (#306).
- */
-export const EDIT_PERMIT_EXPIRY_MS = 600_000
 const preEditHostTimeoutFlag = (timeoutMs: number) => `--pre-edit-host-timeout-ms=${timeoutMs}`
 const codexMatcher = "^(apply_patch|Edit|Write|Bash)$"
 const claudeMatcher = "Edit|Write"

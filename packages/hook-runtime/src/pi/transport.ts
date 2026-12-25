@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto"
 import { resolve } from "node:path"
-import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { adaptPiDirectEvent, adaptPiHookIdentity } from "@hapsland/native-observation/direct-event/pi-adapter"
-import { hookProcessStartedAt, preEditHookDeadlineMs } from "@hapsland/resident-transport/resident/hook-clock"
+import { hookMonotonicMillis, hookProcessStartedAt } from "@hapsland/resident-transport/resident/hook-clock"
+import { hookAnswerDeadline } from "@hapsland/runtime-environment/runtime/hook-timing"
 import { resolveResidentPaths, type ResidentPaths } from "@hapsland/resident-transport/resident/paths"
 import {
   recordNativeMetadataEffect,
@@ -29,7 +29,6 @@ import type { NativeEditMetadata, DirectAdvicee } from "@hapsland/native-observa
 
 /** Pi has an awaited boundary, with a four-second Hapsland wait inside its five-second resident fence. */
 export const PI_FINISH_DEADLINE_MS = 4_000
-const now = Clock.monotonicTimeNanos.pipe(Effect.map((n) => Number(n) / 1_000_000))
 const object = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
 type Options = {
@@ -53,8 +52,11 @@ const before = Effect.fn("Pi.register")(function* ({ root, advicee, paths, optio
   const admitted = yield* registerComposedEditEffect(
     root,
     advicee,
-    hookProcessStartedAt,
-    options.hostTimeoutMs,
+    {
+      startedAt: hookProcessStartedAt,
+      hostTimeoutMs: options.hostTimeoutMs,
+      answerBy: hookAnswerDeadline(hookProcessStartedAt, options.hostTimeoutMs)
+    },
     paths,
     options.activityPath,
     options.userConfigPath
@@ -98,7 +100,7 @@ const close = Effect.fn("Pi.close")(function* ({ root, advicee, paths }: Context
 const admitEdit = Effect.fn("Pi.admit")(function* (context: Context) {
   const { event, paths, options } = context
   if (options.hostTimeoutMs === undefined) return undefined
-  const answerBy = hookProcessStartedAt + preEditHookDeadlineMs(options.hostTimeoutMs)
+  const answerBy = hookAnswerDeadline(hookProcessStartedAt, options.hostTimeoutMs)
   let metadata: NativeEditMetadata | undefined
   let policy: import("@hapsland/resident-transport/resident/protocol").ResidentEditPolicy | undefined
   const observation = yield* adaptPiDirectEvent(event, {
@@ -164,7 +166,7 @@ const finishFacts = (token: string | undefined, time: number, deadline: number) 
 type Collection = { deadline: number; stopToken: string | undefined; surface: "turn-end" | "ordinary" }
 const beginCollection = Effect.fn("Pi.beginCollection")(function* ({ event, root, advicee, paths }: Context) {
   const finish = event.operation === "finish"
-  const deadline = (yield* now) + (finish ? PI_FINISH_DEADLINE_MS : 250)
+  const deadline = (yield* hookMonotonicMillis) + (finish ? PI_FINISH_DEADLINE_MS : 250)
   const stopToken = finish ? randomUUID() : undefined
   if (
     stopToken !== undefined &&
@@ -180,7 +182,7 @@ const pollCollection = Effect.fn("Pi.pollCollection")(function* (
 ) {
   const { root, advicee, paths } = context
   const { deadline, stopToken, surface } = collection
-  while ((yield* now) < deadline - 150) {
+  while ((yield* hookMonotonicMillis) < deadline - 150) {
     const outcome = yield* collectAdviceeOutcomeEffect(
       root,
       advicee,
@@ -188,7 +190,7 @@ const pollCollection = Effect.fn("Pi.pollCollection")(function* (
       paths,
       surface,
       deadline,
-      finishFacts(stopToken, yield* now, deadline)
+      finishFacts(stopToken, yield* hookMonotonicMillis, deadline)
     )
     if (outcome.status === "advice") return yield* offerAdvice(context, outcome.advice, stopToken)
     if (outcome.status === "empty") break
@@ -201,7 +203,7 @@ const closeCollection = Effect.fn("Pi.closeCollection")(function* (
   { deadline, stopToken }: Collection
 ) {
   if (stopToken === undefined) return
-  const reason = (yield* now) >= deadline - 750 ? "deadline" : "no-advice"
+  const reason = (yield* hookMonotonicMillis) >= deadline - 750 ? "deadline" : "no-advice"
   yield* composedStopBoundaryEffect("finish-stop", root, advicee, stopToken, true, paths, reason)
 })
 const collect = Effect.fn("Pi.collect")(function* (context: Context, dispatch: ResidentReviewExecutionContext) {

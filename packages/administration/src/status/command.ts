@@ -10,8 +10,7 @@ import {
   type ReviewSettings
 } from "@hapsland/review-definition/runtime/review-config"
 import { inspectResidentEffect } from "@hapsland/resident-transport/resident/client"
-import { PRE_EDIT_HOST_MARGIN_MS } from "@hapsland/resident-transport/resident/hook-clock"
-import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { EDIT_PERMIT_EXPIRY_MS, HOST_TIMEOUT_MARGIN_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 import { resolveCredential } from "@hapsland/credential-storage/credentials/owner"
 import { readActivity } from "@hapsland/activity-observation/activity/status"
 import type { StatusRequest } from "./request.ts"
@@ -33,7 +32,7 @@ const preEditRefusalGuidance: Readonly<Record<PreEditRegistrationRefusal, string
     "between the two hooks",
   "permit-late":
     "the pre-edit hook reached the resident after its window " +
-    `(the host timeout less ${PRE_EDIT_HOST_MARGIN_MS / 1000} s) because the host was slow; check machine load`,
+    `(the host timeout less ${HOST_TIMEOUT_MARGIN_MS / 1000} s) because the host was slow; check machine load`,
   "permit-expired":
     `the edit finished more than ${EDIT_PERMIT_EXPIRY_MS / 60_000} minutes after its pre-edit hook started, ` +
     "usually because a permission prompt was left open",

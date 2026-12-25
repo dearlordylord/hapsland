@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import "@hapsland/review-execution/policy/rules"
-import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 import {
   setupInstalledPi,
   cleanupInstalledPi,

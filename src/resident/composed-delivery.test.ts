@@ -6,11 +6,11 @@ import {
   BACKGROUND_WAITER_EXPIRY_MS,
   VIRTUAL_ROUND_QUIET_MS
 } from "@hapsland/resident-runtime/resident/composed-delivery"
-import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
-import { monotonicNow, PRE_EDIT_HOST_MARGIN_MS } from "@hapsland/resident-transport/resident/hook-clock"
+import { EDIT_PERMIT_EXPIRY_MS, HOST_TIMEOUT_MARGIN_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
+import { monotonicNow } from "@hapsland/resident-transport/resident/hook-clock"
 import { DELIVERY_LEASE_MS } from "@hapsland/resident-transport/resident/protocol"
 
-const HOST_TIMEOUT_MS = PRE_EDIT_HOST_MARGIN_MS + 2_500
+const HOST_TIMEOUT_MS = HOST_TIMEOUT_MARGIN_MS + 2_500
 
 const makeDeliveryFixture = (...args: Parameters<typeof makeResidentState>) => {
   const canonical = Effect.runSync(makeResidentState(...args))

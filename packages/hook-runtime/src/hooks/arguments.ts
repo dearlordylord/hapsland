@@ -1,7 +1,7 @@
 import * as Flag from "effect/cli/Flag"
 import type * as Command from "effect/cli/Command"
 import { switchFlag, valueFlag } from "@hapsland/runtime-environment/runtime/argument-flags"
-import { MAX_HOST_TIMEOUT_MS } from "@hapsland/resident-transport/resident/protocol"
+import { MAX_HOST_TIMEOUT_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 
 export const hookArgumentFlags = {
   "codex-hook": switchFlag("codex-hook"),
