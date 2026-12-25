@@ -121,7 +121,15 @@ describe("opt-in session analytics", () => {
       },
       controlledTotals: { requestsStarted: 1, requestsSucceeded: 1 }
     })
-    expect(readAnalytics({ ...input, root: "/another/repository" }).status).toBe("no-observation")
+    const elsewhere = readAnalytics({ ...input, root: "/another/repository" })
+    expect(elsewhere).toMatchObject({ status: "recorded", totals: { requestsStarted: 4 } })
+    expect(elsewhere.roots).toEqual([
+      expect.objectContaining({ identity: "unlisted", totals: expect.objectContaining({ requestsStarted: 4 }) })
+    ])
+    expect(elsewhere.roots[0]).not.toHaveProperty("path")
+    expect(formatAnalyticsHuman(elsewhere)).toMatch(
+      /^root unlisted [a-f0-9]{12}: Jev requests started=4, succeeded=0; findings=0$/m
+    )
   })
 
   it("persists only sanitized counts, IDs and hashed identities", () => {
@@ -174,5 +182,35 @@ describe("opt-in session analytics", () => {
     expect(readFileSync(path, "utf8")).toBe("corrupt")
     expect(readAnalytics(input)).toMatchObject({ status: "unavailable", limitation: "analytics-state-unreadable" })
     expect(existsSync(path)).toBe(true)
+  })
+
+  it("reports the readable roots when another root's summary is corrupt", () => {
+    const input = fixture()
+    const good = "/private/repository-worktree"
+    const record = { ...input, advicee: advicee({ sessionId: input.sessionId }), lifetime: "one", controlled: false }
+    recordAnalytics({ ...record, kind: "review-service-request-started" })
+    const directory = join(input.statePath, activitySessionKey(input.sessionId))
+    const corrupt = readdirSync(directory)[0]
+    if (corrupt === undefined) throw new Error("summary missing")
+    writeFileSync(join(directory, corrupt), "corrupt")
+    for (const controlled of [false, true]) {
+      recordAnalytics({ ...record, root: good, controlled, kind: "review-service-request-started" })
+      recordAnalytics({ ...record, root: good, controlled, kind: "review-service-request-clear" })
+    }
+    const analytics = readAnalytics({ ...input, worktrees: [good] })
+    expect(analytics).toMatchObject({
+      status: "recorded",
+      limitation: "analytics-state-unreadable",
+      totals: { requestsStarted: 1, requestsSucceeded: 1, clearReviews: 1 },
+      controlledTotals: { requestsStarted: 1, requestsSucceeded: 1, clearReviews: 1 }
+    })
+    expect(analytics.roots).toEqual([
+      expect.objectContaining({
+        identity: "worktree",
+        path: good,
+        totals: expect.objectContaining({ requestsStarted: 1, requestsSucceeded: 1 }),
+        controlledTotals: expect.objectContaining({ requestsStarted: 1, requestsSucceeded: 1 })
+      })
+    ])
   })
 })
