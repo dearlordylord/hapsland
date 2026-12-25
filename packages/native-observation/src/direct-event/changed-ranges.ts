@@ -159,13 +159,14 @@ const blockRange = (before: string, after: string, start: number, oneLine: boole
   const [from, to] = oneLine
     ? changedEnvelope(before, after)
     : [after.length - after.trimStart().length, after.trimEnd().length]
-  // Trimming a blank block leaves `to` before `from`.
+  // A block whose new text is blank trims to an empty range.
   return [start + from, start + Math.max(from, to)]
 }
 
 /**
  * Ordered half-open character ranges of `after` that differ from `before`; a deletion is an empty
- * range. Undefined when the two differ by more than the line edit-distance cap.
+ * range and a block that changes only whitespace has none. Undefined when the two differ by more
+ * than the line edit-distance cap.
  */
 export const changedRanges = (before: string, after: string): ReadonlyArray<Range> | undefined => {
   const beforeLines = before.split("\n")

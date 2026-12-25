@@ -309,6 +309,15 @@ describe("Claude Code direct adapter", () => {
       expect(result.failures).toEqual(noTypes)
     })
 
+    it("reviews the function a Write only deletes from", async () => {
+      const result = await preparedWrite(
+        "function sum(a: number, b: number): number {\n  return a + b\n}\n",
+        "function sum(a: number): number {\n  return a\n}\n"
+      )
+      expect(result.ready).toEqual(["sum"])
+      expect(result.failures).toEqual(noTypes)
+    })
+
     it("reviews the function an Edit deletes a line from", async () => {
       const result = await preparedEdit(
         "function total(): number {\n  const unused = 1\n  return 2\n}\n",

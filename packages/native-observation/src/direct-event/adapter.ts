@@ -379,12 +379,12 @@ const boundedSource = (value: unknown): value is string =>
 const MAX_VERIFIED_HUNKS = 64
 
 /**
- * The changed ranges of `after`, or one enclosing range when only whitespace changed or the ranges
- * cannot be listed within the hunk bound.
+ * The changed ranges of `after`, or one enclosing range when only whitespace changed, when every
+ * change is a deletion, or when the ranges cannot be listed within the hunk bound.
  */
 const boundedChangedRanges = (before: string, after: string) => {
   const ranges = changedRanges(before, after)
-  return ranges !== undefined && ranges.length > 0 && ranges.length <= MAX_VERIFIED_HUNKS
+  return ranges !== undefined && ranges.some(([start, end]) => start < end) && ranges.length <= MAX_VERIFIED_HUNKS
     ? ranges
     : [changedEnvelope(before, after)]
 }
