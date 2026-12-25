@@ -17,11 +17,13 @@ const ports = vi.hoisted(() => ({
 }))
 vi.mock("@hapsland/resident-transport/resident/client", async (original) => ({
   ...(await original<typeof import("@hapsland/resident-transport/resident/client")>()),
-  readComposedEditPolicyEffect: ports.policy,
   recordNativeMetadataEffect: ports.record,
   makeResidentReviewExecutionContextEffect: ports.dispatch,
   admitObservationEffect: ports.admit,
   collectAdviceeOutcomeEffect: ports.collect
+}))
+vi.mock("@hapsland/resident-transport/resident/edit-policy-read", () => ({
+  readComposedEditPolicyEffect: ports.policy
 }))
 
 const registered = {

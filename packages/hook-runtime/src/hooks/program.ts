@@ -13,11 +13,8 @@ import {
 } from "@hapsland/native-observation/direct-event/observation"
 import { runPiHook } from "../pi/transport.ts"
 import { hookMonotonicMillis } from "@hapsland/resident-transport/resident/hook-clock"
-import {
-  readComposedEditPolicyEffect,
-  residentStartupLayer,
-  ResidentUpdateNotice
-} from "@hapsland/resident-transport/resident/client"
+import { residentStartupLayer, ResidentUpdateNotice } from "@hapsland/resident-transport/resident/client"
+import { readComposedEditPolicyEffect } from "@hapsland/resident-transport/resident/edit-policy-read"
 import { HookOutput, hookOutputLayer } from "../resident/hook-output.ts"
 import { directHookSubmissionLayer, submitDirectHookOutput } from "../resident/direct-hook-output.ts"
 import { composedHookRuntimeLayer, runComposedHookEffect, type ComposedHookKind } from "../resident/composed-hook.ts"

@@ -23,10 +23,10 @@ import {
   residentRequestEffect,
   ResidentStartup,
   ensureResidentEffect,
-  readComposedEditPolicyEffect,
   retireComposedFinishPermitsEffect,
   type ResidentStartupOperations
 } from "@hapsland/resident-transport/resident/client"
+import { readComposedEditPolicyEffect } from "@hapsland/resident-transport/resident/edit-policy-read"
 import {
   prepareResidentDirectory,
   residentPaths,

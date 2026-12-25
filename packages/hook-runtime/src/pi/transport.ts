@@ -14,12 +14,12 @@ import {
   composedStopBoundaryEffect,
   inspectResidentEffect,
   makeResidentReviewExecutionContextEffect,
-  readComposedEditPolicyEffect,
   registerComposedEditEffect,
   residentRequestEffect,
   resolveComposedRootEffect,
   type AdviceeCollectionOutcome
 } from "@hapsland/resident-transport/resident/client"
+import { readComposedEditPolicyEffect } from "@hapsland/resident-transport/resident/edit-policy-read"
 import type {
   ResidentControlledOptions,
   ResidentReviewExecutionContext

@@ -84,7 +84,8 @@ for (const path of [
   "packages/administration/src/onboarding/installation-lock.ts",
   "packages/credential-storage/src/credentials/owner.ts",
   "packages/administration/src/onboarding/first-review-demo.ts",
-  "packages/resident-transport/src/resident/client.ts"
+  "packages/resident-transport/src/resident/client.ts",
+  "packages/resident-transport/src/resident/edit-policy-read.ts"
 ]) {
   if (/Clock\.currentTimeNanos/u.test(read(path))) {
     throw new Error(`${path} elapsed budgets must use monotonicTimeNanos, not wall-clock nanos`)
@@ -93,6 +94,7 @@ for (const path of [
 for (const path of [
   "packages/hook-runtime/src/hooks/program.ts",
   "packages/resident-transport/src/resident/client.ts",
+  "packages/resident-transport/src/resident/edit-policy-read.ts",
   "packages/hook-runtime/src/resident/composed-hook.ts",
   "packages/hook-runtime/src/resident/hook-output.ts"
 ]) {

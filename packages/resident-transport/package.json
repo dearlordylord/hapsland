@@ -12,6 +12,10 @@
       "types": "./dist/resident/controlled-options.d.ts",
       "default": "./dist/resident/controlled-options.js"
     },
+    "./resident/edit-policy-read": {
+      "types": "./dist/resident/edit-policy-read.d.ts",
+      "default": "./dist/resident/edit-policy-read.js"
+    },
     "./resident/hook-clock": {
       "types": "./dist/resident/hook-clock.d.ts",
       "default": "./dist/resident/hook-clock.js"
