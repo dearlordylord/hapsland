@@ -48,6 +48,10 @@ const reasons = [
   "Deadline",
   "ProtocolViolation"
 ] as const
+const limitReasons: ReadonlyArray<string> = reasons.filter((name) => name.endsWith("Limit"))
+/** Whether an incomplete graph stopped at a configured limit, by bare or qualified tag. */
+export const isGraphLimitReason = (reason: string): boolean =>
+  limitReasons.includes(reason.startsWith("ImportGraph.") ? reason.slice("ImportGraph.".length) : reason)
 // Compiler output and retained graph boundary fixtures admit qualified and bare tags.
 export const GraphReasonSchema = Schema.Struct({
   $: Schema.Literals(reasons.flatMap((name) => [name, `ImportGraph.${name}`]))

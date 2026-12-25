@@ -74,7 +74,7 @@ describe("bounded const callable review", () => {
     })
   )
 
-  it.effect("keeps a changed span across adjacent callable roots ambiguous", () =>
+  it.effect("names a changed span across adjacent callable roots as crossing declarations", () =>
     Effect.gen(function* () {
       const root = yield* Effect.promise(makeGitFixture)
       try {
@@ -96,7 +96,7 @@ describe("bounded const callable review", () => {
         expect(prepared.observation.outcomes).toContainEqual(
           expect.objectContaining({
             status: "observed",
-            analysis: { status: "incomplete", failures: [{ reason: "ambiguous-update", root: undefined }] }
+            analysis: { status: "incomplete", failures: [{ reason: "crosses-declaration", root: undefined }] }
           })
         )
       } finally {

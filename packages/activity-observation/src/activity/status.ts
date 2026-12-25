@@ -32,6 +32,7 @@ type ActivityMarker = BaseMarker & {
   readonly unitKey?: string
   readonly expectedUnitKeys?: ReadonlyArray<string>
   readonly editPolicyRefusal?: EditPolicyRefusalReason
+  readonly incompleteReasons?: ReadonlyArray<string>
 }
 type SubmissionMarker = BaseMarker & { readonly kind: "submission"; readonly findings: number }
 export const ROUND_CLOSE_REASONS = [
@@ -84,6 +85,8 @@ export type ActivityStatus = {
   readonly boundedToEvents: number
   readonly counts: Readonly<Record<ActivityKind, number>>
   readonly editPolicyRefusals: Readonly<Partial<Record<EditPolicyRefusalReason, number>>>
+  /** Incomplete events counted once under each preparation reason that ended them. */
+  readonly incompleteReasons: Readonly<Record<string, number>>
   readonly findings: number
   readonly children: ReadonlyArray<{
     readonly identity: "root" | "child"
@@ -126,11 +129,17 @@ const validMarkerBase = (item: Readonly<Record<string, unknown>>) =>
   validMarkerIdentity(item) && validLifetime(item.lifetime) && validObservedAt(item.observedAt) && count(item.findings)
 const validExpectedUnits = (value: unknown) =>
   value === undefined || (Array.isArray(value) && value.length <= 64 && value.every(digest))
+const MAX_INCOMPLETE_REASONS = 16
+const reasonCode = (value: unknown): value is string =>
+  typeof value === "string" && /^[a-z][a-z0-9-]{0,63}$/u.test(value)
+const validIncompleteReasons = (value: unknown) =>
+  value === undefined || (Array.isArray(value) && value.length <= MAX_INCOMPLETE_REASONS && value.every(reasonCode))
 const validActivityFields = (item: Readonly<Record<string, unknown>>) =>
   item.kind === "activity" &&
   ["pending", "skipped", "clear", "findings", "unavailable", "incomplete"].includes(String(item.stage)) &&
   (item.unitKey === undefined || digest(item.unitKey)) &&
   validExpectedUnits(item.expectedUnitKeys) &&
+  validIncompleteReasons(item.incompleteReasons) &&
   (item.editPolicyRefusal === undefined ||
     EDIT_POLICY_REFUSAL_REASONS.some((reason) => reason === item.editPolicyRefusal))
 const validDiscarded = (discarded: unknown) =>
@@ -252,6 +261,7 @@ type RecordActivityOptions = {
   readonly unitIdentity?: string
   readonly expectedUnitIdentities?: ReadonlyArray<string>
   readonly editPolicyRefusal?: EditPolicyRefusalReason
+  readonly incompleteReasons?: ReadonlyArray<string>
   readonly now?: number
 }
 
@@ -267,7 +277,15 @@ const activityMarker = (options: RecordActivityOptions, base: BaseMarker): Marke
         ...(options.expectedUnitIdentities === undefined
           ? {}
           : { expectedUnitKeys: [...new Set(options.expectedUnitIdentities.map(unitKey))].slice(0, 64) }),
-        ...(options.editPolicyRefusal === undefined ? {} : { editPolicyRefusal: options.editPolicyRefusal })
+        ...(options.editPolicyRefusal === undefined ? {} : { editPolicyRefusal: options.editPolicyRefusal }),
+        ...(options.incompleteReasons === undefined || options.incompleteReasons.length === 0
+          ? {}
+          : {
+              incompleteReasons: [...new Set(options.incompleteReasons.filter(reasonCode))].slice(
+                0,
+                MAX_INCOMPLETE_REASONS
+              )
+            })
       }
 }
 
@@ -446,6 +464,9 @@ const eventEditPolicyRefusal = (markers: ReadonlyArray<ActivityMarker>) =>
     .sort((left, right) => left.observedAt - right.observedAt)
     .at(-1)?.editPolicyRefusal
 
+const eventIncompleteReasons = (markers: ReadonlyArray<ActivityMarker>): ReadonlySet<string> =>
+  new Set(markers.flatMap((marker) => marker.incompleteReasons ?? []))
+
 const overallKind = (counts: Readonly<Record<ActivityKind, number>>): ActivityKind => {
   for (const kind of [
     "restarted/lost",
@@ -470,6 +491,7 @@ const emptyActivity = (limitation?: ActivityStatus["limitation"]): ActivityStatu
   counts: emptyCounts(),
   editPolicyRefusals: {},
   lostByLifetimeEnd: emptyLostByLifetimeEnd(),
+  incompleteReasons: {},
   findings: 0,
   children: [],
   roots: [],
@@ -570,7 +592,11 @@ const activitySummary = (
   index: ActivityIndex,
   markers: ReadonlyArray<Marker>,
   roots: ReadonlyArray<RootActivity>,
-  { editPolicyRefusals, lostByLifetimeEnd }: Pick<ActivityStatus, "editPolicyRefusals" | "lostByLifetimeEnd">,
+  {
+    editPolicyRefusals,
+    lostByLifetimeEnd,
+    incompleteReasons
+  }: Pick<ActivityStatus, "editPolicyRefusals" | "lostByLifetimeEnd" | "incompleteReasons">,
   limitation: ActivityStatus["limitation"]
 ): ActivityStatus => {
   const { roundClosures, submissions, expiries, children, firstObservedAt, lastObservedAt } = index
@@ -586,6 +612,7 @@ const activitySummary = (
     counts,
     editPolicyRefusals,
     lostByLifetimeEnd,
+    incompleteReasons,
     findings: roots.reduce((total, root) => total + root.findings, 0),
     children: [...children.entries()]
       .map(([key, eventKeys]) => ({
@@ -620,6 +647,7 @@ export const readActivity = (options: {
   const tallies = new Map<string, ActivityTally>()
   const editPolicyRefusals: Partial<Record<EditPolicyRefusalReason, number>> = {}
   const lostByLifetimeEnd = emptyLostByLifetimeEnd()
+  const incompleteReasons: Record<string, number> = {}
   for (const group of index.events.values()) {
     const event = reduceEvent(group, options.resident)
     const tally = rootTally(tallies, group[0]!.repositoryKey)
@@ -632,6 +660,9 @@ export const readActivity = (options: {
     }
     const refusal = eventEditPolicyRefusal(group)
     if (refusal !== undefined) editPolicyRefusals[refusal] = (editPolicyRefusals[refusal] ?? 0) + 1
+    if (event.kind === "incomplete")
+      for (const reason of eventIncompleteReasons(group))
+        incompleteReasons[reason] = (incompleteReasons[reason] ?? 0) + 1
   }
   for (const submission of index.submissions.values())
     rootTally(tallies, submission.repositoryKey).counts.submitted += 1
@@ -639,7 +670,20 @@ export const readActivity = (options: {
     ...root,
     kind: overallKind(root.counts)
   }))
-  return activitySummary(index, result.markers, roots, { editPolicyRefusals, lostByLifetimeEnd }, result.limitation)
+  return activitySummary(
+    index,
+    result.markers,
+    roots,
+    { editPolicyRefusals, lostByLifetimeEnd, incompleteReasons },
+    result.limitation
+  )
+}
+
+const reasonCountLine = (label: string, counts: Readonly<Partial<Record<string, number>>>): string[] => {
+  const entries = Object.entries(counts).sort(([left], [right]) => left.localeCompare(right))
+  return entries.length === 0
+    ? []
+    : [`${label}: ${entries.map(([reason, events]) => `${reason}=${events}`).join(", ")}`]
 }
 
 const formatEventCounts = (counts: Readonly<Record<ActivityKind, number>>) =>
@@ -653,13 +697,8 @@ export const formatActivityHuman = (sessionId: string, activity: ActivityStatus)
     `session: ${sessionId}`,
     `activity: ${activity.kind}`,
     `events: ${formatEventCounts(activity.counts)}`,
-    ...(Object.keys(activity.editPolicyRefusals).length === 0
-      ? []
-      : [
-          `edit-policy-unavailable: ${Object.entries(activity.editPolicyRefusals)
-            .map(([reason, events]) => `${reason}=${events}`)
-            .join(", ")}`
-        ]),
+    ...reasonCountLine("edit-policy-unavailable", activity.editPolicyRefusals),
+    ...reasonCountLine("incomplete", activity.incompleteReasons),
     ...(activity.counts["restarted/lost"] === 0
       ? []
       : [

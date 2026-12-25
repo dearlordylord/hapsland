@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
-import { addEvent, makeGitFixture, put } from "@hapsland/build-tooling/test-support/test-fixtures"
+import { addEvent, makeGitFixture, put, graphUnit } from "@hapsland/build-tooling/test-support/test-fixtures"
 import { adaptCodexDirectEvent } from "@hapsland/native-observation/direct-event/adapter"
 import { captureStable } from "@hapsland/native-observation/direct-event/capture"
 import { resolveGraphUnit } from "@hapsland/source-analysis/direct-event/graph-resolver"
@@ -24,12 +24,14 @@ describe("bounded function graph candidate", () => {
       const captureResult = yield* captureStable(root, selected, undefined, observation.rootIdentity)
       if (captureResult.status !== "captured") throw new Error("capture failed")
       const capture = captureResult.capture
-      const unit = yield* resolveGraphUnit("a.ts", capture, "run", {
-        root,
-        rootIdentity: observation.rootIdentity,
-        policy: DEFAULT_DIRECT_FILE_POLICY,
-        branch: "function"
-      })
+      const unit = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "run", {
+          root,
+          rootIdentity: observation.rootIdentity,
+          policy: DEFAULT_DIRECT_FILE_POLICY,
+          branch: "function"
+        })
+      )
       expect(
         unit?.root.references.map((edge) => (edge.kind === "expanded" ? edge.node.artifact.id : undefined))
       ).toEqual(["a.ts:type-alias:Foo", "a.ts:function:Foo"])
@@ -55,12 +57,14 @@ describe("bounded function graph candidate", () => {
       const captureResult = yield* captureStable(root, selected, undefined, observation.rootIdentity)
       if (captureResult.status !== "captured") throw new Error("capture failed")
       const capture = captureResult.capture
-      const unit = yield* resolveGraphUnit("a.ts", capture, "run", {
-        root,
-        rootIdentity: observation.rootIdentity,
-        policy: DEFAULT_DIRECT_FILE_POLICY,
-        branch: "function"
-      })
+      const unit = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "run", {
+          root,
+          rootIdentity: observation.rootIdentity,
+          policy: DEFAULT_DIRECT_FILE_POLICY,
+          branch: "function"
+        })
+      )
       expect(unit?.root.artifact.kind).toBe("function")
       expect(unit?.root.references[0]).toMatchObject({
         kind: "expanded",
@@ -84,17 +88,19 @@ describe("bounded function graph candidate", () => {
       if (captureResult.status !== "captured") throw new Error("capture failed")
       const capture = captureResult.capture
       const reads: string[] = []
-      const unit = yield* resolveGraphUnit("a.ts", capture, "run", {
-        root,
-        rootIdentity: observation.rootIdentity,
-        policy: DEFAULT_DIRECT_FILE_POLICY,
-        branch: "function",
-        captureHooks: {
-          sourceRead: (path) => {
-            reads.push(path)
+      const unit = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture, "run", {
+          root,
+          rootIdentity: observation.rootIdentity,
+          policy: DEFAULT_DIRECT_FILE_POLICY,
+          branch: "function",
+          captureHooks: {
+            sourceRead: (path) => {
+              reads.push(path)
+            }
           }
-        }
-      })
+        })
+      )
       expect(unit?.root.references[0]).toMatchObject({ kind: "omitted", reason: "unsupported" })
       expect(reads).toEqual([])
     })
