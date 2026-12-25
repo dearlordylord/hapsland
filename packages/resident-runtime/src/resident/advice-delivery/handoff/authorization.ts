@@ -71,6 +71,7 @@ export const checkHandoffFinalAuthority = Effect.fn("ResidentRuntime.checkHandof
     | "residentAdvice"
     | "residentAdviceExpired"
     | "residentCollectionWorkCount"
+    | "residentComposedDelivery"
     | "residentLedger"
     | "residentRoundActive"
   >,
