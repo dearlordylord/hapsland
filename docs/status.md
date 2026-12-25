@@ -143,10 +143,12 @@ source is not captured. This preserves the bounded
 
 ## Opt-in local inspection
 
-An Update span that no single declaration owns records why. `outside-declaration`
-means it touches no supported type or function: imports, comments, top-level test calls,
-constants or classes. `crosses-declaration` means it extends past one declaration, for
-example an edit that rewrites the end of one function and the start of the next.
+An Update span that no single declaration encloses selects every declaration it contains
+entirely, and records why the rest of it is unreviewed. `outside-declaration`
+means it changes material outside every supported type or function: imports, comments,
+top-level test calls, constants or classes. `crosses-declaration` means it covers part of
+a declaration, for example an edit that rewrites the end of one function and the start of
+the next. Neither declaration is selected.
 `ambiguous-update` means an empty deletion, more than one equally small enclosing
 declaration, or no verified span for the captured source. A language can name its own
 reason instead; Go records `constant-only-demand-gap` for constant-only edits. A declaration whose related-code graph exceeds a [graph limit](configuration.md)
