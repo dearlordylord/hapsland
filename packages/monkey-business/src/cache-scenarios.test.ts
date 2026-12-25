@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
 import { createRun, restoreReplay, type RunConfig, type RunInput } from "./index.ts"
+import { adviceRetainingOutput } from "./advice-retention.fixture.ts"
 const edit = (identity: string, at: number, agent?: string): RunInput => ({
   at,
   kind: "edit",
@@ -150,6 +151,7 @@ it("applies an authentic cached finding as a fresh logical review without anothe
     inputs: [edit("finding-A", 0)],
     outcome: "finding",
     jevDelay: 2,
+    outputProfile: adviceRetainingOutput,
     lifecycles: { reuse: { entryLimit: 8, byteLimit: 128 * 1024 } }
   })
   run.advance({ untilTime: 9, maxEvents: 1000 })

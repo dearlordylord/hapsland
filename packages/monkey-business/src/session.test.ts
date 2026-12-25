@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { createRun, replayRun, restoreReplay } from "./index.ts"
+import { adviceRetainingOutput } from "./advice-retention.fixture.ts"
 
 const config = {
   seed: 7,
@@ -138,8 +139,8 @@ describe("ongoing public sessions", () => {
   })
 
   it("retires a closed round’s advice and cancels obsolete expiry timers", () => {
-    const run = createRun({ ...config, adviceLifetime: 600000 })
-    run.advance({ untilTime: 55, maxEvents: 1000 })
+    const run = createRun({ ...config, adviceLifetime: 600000, outputProfile: adviceRetainingOutput })
+    run.advance({ untilTime: 150, maxEvents: 1000 })
     expect(run.observations.some((frame) => frame.event.kind === "collectionRetireAdvice")).toBe(true)
     run.applyControl({ kind: "suspendArrivals", suspended: true })
     run.advance({ maxEvents: 1000 })
@@ -152,6 +153,7 @@ describe("ongoing public sessions", () => {
     const run = createRun({
       retention: 1,
       outcome: "finding",
+      outputProfile: adviceRetainingOutput,
       inputs: [{ kind: "edit", at: 0, bytes: 10, unitBytes: [5] }]
     })
     run.advance({ untilTime: 600006, maxEvents: 1000 })

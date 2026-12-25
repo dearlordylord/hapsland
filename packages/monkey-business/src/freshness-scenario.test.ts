@@ -113,7 +113,7 @@ it.each([
   expect(
     run.observations.filter((frame) => frame.event.kind === "submissionTerminal").map((frame) => frame.time)
   ).toEqual([next + preparationDelay + 20])
-  expect(run.projection.global).toEqual({ items: 1, bytes: 7 })
+  expect(run.projection.global).toEqual({ items: 0, bytes: 0 })
   expect(run.projection.dispatch.reviewServiceRequests).toEqual([])
   expect(run.projection.dispatch.running).toEqual([])
   replay(run)
@@ -143,7 +143,7 @@ it("same input preserves both captured generation members during overlapping pre
   expect(
     run.observations.filter((frame) => frame.event.kind === "submissionTerminal").map((frame) => frame.time)
   ).toEqual([25, 26])
-  expect(run.projection.global).toEqual({ items: 2, bytes: 12 })
+  expect(run.projection.global).toEqual({ items: 0, bytes: 0 })
   expect(run.projection.dispatch.reviewServiceRequests).toEqual([])
   replay(run)
 })
@@ -188,7 +188,7 @@ it("changed source before final selection retires the old finding and fresh work
   expect(
     run.observations.filter((frame) => frame.event.kind === "submissionTerminal").map((frame) => frame.time)
   ).toEqual([46])
-  expect(run.projection.global).toEqual({ items: 1, bytes: 7 })
+  expect(run.projection.global).toEqual({ items: 0, bytes: 0 })
   replay(run)
 })
 
@@ -199,7 +199,7 @@ const expected = (changed: boolean) => [
   ...(!changed ? [[18, 7]] : []),
   [12, 10, 1, 1, 1, 7, 8, 1],
   [18, 10],
-  [32, 10, changed ? 1 : 2, changed ? 5 : 10, 0, 0, 0]
+  [32, 10, 0, 0, 0, 0, 0]
 ]
 function publicMilestones(frames: readonly Observation[]): number[][] {
   return frames.flatMap((frame) =>

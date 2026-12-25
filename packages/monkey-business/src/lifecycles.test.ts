@@ -1,12 +1,12 @@
 import { expect, it } from "vitest"
 import { createRun, restoreReplay, type RunConfig } from "./index.ts"
+import { adviceRetainingOutput } from "./advice-retention.fixture.ts"
 const complete = (config: RunConfig) => {
   const run = createRun({ retention: 10000, inputs: [], ...config })
   expect(run.advance({ maxEvents: 1000 }).reason).toBe("idle")
   return run
 }
 const edits = [0, 0, 4].map((at) => ({ at, kind: "edit" as const, bytes: 10, unitBytes: [5] }))
-const adviceRetainingOutput = { outcome: "uncertain", delayMs: 0, leaseMs: 30000 } as const
 it("permits refuse shared saturation and recover after consumption with exact replay", () => {
   const run = complete({
     inputs: edits,
