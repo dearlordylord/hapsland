@@ -1,4 +1,5 @@
-import { EDIT_PERMIT_EXPIRY_MS, piHooks, piHookCommand } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { piHooks, piHookCommand } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 import { spawn } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
 import { fileURLToPath } from "node:url"

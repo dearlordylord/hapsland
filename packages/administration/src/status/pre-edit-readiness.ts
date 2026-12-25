@@ -2,8 +2,7 @@ import {
   EDIT_POLICY_REFUSAL_REASONS,
   type EditPolicyRefusalReason
 } from "@hapsland/native-observation/direct-event/observation"
-import { PRE_EDIT_HOST_MARGIN_MS } from "@hapsland/resident-transport/resident/hook-clock"
-import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { EDIT_PERMIT_EXPIRY_MS, HOST_TIMEOUT_MARGIN_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 
 export const preEditRefusalReadiness = {
   "permit-missing": {
@@ -18,7 +17,7 @@ export const preEditRefusalReadiness = {
     degraded: true,
     guidance:
       "the pre-edit hook reached the resident after its window " +
-      `(the host timeout less ${PRE_EDIT_HOST_MARGIN_MS / 1000} s) because the host was slow; check machine load`
+      `(the host timeout less ${HOST_TIMEOUT_MARGIN_MS / 1000} s) because the host was slow; check machine load`
   },
   "permit-expired": {
     degraded: true,

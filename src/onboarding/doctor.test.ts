@@ -119,16 +119,20 @@ describe("offline installed integration doctor", () => {
     writeFileSync(fakeCodex, installedCodex, { mode: 0o700 })
     const hooksPath = join(codexHome, "hooks.json")
     const hooks = JSON.parse(readFileSync(hooksPath, "utf8"))
-    const group = hooks.hooks.PreToolUse[0]
-    group.hooks[0].command = group.hooks[0].command.replace(/ --pre-edit-host-timeout-ms=\d+/, "")
-    group.hooks[0].timeout = 5
-    writeFileSync(hooksPath, JSON.stringify(hooks))
     const recordPath = join(codexHome, ".hapsland", "installation-v1.json")
     const record = JSON.parse(readFileSync(recordPath, "utf8"))
-    record.hookGroups.PreToolUse = group
-    record.composedFingerprints.preToolUse = createHash("sha256")
-      .update(`installation-v1:hook\0${canonicalJson(group)}`)
-      .digest("hex")
+    for (const [event, fingerprint, previousFlag] of [
+      ["PreToolUse", "preToolUse", " --pre-edit-host-timeout-ms=$1"],
+      ["Stop", "stop", ""]
+    ] as const) {
+      const group = hooks.hooks[event][0]
+      group.hooks[0].command = group.hooks[0].command.replace(/ --host-timeout-ms=(\d+)/, previousFlag)
+      record.hookGroups[event] = group
+      record.composedFingerprints[fingerprint] = createHash("sha256")
+        .update(`installation-v1:hook\0${canonicalJson(group)}`)
+        .digest("hex")
+    }
+    writeFileSync(hooksPath, JSON.stringify(hooks))
     writeFileSync(recordPath, JSON.stringify(record))
 
     const outdated = await hookDefinitions()
@@ -137,7 +141,7 @@ describe("offline installed integration doctor", () => {
     expect(outdated.check).toEqual({
       stage: "hook-definitions",
       status: "missing",
-      observed: "installed PreToolUse hooks predate this package",
+      observed: "installed PreToolUse, Stop hooks predate this package",
       action: "run hapsland update codex, then restart Codex"
     })
     expect(outdated.result.nextSteps).toContainEqual({

@@ -191,6 +191,16 @@ it("joins the Claude watchdog when writing times out", async () => {
   await runHookProgram(options!, -10_000)
   expect(exit).toHaveBeenCalledWith(0)
 })
+it.each([
+  { host: "codex", answerWithinMs: 9_000 },
+  { host: "claude", answerWithinMs: 3_900 }
+])("answers the $host post-edit hook within $answerWithinMs ms of its start", async ({ host, answerWithinMs }) => {
+  vi.spyOn(process, "exit").mockImplementation(() => undefined as never)
+  const options = await parseHookArguments([`--${host}-hook`, "--composed-edit-hook"])
+  expect(options).toBeDefined()
+  await runHookProgram(options!, 1_000)
+  expect(ports.write).toHaveBeenCalledWith(expect.any(String), 1_000 + answerWithinMs)
+})
 it.each(["claude", "codex", "pi"])("preserves the %s malformed input response", async (host) => {
   ports.input.mockReturnValue("invalid JSON")
   const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true)

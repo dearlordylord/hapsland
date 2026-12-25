@@ -1,4 +1,3 @@
-import { PRE_EDIT_HOST_MARGIN_MS } from "@hapsland/resident-transport/resident/hook-clock"
 import type { CapacityLedger } from "../capacity/operations.ts"
 import type { EditRegistrationRefusal, RegistrationAttempt } from "@hapsland/canonical-policy/canonical/adapter"
 import { Nat } from "@hapsland/canonical-policy/canonical/boundary-schema"
@@ -10,7 +9,7 @@ import {
   type PermitTransition,
   type RootCheck
 } from "./model.ts"
-import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { EDIT_PERMIT_EXPIRY_MS, HOST_TIMEOUT_MARGIN_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 import { type DeliveryPorts } from "./ports.ts"
 
 const representable = Schema.is(Nat)
@@ -85,7 +84,7 @@ export const deliveryPermitRegistration = (
       facts: {
         clockValid: startedAt > 0,
         hostTimeout: bendTime(hostTimeoutMs),
-        hostMargin: bendTime(PRE_EDIT_HOST_MARGIN_MS),
+        hostMargin: bendTime(HOST_TIMEOUT_MARGIN_MS),
         startedUpper,
         nowLower,
         adviceePermitLimit: limits.perAdvicee,

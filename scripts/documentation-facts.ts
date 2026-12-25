@@ -18,7 +18,7 @@ import {
   type EditPolicyRefusalReason
 } from "@hapsland/native-observation/direct-event/observation"
 import { PRE_EDIT_READINESS_REFUSALS } from "@hapsland/administration/status/pre-edit-readiness"
-import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-catalog"
+import { EDIT_PERMIT_EXPIRY_MS } from "@hapsland/runtime-environment/runtime/hook-timing"
 import {
   DEFAULT_RULE_EXAMPLE_ID,
   CUSTOM_RULE_EXAMPLE_ID,
