@@ -330,9 +330,13 @@ Ordinary operational activity markers remain enabled independently.
 The same `status` operation above returns an `analytics` object in JSON and a session
 summary with recent details in human format. It does not make a Jev request. The current
 recording setting is reported separately from historical evidence. Missing evidence is
-`no-observation`, not a successful review. A corrupt or unreadable summary is skipped and
-reported as the limitation `analytics-state-unreadable`. The report stays `recorded` from
-the summaries that were read, and is `unavailable` when none could be read.
+`no-observation`, not a successful review. A summary that cannot be read is skipped, and
+`limitation` says why: `analytics-state-unreadable` for a summary that cannot be read or
+parsed or whose name does not match its contents, and `analytics-format-unrecognized` when
+every skipped summary is in a format this command does not read, usually one written by a
+different Hapsland version than the command. The report stays `recorded` from the summaries
+that were read, and is `unavailable` when none could be read. The totals of an `unavailable`
+report are zero because nothing was read, not because no request ran.
 
 Analytics retain compact totals per session, repository, and resident lifetime, plus
 at most 256 recent detail entries per lifetime. The report combines lifetimes and roots, presents

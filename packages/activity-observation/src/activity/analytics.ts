@@ -79,6 +79,14 @@ const Summary = Schema.Struct({
   details: Schema.Array(Detail).check(Schema.isMaxLength(MAX_ANALYTICS_DETAILS))
 })
 interface Summary extends Schema.Schema.Type<typeof Summary> {}
+type AnalyticsLimitation = "session-id-required" | "analytics-state-unreadable" | "analytics-format-unrecognized"
+const analyticsLimitationExplanations: Readonly<Record<AnalyticsLimitation, string | undefined>> = {
+  "session-id-required": undefined,
+  "analytics-state-unreadable": undefined,
+  "analytics-format-unrecognized":
+    "a summary is in a format this command does not read, usually because another Hapsland version wrote it; " +
+    "run status with the Hapsland executable your agent hooks run"
+}
 export type RootAnalytics = ActivityRoot & {
   readonly totals: AnalyticsTotals
   readonly controlledTotals: AnalyticsTotals
@@ -95,7 +103,7 @@ export type SessionAnalytics = {
   readonly detailsDropped: number
   readonly firstObservedAt?: number
   readonly lastObservedAt?: number
-  readonly limitation?: "session-id-required" | "analytics-state-unreadable"
+  readonly limitation?: AnalyticsLimitation
 }
 const hash = (value: string): string => createHash("sha256").update(value).digest("hex")
 type MutableTotals = { -readonly [K in keyof AnalyticsTotals]: number }
@@ -149,8 +157,15 @@ const increment = (totals: AnalyticsTotals, detail: AnalyticsDetail): AnalyticsT
 }
 const missingAnalyticsFile = (cause: unknown): boolean =>
   typeof cause === "object" && cause !== null && "code" in cause && cause.code === "ENOENT"
-const readAnalyticsSummary = (path: string): Summary =>
-  Schema.decodeUnknownSync(Summary, { onExcessProperty: "error" })(JSON.parse(readFileSync(path, "utf8")))
+class AnalyticsFormatUnrecognized extends Error {}
+const readAnalyticsSummary = (path: string): Summary => {
+  const value: unknown = JSON.parse(readFileSync(path, "utf8"))
+  try {
+    return Schema.decodeUnknownSync(Summary, { onExcessProperty: "error" })(value)
+  } catch {
+    throw new AnalyticsFormatUnrecognized()
+  }
+}
 const previousAnalyticsSummary = (
   path: string,
   repositoryKey: string,
@@ -255,15 +270,22 @@ const analyticsSummaryNames = (directory: string): ReadonlyArray<string> =>
     .map(({ name }) => name)
 type SummaryRead =
   | { readonly status: "read"; readonly summary: Summary }
-  | { readonly status: "missing" | "unreadable" }
+  | { readonly status: "missing" | "unreadable" | "unrecognized" }
 const sessionAnalyticsSummary = (directory: string, name: string): SummaryRead => {
   try {
     const summary = readAnalyticsSummary(join(directory, name))
     if (name !== `${summary.repositoryKey}.${summary.lifetimeKey}.summary`) return { status: "unreadable" }
     return { status: "read", summary }
   } catch (cause) {
+    if (cause instanceof AnalyticsFormatUnrecognized) return { status: "unrecognized" }
     return { status: missingAnalyticsFile(cause) ? "missing" : "unreadable" }
   }
+}
+/** A version mismatch is named only when it explains every summary that could not be read. */
+const readLimitation = (reads: ReadonlyArray<SummaryRead>): AnalyticsLimitation | undefined => {
+  if (reads.some((read) => read.status === "unreadable")) return "analytics-state-unreadable"
+  if (reads.some((read) => read.status === "unrecognized")) return "analytics-format-unrecognized"
+  return undefined
 }
 const combinedAnalyticsTotals = (summaries: ReadonlyArray<Summary>) => {
   const totals = emptyTotals()
@@ -293,7 +315,7 @@ const recordedSessionAnalytics = (
   enabled: boolean,
   summaries: ReadonlyArray<Summary>,
   roots: ReadonlyArray<RootAnalytics>,
-  unreadable: boolean
+  limitation: AnalyticsLimitation | undefined
 ): SessionAnalytics => {
   const { totals, controlledTotals } = combinedAnalyticsTotals(summaries)
   const details = summaries.flatMap((summary) => summary.details).sort((a, b) => a.at - b.at)
@@ -319,7 +341,7 @@ const recordedSessionAnalytics = (
     ),
     firstObservedAt: Math.min(...summaries.map((summary) => summary.firstObservedAt)),
     lastObservedAt: Math.max(...summaries.map((summary) => summary.lastObservedAt)),
-    ...(unreadable ? { limitation: "analytics-state-unreadable" } : {})
+    ...(limitation === undefined ? {} : { limitation })
   }
 }
 export const readAnalytics = (options: {
@@ -340,7 +362,11 @@ export const readAnalytics = (options: {
     details: [],
     detailsDropped: 0
   }
-  const unavailable: SessionAnalytics = { ...empty, status: "unavailable", limitation: "analytics-state-unreadable" }
+  const unavailable = (limitation: AnalyticsLimitation): SessionAnalytics => ({
+    ...empty,
+    status: "unavailable",
+    limitation
+  })
   // Historical opt-in evidence remains readable after recording is disabled.
   if (!options.sessionId) return { ...empty, limitation: "session-id-required" }
   pruneActivityStore(options.statePath)
@@ -348,13 +374,13 @@ export const readAnalytics = (options: {
     const directory = join(options.statePath, activitySessionKey(options.sessionId))
     const reads = analyticsSummaryNames(directory).map((name) => sessionAnalyticsSummary(directory, name))
     const summaries = reads.flatMap((read) => (read.status === "read" ? [read.summary] : []))
-    const unreadable = reads.some((read) => read.status === "unreadable")
-    if (summaries.length === 0) return unreadable ? unavailable : empty
+    const limitation = readLimitation(reads)
+    if (summaries.length === 0) return limitation === undefined ? empty : unavailable(limitation)
     const roots = rootAnalytics(summaries, options.root, options.worktrees)
-    return recordedSessionAnalytics(options.enabled, summaries, roots, unreadable)
+    return recordedSessionAnalytics(options.enabled, summaries, roots, limitation)
   } catch (cause) {
     if (missingAnalyticsFile(cause)) return empty
-    return unavailable
+    return unavailable("analytics-state-unreadable")
   }
 }
 
@@ -383,6 +409,9 @@ export const formatAnalyticsHuman = (analytics: SessionAnalytics): string => {
         `${new Date(detail.at).toISOString()} ${detail.backend} ${detail.kind} findings=${detail.findings}${detail.ruleIds.length === 0 ? "" : ` rules=${detail.ruleIds.join(",")}`}${detail.ruleIdsTruncated ? " (rule IDs truncated)" : ""}`
       )
   }
-  if (analytics.limitation !== undefined) lines.push(`analytics limitation: ${analytics.limitation}`)
+  if (analytics.limitation !== undefined) {
+    const explanation = analyticsLimitationExplanations[analytics.limitation]
+    lines.push(`analytics limitation: ${analytics.limitation}${explanation === undefined ? "" : ` (${explanation})`}`)
+  }
   return lines.join("\n")
 }
