@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 import { parseHookArguments } from "@hapsland/hook-runtime/hooks/command"
+import { commandHookFlags, commandHooks } from "@hapsland/runtime-environment/runtime/hook-catalog"
 import { BUN_VERSION, bunExecutable } from "@hapsland/runtime-environment/runtime/bun-runtime"
 import { SUPPORTED_CLIENTS, CLIENT_NAMES } from "@hapsland/runtime-environment/runtime/agent-clients"
 import { packageBuildIdentity, packageCommand } from "@hapsland/runtime-environment/runtime/package-runtime"
@@ -348,7 +349,7 @@ describe("declarative CLI subprocess contracts", () => {
   })
   it("accepts an installed composed hook ownership marker before quieting unsupported input", () => {
     const result = cli(
-      ["--composed-stop-hook", "--composed-host=claude-code", "--review-tool-composed-owned=claude-v1"],
+      [...commandHookFlags(commandHooks.claude.stop), "--review-tool-composed-owned=claude-v1"],
       "not JSON",
       true
     )

@@ -72,7 +72,8 @@ describe("JSON subprocess contract", () => {
         "packages/hook-entry/src/hook-main.ts",
         "--claude-hook",
         "--controlled-reviewer",
-        ...(composed ? ["--composed-edit-hook"] : [])
+        ...(composed ? ["--composed-edit-hook"] : []),
+        "--host-timeout-ms=5000"
       ],
       {
         cwd: process.cwd(),
