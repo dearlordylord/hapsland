@@ -124,21 +124,20 @@ describe("Claude Code direct adapter", () => {
     ).toEqual(["A"])
   })
   describe("names why an ordinary Edit in a large workspace reaches no review", () => {
-    const preparedEdit = async (original: string, oldString: string, newString: string) => {
+    const preparedChange = async (
+      expected: string,
+      toolName: "Edit" | "Write",
+      input: Record<string, unknown>,
+      response: Record<string, unknown>
+    ) => {
       const root = await makeGitFixture()
       const path = join(root, "edited.ts")
-      await writeFile(path, original.replace(oldString, newString))
+      await writeFile(path, expected)
       const event = {
         ...base(root, path),
-        tool_input: { file_path: path, old_string: oldString, new_string: newString, replace_all: false },
-        tool_response: {
-          filePath: path,
-          oldString,
-          newString,
-          originalFile: original,
-          replaceAll: false,
-          userModified: false
-        }
+        tool_name: toolName,
+        tool_input: { file_path: path, ...input },
+        tool_response: { filePath: path, ...response, userModified: false }
       }
       const observation = await Effect.runPromise(adaptClaudeDirectEvent(event))
       if (observation === undefined) throw new Error("fixture observation missing")
@@ -159,6 +158,16 @@ describe("Claude Code direct adapter", () => {
         )
       }
     }
+    const preparedEdit = (original: string, oldString: string, newString: string) =>
+      preparedChange(
+        original.replace(oldString, newString),
+        "Edit",
+        { old_string: oldString, new_string: newString, replace_all: false },
+        { oldString, newString, originalFile: original, replaceAll: false }
+      )
+    const preparedWrite = (original: string, content: string) =>
+      preparedChange(content, "Write", { content }, { content, originalFile: original })
+    const functionOnlyTypeFailures = [{ root: undefined, reason: "no-declarations" }]
 
     it("reviews a type edited in a file that imports types from a workspace package", async () => {
       const original = [
@@ -226,11 +235,96 @@ describe("Claude Code direct adapter", () => {
       ].join("\n")
       const result = await preparedEdit(
         original,
-        "  return 1\n}\nexport function second(): number {\n  return 2",
-        "  return 10\n}\nexport function second(): number {\n  return 20"
+        "  return 1\n}\nexport function second(): number {",
+        "  return 10 }\nexport function second(): string {"
       )
       expect(result.ready).toEqual([])
       expect(new Set(result.failures.map((failure) => failure.reason))).toEqual(new Set(["crosses-declaration"]))
+    })
+
+    it("reviews every declaration rewritten whole by one Edit", async () => {
+      const first = (value: number) => `export function first(): number {\n  return ${value}\n}`
+      const second = (value: number) => `export function second(): number {\n  return ${value}\n}`
+      const result = await preparedEdit(
+        `${first(1)}\n${second(2)}\n`,
+        `${first(1)}\n${second(2)}`,
+        `${first(10)}\n${second(20)}`
+      )
+      expect(result.ready).toEqual(["first", "second"])
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
+    })
+
+    it("reviews adjacent one-line declarations that one Edit rewrites", async () => {
+      const result = await preparedEdit(
+        "export interface A { value: string }\nexport interface B { value: string }\n",
+        "export interface A { value: string }\nexport interface B { value: string }",
+        "export interface A { value: number }\nexport interface B { value: number }"
+      )
+      expect(result.ready).toEqual(["A", "B"])
+    })
+
+    const fn = (name: string, value: number) => `function ${name}(): number {\n  return ${value}\n}`
+
+    it("does not review the unchanged declaration that anchors an insertion", async () => {
+      const result = await preparedEdit(
+        `${fn("anchor", 1)}\n`,
+        fn("anchor", 1),
+        `${fn("anchor", 1)}\n${fn("added", 2)}`
+      )
+      expect(result.ready).toEqual(["added"])
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
+    })
+
+    it.each(["Edit", "Write"] as const)("reviews the changes of one %s, not what lies between them", async (tool) => {
+      const file = (a: number, c: number) => `${fn("a", a)}\n${fn("b", 2)}\n${fn("c", c)}\n`
+      const before = file(1, 3)
+      const after = file(10, 30)
+      const result = await (tool === "Edit" ? preparedEdit(before, before, after) : preparedWrite(before, after))
+      expect(result.ready).toEqual(["a", "c"])
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
+    })
+
+    it("reviews a declaration inserted after another beside an unrelated change", async () => {
+      const before = `${fn("parse", 1)}\n\n${fn("render", 2)}\n`
+      const after = `${fn("parse", 10)}\n\n${fn("render", 2)}\n\n${fn("format", 3)}\n`
+      const result = await preparedWrite(before, after)
+      expect(result.ready).toEqual(["parse", "format"])
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
+    })
+
+    it("reviews each declaration one Write inserts", async () => {
+      const before = `${fn("parse", 1)}\n\n${fn("render", 2)}\n`
+      const after = `${fn("parse", 1)}\n\n${fn("lex", 4)}\n\n${fn("render", 2)}\n\n${fn("format", 3)}\n`
+      const result = await preparedWrite(before, after)
+      expect(result.ready).toEqual(["lex", "format"])
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
+    })
+
+    it("keeps a change complete beside a deletion in the same function and a blank line", async () => {
+      const before = `function total(): number {\n  const unused = 1\n  const kept = 2\n  return kept\n}\n${fn("other", 1)}\n`
+      const after = `function total(): number {\n  const kept = 2\n  return kept + 1\n}\n\n${fn("other", 1)}\n`
+      const result = await preparedWrite(before, after)
+      expect(result.ready).toEqual(["total"])
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
+    })
+
+    it("reviews the function a Write only deletes from", async () => {
+      const result = await preparedWrite(
+        "function sum(a: number, b: number): number {\n  return a + b\n}\n",
+        "function sum(a: number): number {\n  return a\n}\n"
+      )
+      expect(result.ready).toEqual(["sum"])
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
+    })
+
+    it("reviews the function an Edit deletes a line from", async () => {
+      const result = await preparedEdit(
+        "function total(): number {\n  const unused = 1\n  return 2\n}\n",
+        "  const unused = 1\n  return 2",
+        "  return 2"
+      )
+      expect(result.ready).toEqual(["total"])
+      expect(result.failures).toEqual(functionOnlyTypeFailures)
     })
   })
 

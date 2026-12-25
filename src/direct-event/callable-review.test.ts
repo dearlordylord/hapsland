@@ -47,7 +47,7 @@ describe("bounded const callable review", () => {
     })
   )
 
-  it.effect("keeps a changed span overlapping excluded callables ambiguous", () =>
+  it.effect("names each excluded callable rewritten whole by one span", () =>
     Effect.gen(function* () {
       const root = yield* Effect.promise(makeGitFixture)
       try {
@@ -67,14 +67,17 @@ describe("bounded const callable review", () => {
           prepared.observation.outcomes.flatMap((outcome) =>
             outcome.status === "observed" && outcome.analysis.status === "incomplete" ? outcome.analysis.failures : []
           )
-        ).toContainEqual({ root: undefined, reason: "unsupported-callable" })
+        ).toEqual([
+          { root: "first", reason: "unsupported-callable" },
+          { root: "second", reason: "unsupported-callable" }
+        ])
       } finally {
         yield* Effect.promise(() => rm(root, { recursive: true, force: true }))
       }
     })
   )
 
-  it.effect("names a changed span across adjacent callable roots as crossing declarations", () =>
+  it.effect("reviews adjacent callable roots rewritten whole by one span", () =>
     Effect.gen(function* () {
       const root = yield* Effect.promise(makeGitFixture)
       try {
@@ -92,12 +95,13 @@ describe("bounded const callable review", () => {
           rules,
           inputContract: FUNCTION_INPUT_CONTRACT
         })
-        expect(prepared.outcomes.filter((outcome) => outcome.status === "ready")).toEqual([])
+        expect(
+          prepared.outcomes.flatMap((outcome) =>
+            outcome.status === "ready" ? [outcome.prepared.input.declaration.name] : []
+          )
+        ).toEqual(["first", "second"])
         expect(prepared.observation.outcomes).toContainEqual(
-          expect.objectContaining({
-            status: "observed",
-            analysis: { status: "incomplete", failures: [{ reason: "crosses-declaration", root: undefined }] }
-          })
+          expect.objectContaining({ status: "observed", analysis: { status: "complete" } })
         )
       } finally {
         yield* Effect.promise(() => rm(root, { recursive: true, force: true }))

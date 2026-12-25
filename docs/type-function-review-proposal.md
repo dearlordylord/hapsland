@@ -77,14 +77,23 @@ and paths outside the existing capture/selection boundary are inapplicable.
 
 The adapter must preserve each patch hunk's file and changed-line coordinates or
 derive an equivalent verified location against the stable post-edit snapshot.
+A span covers changed text only: unchanged context that locates an edit, and
+unchanged lines between two changes, are not part of it.
 Textual line equality alone is insufficient when the same line occurs in multiple
 declarations. Every changed post-edit span maps to the smallest eligible enclosing
-root declaration. A signature/header change maps to its declaration. A change in
-shared top-level material, an unmatched deletion with no stable root location,
-or any location with more than one possible root is `ambiguous-attribution` and
-selects no root for that span. Do not guess from the nearest declaration. If a
-candidate contains both uniquely attributed and ambiguous spans, the unique roots
-may proceed independently; the ambiguous spans remain unreviewed and counted.
+root declaration. A signature/header change maps to its declaration. When no root
+encloses a span, the span selects every eligible root that lies entirely inside
+it, so one edit that inserts or rewrites several whole declarations reviews each
+of them. A root that such a span covers only in part is not selected, and the span
+records that it crosses a declaration. Changed shared top-level material outside
+the selected roots, other than whitespace, stays unreviewed and is counted. A
+change only in shared top-level material, an unmatched deletion with no stable
+root location, or a location with more than one equally small enclosing root is
+`ambiguous-attribution` and selects no root for that span. A deletion strictly
+inside a root that another span selects is reviewed with that root.
+Do not guess from the nearest declaration. If a candidate contains both attributed
+and ambiguous spans, the attributed roots may proceed independently; the ambiguous
+spans remain unreviewed and counted.
 
 For Add, every eligible named root in the newly added file is selected. For Update,
 deduplicate the uniquely mapped roots across hunks. If no eligible root maps,
@@ -532,8 +541,9 @@ with kind `type-alias`. Arbitrary classes and method-assigned instance fields ar
 outside this profile. Nested declarations are not independent roots.
 
 This amends smallest-enclosing-root selection for Python classes: Add selects
-eligible roots. Verified Update spans must enclose a unique surviving declaration
-and touch its decorators/header/bases, annotated fields, `model_config`, or nested
+eligible roots. Verified Update spans must enclose a unique surviving declaration,
+or contain it entirely, and touch its decorators/header/bases, annotated fields,
+`model_config`, or nested
 `Config` declaration. Mixed field and method edits select the class once.
 Ordinary-method-only and validator-only edits select nothing. Pure removals and
 empty deletion coordinates do not guess a post-edit target. A surviving field
