@@ -27,7 +27,7 @@ const fixture = (t) => {
           "@effect/ai-typesafe",
           "@effect/ai",
           "tree-sitter",
-          "tree-sitter-typescript",
+          "tree-sitter-typescript-next",
           "tree-sitter-rust",
           "tree-sitter-python",
           "tree-sitter-go"
@@ -75,7 +75,7 @@ const fixture = (t) => {
 }
 for (const external of [
   "tree-sitter",
-  "tree-sitter-typescript",
+  "tree-sitter-typescript-next",
   "tree-sitter-rust",
   "tree-sitter-python",
   "tree-sitter-go"

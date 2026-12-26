@@ -85,6 +85,7 @@ export type LanguageGraphHost = {
   readonly captureSource?: typeof captureStable
   readonly captureCache?: Map<string, StableCapture>
   readonly observeCaptureDiagnostic?: (sourcePath: string, diagnostic: CaptureDiagnostic) => void
+  readonly observeSyntaxDiagnostic?: (diagnostic: import("./native-parser.ts").SyntaxDiagnostic) => void
   readonly now?: () => number
 }
 export type GraphSession = {

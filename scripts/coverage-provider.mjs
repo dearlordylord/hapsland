@@ -19,7 +19,7 @@ export { compiledCoverageSource } from "./test-harness/coverage-source.mjs"
 
 configureNativeBindings(sourceNativeParserRoot(resolve(import.meta.dirname, "..")))
 const { default: Parser } = await import("tree-sitter")
-const { default: TypeScript } = await import("tree-sitter-typescript")
+const { default: TypeScript } = await import("tree-sitter-typescript-next")
 
 const functionKinds = new Set([
   "arrow_function",

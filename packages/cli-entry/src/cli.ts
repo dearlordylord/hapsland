@@ -158,6 +158,13 @@ const writeIdentityOutput = (session: InvocationSession): boolean => {
 }
 
 const dispatchInvocation = Effect.fn("Cli.dispatch")(function* (session: InvocationSession, invocation: Invocation) {
+  if (invocation.kind === "syntax-scan") {
+    const { scanSyntax } = yield* Effect.promise(() => import("@hapsland/administration/syntax/scan"))
+    const result = yield* scanSyntax(invocation.cwd)
+    process.stdout.write(`${JSON.stringify(result)}\n`)
+    if (result.unavailable.length > 0) process.exitCode = 6
+    return
+  }
   if (invocation.kind === "mcp") {
     const { runRuleAuthoringServer } = yield* Effect.promise(() => import("@hapsland/administration/rules/mcp/server"))
     return yield* runRuleAuthoringServer

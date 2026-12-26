@@ -116,15 +116,51 @@ export async function probeNativeParserBindings(root, node, files, env = process
   const bindings = Object.fromEntries(
     Object.entries(files).map(([name, file]) => [name, dirname(dirname(dirname(file)))])
   )
-  return runBuildProcess(
-    process.execPath,
-    [
-      "--input-type=module",
-      "-e",
-      `import{createRequire}from'node:module';const require=createRequire(${JSON.stringify(resolve(node.path, "package.json"))});const b=${JSON.stringify(bindings)};process.env.TREE_SITTER_PREBUILD=b['tree-sitter'];process.env.TREE_SITTER_TYPESCRIPT_PREBUILD=b['tree-sitter-typescript'];process.env.TREE_SITTER_RUST_PREBUILD=b['tree-sitter-rust'];process.env.TREE_SITTER_PYTHON_PREBUILD=b['tree-sitter-python'];process.env.TREE_SITTER_GO_PREBUILD=b['tree-sitter-go'];const Parser=require('tree-sitter');const parser=new Parser();parser.setLanguage(require('tree-sitter-typescript').typescript);if(parser.parse('type Probe = string').rootNode.hasError)process.exit(1);parser.setLanguage(require('tree-sitter-rust'));if(parser.parse('struct Probe { value: Option<String> }').rootNode.hasError)process.exit(1);parser.setLanguage(require('tree-sitter-go'));if(parser.parse(${JSON.stringify("package p\ntype Probe string\n")}).rootNode.hasError)process.exit(1);parser.setLanguage(require('tree-sitter-python'));if(parser.parse(${JSON.stringify("class Probe:\n  value: str\n")}).rootNode.hasError)process.exit(1);`
-    ],
-    { cwd: root, env, stdio: "inherit", timeout: 30000 }
-  )
+  const typeScriptProbe = [
+    'type Generic = import("./probe").A<string>',
+    'type ArrayType = readonly import("./probe").A[]',
+    'type Index = import("./probe").A["b"]',
+    'type Element = (typeof import("./probe").items)[number]',
+    'type Keys = keyof import("./probe").A',
+    'type Rest = [...import("./probe").A[]]',
+    'export type * from "./probe"',
+    'export type * as Types from "./probe"'
+  ].join("\n")
+  const script = `
+    import { createRequire } from "node:module";
+    const require = createRequire(${JSON.stringify(resolve(node.path, "package.json"))});
+    const bindings = ${JSON.stringify(bindings)};
+    process.env.TREE_SITTER_PREBUILD = bindings["tree-sitter"];
+    process.env.TREE_SITTER_TYPESCRIPT_NEXT_PREBUILD = bindings["tree-sitter-typescript-next"];
+    process.env.TREE_SITTER_RUST_PREBUILD = bindings["tree-sitter-rust"];
+    process.env.TREE_SITTER_PYTHON_PREBUILD = bindings["tree-sitter-python"];
+    process.env.TREE_SITTER_GO_PREBUILD = bindings["tree-sitter-go"];
+    const Parser = require("tree-sitter");
+    const parser = new Parser();
+    const typescript = require("tree-sitter-typescript-next");
+    for (const [language, source] of [
+      [typescript.typescript, ${JSON.stringify(typeScriptProbe)}],
+      [typescript.tsx, ${JSON.stringify(typeScriptProbe + "\nconst view = <main />;")}]
+    ]) {
+      parser.setLanguage(language);
+      if (parser.parse(source).rootNode.hasError)
+        throw new Error("TypeScript binding does not support the declared grammar");
+    }
+    for (const [language, source] of [
+      ["tree-sitter-rust", "struct Probe { value: Option<String> }"],
+      ["tree-sitter-go", "package p\\ntype Probe string\\n"],
+      ["tree-sitter-python", "class Probe:\\n  value: str\\n"]
+    ]) {
+      parser.setLanguage(require(language));
+      if (parser.parse(source).rootNode.hasError) throw new Error(language + " probe failed");
+    }
+  `
+  return runBuildProcess(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: root,
+    env,
+    stdio: "inherit",
+    timeout: 30000
+  })
 }
 export async function buildNativeTask(root, owner, profile, environment = process.env) {
   const graph = readPackageGraph(root)

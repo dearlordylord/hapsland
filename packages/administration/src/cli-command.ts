@@ -121,6 +121,7 @@ export const unattendedSetupUsage = (): string =>
 
 export type Invocation =
   | { readonly kind: "mcp" }
+  | { readonly kind: "syntax-scan"; readonly cwd: string }
   | { readonly kind: "dashboard"; readonly host: string; readonly port: number }
   | { readonly kind: "rules"; readonly options: RulesOptions }
   | { readonly kind: "automation"; readonly options: AutomationOptions; readonly client: ClientArguments }
@@ -252,6 +253,22 @@ export const makeCliCommand = (invoke: (invocation: Invocation) => void) => {
   })
   return parent.pipe(
     Command.withSubcommands([
+      Command.make(
+        "syntax-scan",
+        { cwd: valueFlag("cwd").pipe(Flag.withDescription("Repository directory; defaults to the current directory")) },
+        (values) => Effect.sync(() => invoke({ kind: "syntax-scan", cwd: values.cwd ?? process.cwd() }))
+      ).pipe(
+        Command.withShortDescription("List TypeScript parser skips by syntax shape without review requests"),
+        Command.withDescription(
+          "Scan tracked and unignored TypeScript/TSX files locally. Return source-free JSON records with relative path, line, column, skip scope and syntax shape. Does not load rules, use credentials or contact a classifier."
+        ),
+        Command.withExamples([
+          {
+            command: `${CLI_NAME} syntax-scan --cwd /path/to/repository`,
+            description: "List syntax errors in a repository"
+          }
+        ])
+      ),
       Command.make("mcp", {}, () => Effect.sync(() => invoke({ kind: "mcp" }))).pipe(
         Command.withShortDescription("Serve the rule-authoring MCP interface"),
         Command.withDescription("Serve Hapsland rule authoring through stdio MCP; each request names its repository."),

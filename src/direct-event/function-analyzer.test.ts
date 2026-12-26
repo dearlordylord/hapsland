@@ -3,6 +3,57 @@ import { analyzeFunctionFile } from "@hapsland/source-analysis/direct-event/func
 import { resolveFunctionUnit } from "@hapsland/source-analysis/direct-event/function-resolver"
 
 describe("function native facts", () => {
+  it("keeps TSX import types conservative beside a named callable and JSX", () => {
+    const file = analyzeFunctionFile(
+      "view.tsx",
+      [
+        "interface Local { value: string }",
+        'type Imported = [...import("./external").Remote[]];',
+        'export const selected = (value: import("./external").Remote<Local>) => value;',
+        "const view = <section />;"
+      ].join("\n")
+    )
+    expect(file?.functions.get("selected")?.references).toEqual([
+      { kind: "unsupported", name: "import" },
+      { kind: "named-type", name: "Local" }
+    ])
+    expect(analyzeFunctionFile("view.tsx", 'function broken(value: import("./external").Remote<) {}')).toBeUndefined()
+  })
+
+  it.each([
+    'import("./external").Remote<Local>',
+    'import("./external").Remote[]',
+    'import("./external").Remote["value"]',
+    'keyof import("./external").Remote',
+    '[...import("./external").Remote[]]',
+    '(typeof import("./external").remote)[number]',
+    'import("./external").Namespace.Remote<Local>',
+    'typeof import("./external").remote<Local>'
+  ])("keeps %s out of local type and function bindings", (form) => {
+    const file = analyzeFunctionFile(
+      "types.ts",
+      [
+        "interface Remote { unrelated: string }",
+        "interface Local { value: string }",
+        "function Namespace() { return 1 }",
+        `type Selected = ${form};`,
+        `export function selected(value: ${form}) { return value }`,
+        "export function neighbor() { return 1 }"
+      ].join("\n")
+    )
+    expect(file).toBeDefined()
+    if (file === undefined) return
+    for (const references of [file.types.get("Selected")?.references, file.functions.get("selected")?.references]) {
+      expect(references?.filter((reference) => reference.kind === "unsupported")).toEqual([
+        { kind: "unsupported", name: "import" }
+      ])
+      expect(references?.filter((reference) => reference.kind !== "unsupported")).toEqual(
+        form.includes("<Local>") ? [{ kind: "named-type", name: "Local" }] : []
+      )
+    }
+    expect(resolveFunctionUnit(file, "neighbor")?.references).toEqual([])
+  })
+
   it("retains the full function body and binds ordered type/call references", () => {
     const file = analyzeFunctionFile(
       "src/a.ts",

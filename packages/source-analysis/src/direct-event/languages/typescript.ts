@@ -1,5 +1,11 @@
 import { LANGUAGE_EXTENSIONS } from "@hapsland/native-observation/direct-event/languages/path-language"
-import { descendants, sameSyntaxNode, typeScriptRoot, type SyntaxNode } from "./native-parser.ts"
+import {
+  descendants,
+  sameSyntaxNode,
+  typeScriptDeclarationNode,
+  typeScriptRoot,
+  type SyntaxNode
+} from "./native-parser.ts"
 import { createHash } from "node:crypto"
 import { extname, dirname, join, normalize } from "node:path"
 import type { TypeDeclaration } from "@hapsland/source-artifacts/direct-event/artifact-model"
@@ -12,7 +18,12 @@ import {
   type GraphFacts
 } from "./contracts.ts"
 import * as Effect from "effect/Effect"
-import { analyzeFunctionFile, functionDeclarationNodes } from "./typescript-functions.ts"
+import {
+  analyzeFunctionFile,
+  functionDeclarationNodes,
+  typeScriptReferenceNodes,
+  typeScriptReferenceName
+} from "./typescript-functions.ts"
 
 type ParsedDeclaration = {
   readonly node: SyntaxNode
@@ -56,7 +67,12 @@ const rootTypeParameters = (declaration: SyntaxNode): ReadonlySet<string> => {
   return names
 }
 
-const unsupportedReferenceNodes = new Set(["nested_type_identifier", "type_query", "computed_property_name"])
+const unsupportedReferenceNodes = new Set([
+  "nested_type_identifier",
+  "type_query",
+  "computed_property_name",
+  "import_type"
+])
 const ignoredTypeParents = new Set(["type_parameter", "nested_type_identifier"])
 const intrinsicContainers = new Set(["Readonly", "ReadonlyArray", "Array"])
 const removeImportedIntrinsics = (statement: SyntaxNode, names: Set<string>): void => {
@@ -69,8 +85,11 @@ const unshadowedIntrinsicContainers = (nodes: ReadonlyArray<SyntaxNode>): Readon
   let root = nodes[0]!
   while (root.parent != null) root = root.parent
   for (const statement of root.namedChildren) {
-    if (statement.type !== "import_statement") continue
-    removeImportedIntrinsics(statement, names)
+    if (statement.type === "import_statement") removeImportedIntrinsics(statement, names)
+    else {
+      const name = typeBindingName(statement)
+      if (name !== undefined) names.delete(name)
+    }
   }
   return names
 }
@@ -89,7 +108,7 @@ const typeReference = (
   parameters: ReadonlySet<string>,
   intrinsicNames: ReadonlySet<string>
 ): ParsedDeclaration["references"][number] | undefined => {
-  if (unsupportedReferenceNodes.has(node.type)) return { kind: "unsupported", name: node.text }
+  if (unsupportedReferenceNodes.has(node.type)) return { kind: "unsupported", name: typeScriptReferenceName(node) }
   if (node.type !== "type_identifier" || sameSyntaxNode(node, nameNode)) return undefined
   if (ignoredTypeParents.has(node.parent?.type ?? "") || parameters.has(node.text)) return undefined
   if (intrinsicContainerReference(node, intrinsicNames)) return undefined
@@ -111,7 +130,7 @@ const referencesOf = (
 ): ParsedDeclaration["references"] => {
   const parameters = rootTypeParameters(declaration)
   const references: Array<ParsedDeclaration["references"][number]> = []
-  for (const node of descendants(declaration)) {
+  for (const node of typeScriptReferenceNodes(declaration)) {
     const reference = typeReference(node, nameNode, parameters, intrinsicNames)
     if (reference !== undefined) references.push(reference)
   }
@@ -127,6 +146,21 @@ const topLevelTypes = (root: SyntaxNode): ReadonlyArray<SyntaxNode> =>
         ? []
         : [node]
   )
+const typeBindingName = (wrapper: SyntaxNode): string | undefined => {
+  const node = typeScriptDeclarationNode(wrapper)
+  if (
+    node === undefined ||
+    [
+      "function_declaration",
+      "function_signature",
+      "generator_function_declaration",
+      "lexical_declaration",
+      "variable_declaration"
+    ].includes(node.type)
+  )
+    return undefined
+  return node.childForFieldName("name")?.text
+}
 const parseDeclaration = (
   path: string,
   node: SyntaxNode,
@@ -183,6 +217,12 @@ const parsedDeclarations = (
     const declarations = allowImports
       ? topLevelTypes(tree.rootNode)
       : nodes.filter((node) => kindOf(node) !== undefined)
+    const names = new Set(declarations.map((node) => declarationNameNode(node)?.text))
+    for (const wrapper of tree.rootNode.omittedDeclarations ?? []) {
+      const name = typeBindingName(wrapper)
+      if (name !== undefined && names.has(name))
+        return { status: "unsupported", reason: "declaration-merge", units: [] }
+    }
     return parseDeclarationNodes(path, declarations)
   } catch {
     return { status: "unsupported", reason: "parse", units: [] }
@@ -213,7 +253,10 @@ const collectTypeImport = (node: SyntaxNode, imports: Map<string, TypeImport>): 
   return true
 }
 const unsupportedTypeImport = (node: SyntaxNode): boolean =>
-  importSyntax.has(node.type) && node.type !== "import_statement" && node.parent?.type !== "import_statement"
+  importSyntax.has(node.type) &&
+  node.type !== "import_statement" &&
+  node.type !== "import_type" &&
+  node.parent?.type !== "import_statement"
 const graphTypeImports = (root: SyntaxNode): Map<string, TypeImport> | undefined => {
   const imports = new Map<string, TypeImport>()
   for (const node of root.namedChildren) {
@@ -221,7 +264,7 @@ const graphTypeImports = (root: SyntaxNode): Map<string, TypeImport> | undefined
     if (!collectTypeImport(node, imports) && !valueImportStatement(node) && !packageTypeImportStatement(node))
       return undefined
   }
-  for (const node of descendants(root)) {
+  for (const node of typeScriptReferenceNodes(root)) {
     if (unsupportedTypeImport(node)) return undefined
   }
   return imports
@@ -246,6 +289,10 @@ export const inspectTypeScript = (path: string, source: string): GraphFile | und
   if (tree.rootNode.hasError) return undefined
   const imports = graphTypeImports(tree.rootNode)
   if (imports === undefined) return undefined
+  for (const wrapper of tree.rootNode.omittedDeclarations ?? []) {
+    const name = typeBindingName(wrapper)
+    if (name !== undefined && imports.has(name)) return undefined
+  }
   return {
     declarations: new Map(
       parsed.map((declaration) => [declaration.artifact.name, graphTypeDeclaration(path, declaration)])

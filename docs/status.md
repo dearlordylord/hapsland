@@ -114,6 +114,22 @@ events carry no preparation reason: an admission that arrived after its round cl
 the resident discarded, an evaluation whose admission became stale, and the edit-policy
 refusals that `activity.editPolicyRefusals` counts.
 
+`activity.syntaxSkips` counts parser error records observed while preparing the session's
+retained edits, including supporting files. `errors` is the record count, `fileErrors`
+and `declarationErrors` distinguish their skip scope, and `byShape` groups their syntax
+node ancestry, retaining at most the nearest eight node kinds including the error or
+missing-token endpoint. Every error record remains present. These are error counts, not counts of skipped declarations or files.
+Repeated type/function preparation of the same captured error counts once per edit.
+A reviewed sound declaration can coexist with syntax skips elsewhere in its file.
+
+Run `hapsland syntax-scan --cwd /path/to/repository` to inspect the current working tree
+without classifier requests, credentials or rule configuration. The command scans
+tracked and unignored `.ts`, `.tsx`, `.mts` and `.cts` files and returns JSON groups by syntax shape.
+Each record contains a repository-relative path, one-based line and column, skip scope
+and the same bounded node ancestry. It contains no source text. Read `unavailable` for files that physical
+admission or stable capture refused; such files were not parsed. This command describes
+current source, while session status describes the bounded retained edit history.
+
 The pre-edit window and the hook's answer deadline both follow the installed host
 timeout; [TS-005a](typescript-decision-boundary-ledger.md#ts-005a--compare-the-pre-edit-window-in-bend)
 gives their values.

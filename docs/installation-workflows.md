@@ -609,6 +609,7 @@ Run `hapsland --version` alone to identify the invoked package version. This doe
 
 | Command | Purpose |
 |---|---|
+| `syntax-scan` | List TypeScript parser skips by syntax shape without review requests |
 | `mcp` | Serve the rule-authoring MCP interface |
 | `dashboard` | Serve the local inspection dashboard in the foreground |
 | `setup` | Set up review integrations interactively or with an explicit unattended plan |
@@ -618,6 +619,14 @@ Run `hapsland --version` alone to identify the invoked package version. This doe
 | `reinstall` | Replace marked Hapsland hooks, preserving user settings |
 | `uninstall` | Remove owned Hapsland hooks from registered integrations |
 | `rules` | Inspect, manage and test local JSON rules. Check and audit send code to the classifier; other actions make no classifier calls. Defaults to list. Edit rule JSON files in your editor. |
+
+#### hapsland syntax-scan
+
+Scan tracked and unignored TypeScript/TSX files locally. Return source-free JSON records with relative path, line, column, skip scope and syntax shape. Does not load rules, use credentials or contact a classifier.
+
+```sh
+hapsland syntax-scan --cwd /path/to/repository
+```
 
 #### hapsland mcp
 

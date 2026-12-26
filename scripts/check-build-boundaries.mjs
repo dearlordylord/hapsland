@@ -43,7 +43,7 @@ export const checkBuildBoundary = (root, analysis, name, graph = readPackageGrap
       "@effect/ai-typesafe",
       "@effect/ai",
       "tree-sitter",
-      "tree-sitter-typescript",
+      "tree-sitter-typescript-next",
       "tree-sitter-rust",
       "tree-sitter-python",
       "tree-sitter-go"
