@@ -1,4 +1,10 @@
-import { descendants, sameSyntaxNode, typeScriptRoot, type SyntaxNode } from "./native-parser.ts"
+import {
+  descendants,
+  sameSyntaxNode,
+  typeScriptDeclarationNode,
+  typeScriptRoot,
+  type SyntaxNode
+} from "./native-parser.ts"
 import { createHash } from "node:crypto"
 import { extname } from "node:path"
 
@@ -108,6 +114,17 @@ const unsupportedCallableSyntax = new Set([
   "generator_function"
 ])
 const unsupportedTypeSyntax = new Set(["nested_type_identifier", "type_query", "computed_property_name", "import_type"])
+/** Import qualifiers name external declarations; only their type arguments bind locally. */
+export const typeScriptReferenceNodes = (node: SyntaxNode): readonly SyntaxNode[] =>
+  descendants(node, (child) =>
+    child.type === "import_type"
+      ? child.namedChildren.filter((argument) => argument.type === "type_arguments")
+      : child.namedChildren
+  ).filter(
+    (child) => child.type !== "type_query" || !child.namedChildren.some((operand) => operand.type === "import_type")
+  )
+export const typeScriptReferenceName = (node: SyntaxNode): string =>
+  node.type === "import_type" ? "import" : node.text
 const referenceSite = (node: SyntaxNode, kind: FunctionReference["kind"], name = node.text): ReferenceSite => ({
   offset: node.startIndex,
   reference: { kind, name }
@@ -248,9 +265,9 @@ const namedTypeReferencesWithOffsets = (
 ): ReferenceSite[] => {
   const parameters = typeParameters(node)
   const references: ReferenceSite[] = []
-  for (const child of descendants(node)) {
+  for (const child of typeScriptReferenceNodes(node)) {
     const kind = typeReferenceKind(child, ownName, parameters, importedNames)
-    if (kind !== undefined) references.push(referenceSite(child, kind))
+    if (kind !== undefined) references.push(referenceSite(child, kind, typeScriptReferenceName(child)))
   }
   return references
 }
@@ -265,7 +282,7 @@ const functionReferences = (
   boundFunctions: ReadonlySet<string>,
   valueFunctions: ReadonlySet<string>
 ): FunctionReference[] => {
-  const children = descendants(node)
+  const children = typeScriptReferenceNodes(node)
   const scope = functionScope(children, boundFunctions, node.type === "arrow_function")
   const parameter = node.childForFieldName("parameter")
   if (parameter?.type === "identifier") scope.localBindings.add(parameter.text)
@@ -458,13 +475,28 @@ const boundFunctionNames = (top: readonly SyntaxNode[], imports: ReadonlyMap<str
   }
   return { boundFunctions, valueFunctions }
 }
+const collectBindingNames = (binding: SyntaxNode, names: Set<string>): boolean => {
+  if (binding.type === "comment") return true
+  if (binding.type === "identifier" || binding.type === "shorthand_property_identifier_pattern") {
+    names.add(binding.text)
+    return true
+  }
+  if (binding.type === "array_pattern" || binding.type === "object_pattern")
+    return binding.namedChildren.every((child) => collectBindingNames(child, names))
+  const target =
+    binding.type === "pair_pattern"
+      ? binding.childForFieldName("value")
+      : binding.type === "assignment_pattern" || binding.type === "object_assignment_pattern"
+        ? binding.childForFieldName("left")
+        : binding.type === "rest_pattern"
+          ? binding.namedChildren.find((child) => child.type !== "comment")
+          : undefined
+  return target != null && collectBindingNames(target, names)
+}
 const collectVariableNames = (node: SyntaxNode, names: Set<string>): boolean => {
   for (const declarator of node.namedChildren.filter((child) => child.type === "variable_declarator")) {
-    const binding = declarator.namedChildren[0]
-    // Destructured top-level names can shadow imports or named declarations.
-    // A file with this unsupported binding pattern cannot claim a function graph.
-    if (binding?.type !== "identifier") return false
-    names.add(binding.text)
+    const binding = declarator.childForFieldName("name")
+    if (binding === null || !collectBindingNames(binding, names)) return false
   }
   return true
 }
@@ -612,10 +644,38 @@ const analyzeFunctionRoot = (path: string, root: SyntaxNode): FunctionFileAnalys
   const signatures = signatureNames(top)
   const imports = collectFunctionImports(top)
   if (imports === undefined) return undefined
-  const boundTypes = boundTypeNames(top, imports)
+  const boundTypes = new Set(boundTypeNames(top, imports))
   const { boundFunctions, valueFunctions } = boundFunctionNames(top, imports)
   const otherTopLevelBindings = otherTopLevelNames(top, imports)
   if (otherTopLevelBindings === undefined) return undefined
+  const omittedTypeNames = new Set<string>()
+  const omittedValueNames = new Set<string>()
+  for (const wrapper of root.omittedDeclarations ?? []) {
+    const node = typeScriptDeclarationNode(wrapper)
+    if (node === undefined) return undefined
+    if (node.type === "lexical_declaration" || node.type === "variable_declaration") {
+      if (!collectVariableNames(node, omittedValueNames)) return undefined
+    } else {
+      const name = node.childForFieldName("name")
+      if (name === null) return undefined
+      if (
+        node.type !== "function_declaration" &&
+        node.type !== "function_signature" &&
+        node.type !== "generator_function_declaration"
+      )
+        omittedTypeNames.add(name.text)
+      if (node.type !== "type_alias_declaration" && node.type !== "interface_declaration")
+        omittedValueNames.add(name.text)
+    }
+  }
+  if (
+    [...omittedTypeNames].some((name) => imports.has(name) || boundTypes.has(name)) ||
+    [...omittedValueNames].some(
+      (name) => imports.has(name) || boundFunctions.has(name) || otherTopLevelBindings.has(name)
+    )
+  )
+    return undefined
+  for (const name of omittedTypeNames) boundTypes.add(name)
   if ([...otherTopLevelBindings].some((name) => imports.has(name))) return undefined
   const excludedFunctions = new Map<string, FunctionExclusion>()
   const functions = new Map<string, FunctionDeclarationFact>()

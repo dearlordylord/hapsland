@@ -19,6 +19,60 @@ import type { InspectionRecord } from "@hapsland/inspection-records/inspection/c
 import { readActivity } from "@hapsland/activity-observation/activity/status"
 
 describe("resident inspection capture", () => {
+  it("records parser-derived root and supporting skips through resident preparation while reviewing sound functions", async () => {
+    const root = await makeGitFixture()
+    await put(
+      root,
+      "gap.ts",
+      'import { helper } from "./support"\ntype Broken = { value: @@private_source_marker };\nexport function sound() { return helper() }\n'
+    )
+    await put(
+      root,
+      "support.ts",
+      "type Hidden = { value: @@private_source_marker };\nexport function helper() { return 1 }\n"
+    )
+    await writeFile(
+      join(root, ".hapsland.jsonc"),
+      JSON.stringify({ version: 1, rules: connectDefaultRuleFixture(root) })
+    )
+    const reviewed = new Set<string>()
+    const server = await acquireResidentFixture(residentPaths(join(root, "runtime")), undefined, {
+      reviewControls: reviewControlsLayer({
+        beforeEvaluate: (prepared) =>
+          Effect.sync(() => {
+            reviewed.add(prepared.input.declaration.name)
+          })
+      })
+    })
+    const observation = await Effect.runPromise(adaptCodexDirectEvent(addEvent(root, ["gap.ts"])))
+    if (observation === undefined) throw new Error("missing edit observation")
+    const activityPath = join(root, "activity")
+    const response = await Effect.runPromise(
+      server.admit(observation, {
+        statePath: join(root, "consent"),
+        activityPath,
+        userConfigPath: join(root, "absent-user"),
+        credential: null,
+        controlled: {
+          answers: Object.fromEntries(configuredRules.map((rule) => [rule.id, { _tag: "Probability", probability: 0 }]))
+        }
+      })
+    )
+    expect(response.status).toBe("accepted")
+    await Effect.runPromise(server.whenIdle())
+    expect(reviewed.has("sound")).toBe(true)
+    const activity = readActivity({
+      statePath: activityPath,
+      root,
+      sessionId: observation.advicee.sessionId,
+      resident: { available: true, lifetime: server.lifetime }
+    })
+    expect(activity.syntaxSkips?.errors).toBeGreaterThan(0)
+    expect(activity.syntaxSkips?.declarationErrors).toBe(activity.syntaxSkips?.errors)
+    expect(Object.keys(activity.syntaxSkips?.byShape ?? {}).some((shape) => shape.includes("ERROR"))).toBe(true)
+    expect(JSON.stringify(activity.syntaxSkips)).not.toContain("private_source_marker")
+  })
+
   it("records Bend parse refusal without a memory rejection or provider request", async () => {
     const root = await makeGitFixture()
     await put(root, "model.bend", "type Broken is Data ???\n")

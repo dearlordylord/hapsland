@@ -11,16 +11,17 @@ for (const runtime of [
   { name: "Node", executable: process.execPath },
   { name: "Bun", ...resolveBunRuntime() }
 ])
-  test(`source ${runtime.name} loads physical TypeScript, Rust and Go parser bindings`, () => {
+  test(`source ${runtime.name} loads physical TypeScript, TSX, Rust and Go parser bindings`, () => {
     const probe = `
     const { Parser, Rust, Go, typeScriptRoot } = await import("./packages/source-analysis/src/direct-event/languages/native-parser.ts");
-    const ts = typeScriptRoot("fixture.ts", "type Count = number");
+    const ts = typeScriptRoot("fixture.ts", "type Probe = (typeof import('./x.ts').a)[number]");
+    const tsx = typeScriptRoot("fixture.tsx", "type Probe = (typeof import('./x.ts').a)[number]; const view = <main>Hello</main>;");
     const parser = new Parser();
     parser.setLanguage(Rust);
     const rust = parser.parse("type Count = u32;").rootNode;
     parser.setLanguage(Go);
     const go = parser.parse("package p\\ntype Count int\\n").rootNode;
-    console.log(JSON.stringify({ go: go.type, goError: go.hasError, ts: ts.type, tsError: ts.hasError, rust: rust.type, rustError: rust.hasError }));
+    console.log(JSON.stringify({ tsx: tsx.type, tsxError: tsx.hasError, go: go.type, goError: go.hasError, ts: ts.type, tsError: ts.hasError, rust: rust.type, rustError: rust.hasError }));
   `
     const result = execFileSync(runtime.executable, ["-e", probe], {
       cwd: new URL("..", import.meta.url),
@@ -28,6 +29,8 @@ for (const runtime of [
       timeout: 10000
     })
     assert.deepEqual(JSON.parse(result), {
+      tsx: "program",
+      tsxError: false,
       go: "source_file",
       goError: false,
       ts: "program",
@@ -47,7 +50,7 @@ test("materialized Bun runtime loads the owner parser artifacts", (t) => {
   writeFileSync(
     entry,
     `import { typeScriptRoot } from ${JSON.stringify(join(root, "packages/source-analysis/src/direct-event/languages/native-parser.ts"))};
-console.log(typeScriptRoot("fixture.ts", "type Count = number").type);`
+console.log(JSON.stringify([typeScriptRoot("fixture.ts", "type Probe = (typeof import('./x.ts').a)[number]").hasError, typeScriptRoot("fixture.tsx", "type Probe = (typeof import('./x.ts').a)[number]; const view = <main>Hello</main>;").hasError]));`
   )
   const plugin = pathToFileURL(
     join(root, "packages/source-analysis/src/direct-event/languages/native-bindings.ts")
@@ -59,5 +62,5 @@ const result=await Bun.build({entrypoints:[${JSON.stringify(entry)}],outdir:${JS
 if(!result.success)throw new Error(result.logs.map(String).join("\\n"));`
   const bun = resolveBunRuntime().executable
   execFileSync(bun, ["-e", build], { cwd: root, timeout: 10000, stdio: "pipe" })
-  assert.equal(execFileSync(bun, [output], { cwd: root, encoding: "utf8", timeout: 10000 }).trim(), "program")
+  assert.equal(execFileSync(bun, [output], { cwd: root, encoding: "utf8", timeout: 10000 }).trim(), "[false,false]")
 })

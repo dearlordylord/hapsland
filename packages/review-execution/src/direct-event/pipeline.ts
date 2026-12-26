@@ -1,3 +1,7 @@
+import {
+  inspectTypeScriptSyntax,
+  type SyntaxDiagnostic
+} from "@hapsland/source-analysis/direct-event/languages/native-parser"
 import { DEFAULT_REVIEW_BACKEND } from "@hapsland/runtime-environment/runtime/backend"
 import { isBundledArtifact, languageForPath } from "@hapsland/source-analysis/direct-event/languages/registry"
 import { assertReviewEngineBoundary } from "@hapsland/runtime-environment/runtime/review-engine-boundary"
@@ -99,6 +103,7 @@ export type DirectReviewContext = {
     reason: "missing-evidence" | "no-applicable-rule"
   ) => void
   /** Supporting capture evidence; observing it never changes partial-graph authority. */
+  readonly observeSyntaxDiagnostic?: (diagnostic: SyntaxDiagnostic) => void
   readonly observeCaptureDiagnostic?: (candidatePath: string, sourcePath: string, diagnostic: CaptureDiagnostic) => void
   /** Fixture-only source effect; production uses the stable native capture. */
   readonly captureSource?: typeof captureStable
@@ -308,6 +313,9 @@ const graphResolutionOptions = (frame: PreparationFrame, candidatePath: string) 
   limits: frame.graphLimits,
   ...(frame.contract === FUNCTION_INPUT_CONTRACT ? { branch: "function" as const } : {}),
   captureCache: frame.supportingCaptures,
+  ...(frame.context.observeSyntaxDiagnostic === undefined
+    ? {}
+    : { observeSyntaxDiagnostic: frame.context.observeSyntaxDiagnostic }),
   ...(frame.context.graphNow === undefined ? {} : { now: frame.context.graphNow }),
   ...(frame.context.captureHooks === undefined ? {} : { captureHooks: frame.context.captureHooks }),
   ...(frame.context.captureSource === undefined ? {} : { captureSource: frame.context.captureSource }),
@@ -344,7 +352,19 @@ const resolveSelectedUnits = Effect.fn("DirectEvent.resolveSelectedUnits")(funct
       })
     } else {
       units.push(resolution.unit)
-      if (unitHasOmissions(resolution.unit)) graphFailures.push({ root: root.name, reason: "missing-evidence" })
+      if (unitHasOmissions(resolution.unit))
+        graphFailures.push({
+          root: root.name,
+          reason:
+            frame.contract === TYPE_INPUT_CONTRACT &&
+            languageForPath(path)?.id === "typescript" &&
+            resolution.unit.root.references.some(
+              (reference) =>
+                reference.kind === "omitted" && reference.reason === "unsupported" && reference.site.symbol === "import"
+            )
+              ? "import"
+              : "missing-evidence"
+        })
     }
   }
   return { units, graphFailures }
@@ -495,6 +515,13 @@ const admitCandidateMaterialization = Effect.fn("DirectEvent.admitCandidateMater
   const prior = rejectedPaths.get(path)
   if (prior !== undefined) return prior
   if (!materializedPaths.has(path)) {
+    if (context.observeSyntaxDiagnostic !== undefined && languageForPath(path)?.id === "typescript") {
+      for (const diagnostic of inspectTypeScriptSyntax(path, captured.text)) {
+        try {
+          context.observeSyntaxDiagnostic(diagnostic)
+        } catch {}
+      }
+    }
     const preflight = combinedAnalyzerMaterializationPreflight(path, captured.text)
     if ("status" in preflight) {
       const refusal: Extract<MaterializationAdmission, { status: "refused" }> = {
@@ -1050,6 +1077,20 @@ const prepareSourceObservation = Effect.fn("DirectEvent.prepareSourceObservation
   context: SourcePreparationContext,
   frozenNames: ReadonlyMap<string, ReadonlySet<string>> | undefined = undefined
 ) {
+  const observedSyntax = new Set<string>()
+  const originalObserver = context.observeSyntaxDiagnostic
+  if (originalObserver !== undefined)
+    context = {
+      ...context,
+      observeSyntaxDiagnostic: (diagnostic) => {
+        const identity = JSON.stringify(diagnostic)
+        if (observedSyntax.has(identity)) return
+        observedSyntax.add(identity)
+        try {
+          originalObserver(diagnostic)
+        } catch {}
+      }
+    }
   const captures = new Map<string, import("@hapsland/native-observation/direct-event/capture").StableCapture>()
   const materializedPaths = new Set<string>()
   const rejectedPaths = new Map<string, Extract<MaterializationAdmission, { status: "refused" }>>()

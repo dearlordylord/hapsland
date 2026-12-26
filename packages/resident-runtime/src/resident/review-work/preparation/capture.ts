@@ -1,7 +1,11 @@
 import type { ReviewSettingsSnapshot } from "@hapsland/review-definition/runtime/review-settings"
 import { type DirectObservation } from "@hapsland/native-observation/direct-event/observation"
 import { captureWorkspaceBytes, analysisWorkspaceBytes } from "../../work-ownership/workspace.ts"
-import { recordActivity } from "@hapsland/activity-observation/activity/status"
+import {
+  recordActivity,
+  recordSyntaxSkips,
+  type SyntaxSkipRecord
+} from "@hapsland/activity-observation/activity/status"
 import * as Effect from "effect/Effect"
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
@@ -154,12 +158,14 @@ export const prepareCandidate = Effect.fn("ResidentRuntime.prepareCandidate")(
     const workspace = preparation.reservation
     context.activeWorkspaces.add(workspace)
     const pathObservation: DirectObservation = { ...context.job.observation, candidates: [candidate] }
+    const syntaxDiagnostics: SyntaxSkipRecord[] = []
     const prepared: PreparedObservation = yield* withinWork(
       Effect.gen(function* () {
         return yield* prepareObservation(pathObservation, {
           controlledWriter: true,
           advicee: pathObservation.advicee,
           settings,
+          observeSyntaxDiagnostic: (diagnostic) => syntaxDiagnostics.push(diagnostic),
           ...context.deps.residentInspection.preparationPorts(context.job),
           ...(context.deps.residentCaptureSource === undefined
             ? {}
@@ -178,6 +184,14 @@ export const prepareCandidate = Effect.fn("ResidentRuntime.prepareCandidate")(
       }),
       context.preparationSignal
     ).pipe(Effect.onError(() => context.deps.residentLedger.release(workspace)))
+    recordSyntaxSkips({
+      statePath: context.job.dispatch.activityPath,
+      root: context.job.observation.root,
+      advicee: context.job.observation.advicee,
+      lifetime: context.deps.lifetime,
+      path: candidate.path,
+      diagnostics: syntaxDiagnostics
+    })
     context.deps.residentInspection.observePreparation(context.job, prepared)
     if (!(yield* context.deps.residentJobActive(context.job))) {
       yield* context.deps.residentLedger.release(workspace)

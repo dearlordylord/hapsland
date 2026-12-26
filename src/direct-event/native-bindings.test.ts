@@ -39,7 +39,7 @@ describe("physical native parser loading", () => {
     }
   )
   it("runtime ESM exports the CJS binding as its default value", async () => {
-    const f = fixture("tree-sitter-typescript", wrapper)
+    const f = fixture("tree-sitter-typescript-next", wrapper)
     const transformed = transformNativeBindingModule(f.path, JSON.stringify("/native"), true)
     // Supply a lexical require to the ESM fixture: native binding execution is
     // represented by a sentinel, so this tests wrapper export behavior offline.
@@ -50,7 +50,7 @@ describe("physical native parser loading", () => {
       default: { nativeTarget: string }
     }
     expect(loaded.default).toEqual({
-      nativeTarget: "/native/tree-sitter-typescript/build/Release/tree_sitter_typescript_binding.node"
+      nativeTarget: "/native/tree-sitter-typescript-next/build/Release/tree_sitter_typescript_binding.node"
     })
   })
   it("rejects a changed binding loader instead of publishing unsupported bytes", () => {
@@ -79,25 +79,36 @@ describe("physical native parser loading", () => {
     expect(result.loader).toBe("js")
     expect(result.resolveDir).toBe(dirname(f.path))
   })
-  it("configures only native packages whose physical binding exists", () => {
-    const root = mkdtempSync(join(tmpdir(), "hapsland-native-config-"))
-    roots.push(root)
-    const names = ["TREE_SITTER_PREBUILD", "TREE_SITTER_TYPESCRIPT_PREBUILD", "TREE_SITTER_RUST_PREBUILD"] as const
-    const before = names.map((name) => process.env[name])
-    try {
-      for (const name of names) process.env[name] = "unchanged"
-      const native = join(root, "tree-sitter-rust", "build/Release", nativeParserBindings["tree-sitter-rust"])
-      mkdirSync(dirname(native), { recursive: true })
-      writeFileSync(native, "fixture")
-      configureNativeBindings(root)
-      expect(process.env.TREE_SITTER_RUST_PREBUILD).toBe(join(root, "tree-sitter-rust"))
-      expect(process.env.TREE_SITTER_PREBUILD).toBe("unchanged")
-      expect(process.env.TREE_SITTER_TYPESCRIPT_PREBUILD).toBe("unchanged")
-    } finally {
-      names.forEach((name, index) => {
-        if (before[index] === undefined) delete process.env[name]
-        else process.env[name] = before[index]
-      })
+  it.each(["tree-sitter-rust", "tree-sitter-typescript-next"] as const)(
+    "configures the physical %s binding",
+    (packageName) => {
+      const root = mkdtempSync(join(tmpdir(), "hapsland-native-config-"))
+      roots.push(root)
+      const names = [
+        "TREE_SITTER_PREBUILD",
+        "TREE_SITTER_TYPESCRIPT_NEXT_PREBUILD",
+        "TREE_SITTER_RUST_PREBUILD"
+      ] as const
+      const before = names.map((name) => process.env[name])
+      try {
+        for (const name of names) process.env[name] = "unchanged"
+        const native = join(root, packageName, "build/Release", nativeParserBindings[packageName])
+        mkdirSync(dirname(native), { recursive: true })
+        writeFileSync(native, "fixture")
+        configureNativeBindings(root)
+        expect(process.env.TREE_SITTER_RUST_PREBUILD).toBe(
+          packageName === "tree-sitter-rust" ? join(root, packageName) : "unchanged"
+        )
+        expect(process.env.TREE_SITTER_PREBUILD).toBe("unchanged")
+        expect(process.env.TREE_SITTER_TYPESCRIPT_NEXT_PREBUILD).toBe(
+          packageName === "tree-sitter-typescript-next" ? join(root, packageName) : "unchanged"
+        )
+      } finally {
+        names.forEach((name, index) => {
+          if (before[index] === undefined) delete process.env[name]
+          else process.env[name] = before[index]
+        })
+      }
     }
-  })
+  )
 })

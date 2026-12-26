@@ -12,6 +12,7 @@ import {
 import { GRAPH_LIMIT_CEILINGS, type GraphLimits } from "@hapsland/canonical-policy/canonical/graph-limits"
 import { isGraphLimitReason } from "@hapsland/canonical-policy/canonical/graph-schema"
 import { languageForPath } from "./languages/registry.ts"
+import { inspectTypeScriptSyntax } from "./languages/native-parser.ts"
 import type { GraphFacts, LanguageGraphHost, PreparedGraph } from "./languages/contracts.ts"
 import { captureStable, type StableCapture } from "@hapsland/native-observation/direct-event/capture"
 import type {
@@ -244,6 +245,10 @@ const buildLocal = (
 }
 
 export type GraphResolveContext = LanguageGraphHost
+const reportSyntaxDiagnostics = (path: string, source: string, context: GraphResolveContext): void => {
+  if (context.observeSyntaxDiagnostic === undefined || languageForPath(path)?.id !== "typescript") return
+  for (const diagnostic of inspectTypeScriptSyntax(path, source)) context.observeSyntaxDiagnostic(diagnostic)
+}
 
 type GraphBinding = PreparedGraph & {
   readonly context: GraphResolveContext
@@ -325,6 +330,7 @@ const prepareGraphFrame = Effect.fn("DirectEvent.prepareGraphFrame")(function* (
 ) {
   const binding = yield* prepareGraphBinding(rootPath, rootCapture, context)
   if (binding === undefined) return refused("missing-evidence")
+  reportSyntaxDiagnostics(rootPath, rootCapture.text, context)
   const rootFile = binding.session.inspect(rootPath, rootCapture.text, binding.branch)
   if (rootFile === undefined) return refused("missing-evidence")
   const rootDeclaration = declarationFor(rootFile, name, rootExpectedKind(context))
@@ -609,6 +615,7 @@ const inspectCapturedSource = (
 ): void => {
   const before = { ...frame.budget }
   frame.budget.graphWork = importedGraphWork(frame)
+  reportSyntaxDiagnostics(path, source.text, frame.context)
   const file = frame.session.inspect(path, source.text, frame.branch)
   const declaration = sourceFileDeclaration(file, target)
   if (file === undefined || declaration === undefined) {

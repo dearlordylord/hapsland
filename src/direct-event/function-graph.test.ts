@@ -7,6 +7,55 @@ import { resolveGraphUnit } from "@hapsland/source-analysis/direct-event/graph-r
 import { DEFAULT_DIRECT_FILE_POLICY, eligibleNamedPath } from "@hapsland/native-observation/direct-event/selection"
 
 describe("bounded function graph candidate", () => {
+  it.effect("omits inline import qualifiers while expanding real local generic arguments", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      const source = [
+        "interface Remote { unrelated: string }",
+        "interface Local { value: string }",
+        "function Namespace() { return 1 }",
+        'export type Selected = import("./external").Namespace.Remote<Local>;',
+        'export function selected(value: import("./external").Namespace.Remote<Local>) { return value }'
+      ].join("\n")
+      yield* Effect.promise(() => put(root, "a.ts", source))
+      const observation = yield* adaptCodexDirectEvent(addEvent(root, ["a.ts"]))
+      if (observation === undefined) throw new Error("fixture adaptation failed")
+      const selected = yield* eligibleNamedPath(root, "a.ts", DEFAULT_DIRECT_FILE_POLICY, observation.rootIdentity)
+      if (selected === undefined) throw new Error("root selection failed")
+      const captured = yield* captureStable(root, selected, undefined, observation.rootIdentity)
+      if (captured.status !== "captured") throw new Error("capture failed")
+      for (const branch of ["type", "function"] as const) {
+        const reads: string[] = []
+        const unit = graphUnit(
+          yield* resolveGraphUnit("a.ts", captured.capture, branch === "type" ? "Selected" : "selected", {
+            root,
+            rootIdentity: observation.rootIdentity,
+            policy: DEFAULT_DIRECT_FILE_POLICY,
+            branch,
+            captureHooks: {
+              sourceRead: (path) => {
+                reads.push(path)
+              }
+            }
+          })
+        )
+        expect(unit?.root.references).toEqual([
+          {
+            kind: "omitted",
+            site: { symbol: "import" },
+            target: { kind: "unresolved", symbol: "import" },
+            reason: "unsupported"
+          },
+          expect.objectContaining({
+            kind: "expanded",
+            node: expect.objectContaining({ artifact: expect.objectContaining({ id: "a.ts:interface:Local" }) })
+          })
+        ])
+        expect(reads).toEqual([])
+      }
+    })
+  )
+
   it.effect("keeps same-spelling type and function artifacts distinct", () =>
     Effect.gen(function* () {
       const root = yield* Effect.promise(makeGitFixture)

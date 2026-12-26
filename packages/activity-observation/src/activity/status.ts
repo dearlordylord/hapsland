@@ -11,6 +11,7 @@ import {
 } from "@hapsland/native-observation/direct-event/observation"
 
 export const MAX_ACTIVITY_EVENTS_PER_SESSION = 256
+/** Operational markers; syntax records share the store byte/event retention, never the unit-result allowance. */
 export const MAX_ACTIVITY_MARKERS_PER_EVENT = 72
 const ACTIVITY_VERSION = 1 as const
 
@@ -61,7 +62,27 @@ export type RoundClosureSummary = {
 }
 type RoundClosureMarker = BaseMarker & RoundClosureSummary & { readonly kind: "round-closure"; readonly findings: 0 }
 type ExpiryMarker = BaseMarker & { readonly kind: "expiry"; readonly findings: number }
-type Marker = ActivityMarker | SubmissionMarker | RoundClosureMarker | ExpiryMarker
+export type SyntaxSkipRecord = {
+  readonly path: string
+  readonly line: number
+  readonly column: number
+  readonly scope: "file" | "declaration"
+  readonly shape: ReadonlyArray<string>
+}
+type SyntaxSkipMarker = BaseMarker & {
+  readonly kind: "syntax-skips"
+  readonly findings: 0
+  readonly sourceKey: string
+  readonly diagnostics: ReadonlyArray<SyntaxSkipRecord>
+}
+type Marker = ActivityMarker | SubmissionMarker | RoundClosureMarker | ExpiryMarker | SyntaxSkipMarker
+export type SyntaxSkipCounts = {
+  readonly errors: number
+  readonly fileErrors: number
+  readonly declarationErrors: number
+  readonly byShape: Readonly<Record<string, number>>
+}
+const emptySyntaxSkipCounts = (): SyntaxSkipCounts => ({ errors: 0, fileErrors: 0, declarationErrors: 0, byShape: {} })
 
 export type ActivityKind =
   | "no-observation"
@@ -87,6 +108,7 @@ export type ActivityStatus = {
   readonly editPolicyRefusals: Readonly<Partial<Record<EditPolicyRefusalReason, number>>>
   /** Incomplete events counted once under each preparation reason that ended them. */
   readonly incompleteReasons: Readonly<Record<string, number>>
+  readonly syntaxSkips?: SyntaxSkipCounts
   readonly findings: number
   readonly children: ReadonlyArray<{
     readonly identity: "root" | "child"
@@ -155,8 +177,26 @@ const validRoundClosureFields = (item: Readonly<Record<string, unknown>>) =>
   Number(item.reservedContinuations) <= 4 &&
   validDiscarded(item.discarded)
 
+const validSyntaxSkip = (value: unknown): value is SyntaxSkipRecord =>
+  isRecord(value) &&
+  typeof value.path === "string" &&
+  value.path.length > 0 &&
+  value.path.length <= 4096 &&
+  typeof value.line === "number" &&
+  Number.isSafeInteger(value.line) &&
+  value.line > 0 &&
+  typeof value.column === "number" &&
+  Number.isSafeInteger(value.column) &&
+  value.column > 0 &&
+  (value.scope === "file" || value.scope === "declaration") &&
+  Array.isArray(value.shape) &&
+  value.shape.length > 0 &&
+  value.shape.every((part) => typeof part === "string" && part.length > 0)
+
 const isMarker = (value: unknown): value is Marker => {
   if (!isRecord(value) || !validMarkerBase(value)) return false
+  if (value.kind === "syntax-skips")
+    return digest(value.sourceKey) && Array.isArray(value.diagnostics) && value.diagnostics.every(validSyntaxSkip)
   if (value.kind === "submission" || value.kind === "expiry") return true
   if (value.kind === "round-closure") return validRoundClosureFields(value)
   return validActivityFields(value)
@@ -211,6 +251,7 @@ const markerGroups = (directory: string) => {
 }
 
 const semanticMarkerKey = (marker: Marker) => {
+  if (marker.kind === "syntax-skips") return `syntax:${marker.sourceKey}`
   if (marker.kind === "round-closure") return "round-closure"
   if (marker.kind === "submission") return "submission"
   if (marker.kind === "expiry") return "expiry"
@@ -229,11 +270,12 @@ const pruneMarkerGroup = (group: MarkerGroup) => {
     if (!bySemanticMarker.has(key)) bySemanticMarker.set(key, entry)
   }
   const deduplicated = [...bySemanticMarker.entries()]
-  const essential = deduplicated.filter(([key]) => !key.startsWith("unit:"))
+  const syntax = deduplicated.filter(([key]) => key.startsWith("syntax:"))
+  const essential = deduplicated.filter(([key]) => !key.startsWith("unit:") && !key.startsWith("syntax:"))
   const units = deduplicated
     .filter(([key]) => key.startsWith("unit:"))
     .slice(0, Math.max(0, MAX_ACTIVITY_MARKERS_PER_EVENT - essential.length))
-  const retained = new Set([...essential, ...units].map(([, entry]) => entry.path))
+  const retained = new Set([...essential, ...units, ...syntax].map(([, entry]) => entry.path))
   for (const { path } of group.entries) {
     if (!retained.has(path)) rmSync(path, { force: true })
   }
@@ -309,6 +351,43 @@ export const recordActivity = (options: RecordActivityOptions): void => {
   } catch {
     // Activity is advisory and cannot fail an already-completed host edit.
   }
+}
+
+/** Parser-generated records remain local and cannot change the event's review stage. */
+export const recordSyntaxSkips = (options: {
+  readonly statePath: string | undefined
+  readonly root: string
+  readonly advicee: DirectAdvicee
+  readonly lifetime: string
+  readonly path: string
+  readonly diagnostics: ReadonlyArray<SyntaxSkipRecord>
+}): void => {
+  if (options.statePath === undefined || options.diagnostics.length === 0) return
+  try {
+    const projected = options.diagnostics.map(({ path, line, column, scope, shape }) => ({
+      path,
+      line,
+      column,
+      scope,
+      shape: [...shape]
+    }))
+    const diagnostics = [...new Map(projected.map((record) => [JSON.stringify(record), record])).values()]
+    atomicCreate(join(options.statePath, sessionKey(options.advicee.sessionId)), {
+      version: ACTIVITY_VERSION,
+      kind: "syntax-skips",
+      findings: 0,
+      sessionKey: sessionKey(options.advicee.sessionId),
+      childKey: childKey(options.advicee.subagentId),
+      repositoryKey: repositoryKey(options.root),
+      eventKey: eventKey(options.advicee),
+      lifetime: options.lifetime,
+      observedAt: Date.now(),
+      sourceKey: hash(options.path),
+      diagnostics
+    })
+    prune(join(options.statePath, sessionKey(options.advicee.sessionId)))
+    pruneActivityStore(options.statePath)
+  } catch {}
 }
 
 /** A bounded source-free explanation of the resource cleanup at round closure. */
@@ -492,6 +571,7 @@ const emptyActivity = (limitation?: ActivityStatus["limitation"]): ActivityStatu
   editPolicyRefusals: {},
   lostByLifetimeEnd: emptyLostByLifetimeEnd(),
   incompleteReasons: {},
+  syntaxSkips: emptySyntaxSkipCounts(),
   findings: 0,
   children: [],
   roots: [],
@@ -526,6 +606,7 @@ interface ActivityIndex {
   readonly events: Map<string, ActivityMarker[]>
   readonly submissions: Map<string, SubmissionMarker>
   readonly expiries: Map<string, ExpiryMarker>
+  readonly syntaxSkips: Map<string, SyntaxSkipMarker>
   readonly children: Map<string, Set<string>>
   firstObservedAt: number | undefined
   lastObservedAt: number | undefined
@@ -557,6 +638,7 @@ const indexActivity = (markers: ReadonlyArray<Marker>) => {
     events: new Map(),
     submissions: new Map(),
     expiries: new Map(),
+    syntaxSkips: new Map(),
     children: new Map(),
     firstObservedAt: undefined,
     lastObservedAt: undefined
@@ -569,7 +651,11 @@ const indexActivity = (markers: ReadonlyArray<Marker>) => {
         reservedContinuations: marker.reservedContinuations,
         discarded: marker.discarded
       })
-    else if (marker.kind === "expiry") indexLatest(index.expiries, marker)
+    else if (marker.kind === "syntax-skips") {
+      const identity = `${rootEventKey(marker)}\0${marker.sourceKey}`
+      const previous = index.syntaxSkips.get(identity)
+      if (previous === undefined || previous.observedAt <= marker.observedAt) index.syntaxSkips.set(identity, marker)
+    } else if (marker.kind === "expiry") indexLatest(index.expiries, marker)
     else indexActivityMarker(index, marker)
   }
   return index
@@ -586,6 +672,27 @@ const sessionCounts = (roots: ReadonlyArray<RootActivity>): Record<ActivityKind,
   for (const root of roots)
     for (const kind of Object.keys(counts) as Array<ActivityKind>) counts[kind] += root.counts[kind]
   return counts
+}
+
+const syntaxSkipCounts = (markers: ReadonlyMap<string, SyntaxSkipMarker>): SyntaxSkipCounts => {
+  let errors = 0
+  let fileErrors = 0
+  let declarationErrors = 0
+  const byShape = new Map<string, number>()
+  const seen = new Set<string>()
+  for (const marker of markers.values()) {
+    for (const record of marker.diagnostics) {
+      const identity = `${rootEventKey(marker)}\0${JSON.stringify(record)}`
+      if (seen.has(identity)) continue
+      seen.add(identity)
+      errors += 1
+      if (record.scope === "file") fileErrors += 1
+      else declarationErrors += 1
+      const shape = record.shape.join(" > ")
+      byShape.set(shape, (byShape.get(shape) ?? 0) + 1)
+    }
+  }
+  return { errors, fileErrors, declarationErrors, byShape: Object.fromEntries(byShape) }
 }
 
 const activitySummary = (
@@ -613,6 +720,7 @@ const activitySummary = (
     editPolicyRefusals,
     lostByLifetimeEnd,
     incompleteReasons,
+    syntaxSkips: syntaxSkipCounts(index.syntaxSkips),
     findings: roots.reduce((total, root) => total + root.findings, 0),
     children: [...children.entries()]
       .map(([key, eventKeys]) => ({
@@ -699,6 +807,12 @@ export const formatActivityHuman = (sessionId: string, activity: ActivityStatus)
     `events: ${formatEventCounts(activity.counts)}`,
     ...reasonCountLine("edit-policy-unavailable", activity.editPolicyRefusals),
     ...reasonCountLine("incomplete", activity.incompleteReasons),
+    ...(activity.syntaxSkips === undefined || activity.syntaxSkips.errors === 0
+      ? []
+      : [
+          `syntax-skip errors: ${activity.syntaxSkips.errors} (file=${activity.syntaxSkips.fileErrors}, declaration=${activity.syntaxSkips.declarationErrors})`,
+          ...reasonCountLine("syntax shapes", activity.syntaxSkips.byShape)
+        ]),
     ...(activity.counts["restarted/lost"] === 0
       ? []
       : [

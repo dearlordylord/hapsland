@@ -1,3 +1,4 @@
+import { recordSyntaxSkips, readActivity, type SyntaxSkipRecord } from "@hapsland/activity-observation/activity/status"
 import { describe, expect, it } from "@effect/vitest"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
@@ -35,6 +36,7 @@ import { addEvent, makeGitFixture, put, advicee, updateEvent } from "@hapsland/b
 import { adaptCodexDirectEvent } from "@hapsland/native-observation/direct-event/adapter"
 import { GRAPH_LIMIT_CEILINGS } from "@hapsland/canonical-policy/canonical/graph-limits"
 import { TYPE_INPUT_CONTRACT } from "@hapsland/review-definition/rules/targets"
+import { compileRule } from "@hapsland/review-definition/rules/compiler"
 
 const findingAnswers = (): Readonly<Record<string, DecisionModel.ProviderAnswer>> =>
   Object.fromEntries(configuredRules.map((rule) => [rule.id, { _tag: "Probability" as const, probability: 0.91 }]))
@@ -56,6 +58,147 @@ const enabledReview = (
   }).pipe(Effect.provide(controlledDecisionModelLayer(modelOptions)))
 
 describe("direct-event vertical slice", () => {
+  it.effect("selects an exact TSX type beside newly parsed import forms and type reexports", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      const selected = "export interface Selected { value: Local }"
+      const source = [
+        'export type * from "./external";',
+        'export type * as External from "./external";',
+        'type Imported = import("./external").Remote<Local>;',
+        'type ArrayImport = import("./external").Remote[];',
+        'type LookupImport = import("./external").Remote["value"];',
+        'type KeysImport = keyof import("./external").Remote;',
+        'type TupleImport = [...import("./external").Remote[]];',
+        'type QueryImport = (typeof import("./external").remote)[number];',
+        "interface Local { value: string }",
+        "interface Remote { unrelated: string }",
+        selected,
+        "const view = <section />;"
+      ].join("\n")
+      yield* Effect.promise(() => put(root, "a.tsx", source))
+      const observation = yield* adaptCodexDirectEvent(updateEvent(root, "a.tsx", [selected]))
+      if (observation === undefined) throw new Error("fixture adaptation failed")
+      const prepared = yield* prepareObservation(observation, {
+        controlledWriter: true,
+        advicee: observation.advicee,
+        settings,
+        rules: configuredRules
+      })
+      const ready = prepared.outcomes.flatMap((outcome) => (outcome.status === "ready" ? [outcome.prepared.input] : []))
+      expect(ready).toHaveLength(1)
+      expect(ready[0]?.declaration).toMatchObject({ name: "Selected", source: selected })
+      expect(ready[0]?.completeness).toBe("complete")
+      const encoded = JSON.stringify(ready)
+      expect(encoded).toContain("interface Local { value: string }")
+      expect(encoded).not.toContain("interface Remote")
+      expect(encoded).not.toContain("./external")
+      expect(encoded).not.toContain("<section")
+    })
+  )
+
+  it.effect("keeps selected import evidence incomplete and applies each rule's evidence requirements", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      const selected = 'export type Selected = import("./external").Remote<Local>;'
+      yield* Effect.promise(() =>
+        put(
+          root,
+          "a.ts",
+          ["interface Local { value: string }", "interface Remote { unrelated: string }", selected].join("\n")
+        )
+      )
+      const observation = yield* adaptCodexDirectEvent(updateEvent(root, "a.ts", [selected]))
+      if (observation === undefined) throw new Error("fixture adaptation failed")
+      const rule = (id: string, requires: ["root-declaration"] | ["root-declaration", "resolved-outbound-types"]) =>
+        compileRule(
+          {
+            version: 1,
+            id,
+            question: "Is the type clear?",
+            criteria: { false: "No", true: "Yes" },
+            message: "Clarify type",
+            inputs: [{ languages: ["typescript"], kind: "type", requires }]
+          },
+          "fixture-current"
+        )
+      const prepared = yield* prepareObservation(observation, {
+        controlledWriter: true,
+        advicee: observation.advicee,
+        settings,
+        rules: [
+          rule("root-only", ["root-declaration"]),
+          rule("resolved", ["root-declaration", "resolved-outbound-types"])
+        ]
+      })
+      const ready = prepared.outcomes.flatMap((outcome) => (outcome.status === "ready" ? [outcome.prepared.input] : []))
+      expect(ready).toHaveLength(1)
+      expect(ready[0]?.declaration).toMatchObject({ name: "Selected", source: selected })
+      expect(ready[0]?.completeness).toBe("incomplete-irrelevant")
+      expect(ready[0]?.rules.map((rule) => rule.id)).toEqual(["root-only"])
+      const encoded = JSON.stringify(ready)
+      expect(encoded).toContain("interface Local { value: string }")
+      expect(encoded).not.toContain("interface Remote")
+      expect(encoded).toContain('"symbol":"import"')
+    })
+  )
+
+  it.effect("reports root and supporting syntax skips once across function and type preparation and status", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      yield* Effect.promise(() =>
+        put(
+          root,
+          "gap.ts",
+          'import { helper } from "./support"\ntype Broken = { value: @@private_source_marker };\nexport function sound() { return helper() }\n'
+        )
+      )
+      yield* Effect.promise(() =>
+        put(
+          root,
+          "support.ts",
+          "type Hidden = { value: @@private_source_marker };\nexport function helper() { return 1 }\n"
+        )
+      )
+      const observation = yield* adaptCodexDirectEvent(addEvent(root, ["gap.ts"]))
+      if (observation === undefined) throw new Error("fixture adaptation failed")
+      const diagnostics: SyntaxSkipRecord[] = []
+      const prepared = yield* prepareObservation(observation, {
+        controlledWriter: true,
+        advicee: observation.advicee,
+        settings,
+        rules: configuredRules,
+        observeSyntaxDiagnostic: (diagnostic) => diagnostics.push(diagnostic)
+      })
+      expect(new Set(diagnostics.map((diagnostic) => diagnostic.path))).toEqual(new Set(["gap.ts", "support.ts"]))
+      expect(new Set(diagnostics.map((item) => JSON.stringify(item))).size).toBe(diagnostics.length)
+      expect(JSON.stringify(diagnostics)).not.toContain("private_source_marker")
+      expect(
+        prepared.outcomes.some(
+          (outcome) => outcome.status === "ready" && outcome.prepared.input.declaration.name === "sound"
+        )
+      ).toBe(true)
+      const statePath = join(root, ".activity")
+      recordSyntaxSkips({
+        statePath,
+        root,
+        advicee: observation.advicee,
+        lifetime: "fixture",
+        path: "gap.ts",
+        diagnostics
+      })
+      const status = readActivity({
+        statePath,
+        root,
+        sessionId: observation.advicee.sessionId,
+        resident: { available: true, lifetime: "fixture" }
+      })
+      expect(status.syntaxSkips?.errors).toBe(diagnostics.length)
+      for (const diagnostic of diagnostics)
+        expect(status.syntaxSkips?.byShape[diagnostic.shape.join(" > ")]).toBeGreaterThan(0)
+    })
+  )
+
   it.effect("prepares compact Bend roots and follows sibling aliases with measured reservations", () =>
     Effect.gen(function* () {
       const root = yield* Effect.promise(makeGitFixture)
