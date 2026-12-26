@@ -74,7 +74,7 @@ const inspectCredentialHelper = (): Check => {
 
 const parserBindings = [
   ["parser-runtime-binding", "tree-sitter/build/Release/tree_sitter_runtime_binding.node"],
-  ["parser-typescript-binding", "tree-sitter-typescript/build/Release/tree_sitter_typescript_binding.node"],
+  ["parser-typescript-binding", "tree-sitter-typescript-next/build/Release/tree_sitter_typescript_binding.node"],
   ["parser-rust-binding", "tree-sitter-rust/build/Release/tree_sitter_rust_binding.node"]
 ] as const
 

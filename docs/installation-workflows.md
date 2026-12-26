@@ -82,11 +82,6 @@ installer has no macOS target, so macOS currently requires an independently
 installed Bend compiler. `npm run docs:install` skips Bend installation outside
 GitHub Actions; it does not satisfy this prerequisite locally.
 
-Regenerating TypeScript and TSX native inputs also needs the pinned tree-sitter generator
-0.24.7. The explicit installer below downloads a SHA-256-verified executable into
-this checkout. Ordinary builds stay offline; installed Hapsland executables do not
-need the generator.
-
 If you do not already have the checkout:
 
 ```sh
@@ -99,7 +94,6 @@ From the checkout root:
 ```sh
 mise install node@24.20.0 bun@1.3.14
 mise exec node@24.20.0 bun@1.3.14 -- bun install
-mise exec node@24.20.0 bun@1.3.14 -- node scripts/install-parser-generator.mjs
 mise exec node@24.20.0 bun@1.3.14 -- npm run dev-install -- --host=codex
 # Choose --host=claude or --host=pi instead for those agents.
 ```
@@ -631,6 +625,7 @@ Run `hapsland --version` alone to identify the invoked package version. This doe
 Scan tracked and unignored TypeScript/TSX files locally. Return source-free JSON records with relative path, line, column, skip scope and syntax shape. Does not load rules, use credentials or contact a classifier.
 
 ```sh
+hapsland syntax-scan --cwd /path/to/repository
 ```
 
 #### hapsland mcp

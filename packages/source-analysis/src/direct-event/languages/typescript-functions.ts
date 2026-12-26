@@ -114,6 +114,17 @@ const unsupportedCallableSyntax = new Set([
   "generator_function"
 ])
 const unsupportedTypeSyntax = new Set(["nested_type_identifier", "type_query", "computed_property_name", "import_type"])
+/** Import qualifiers name external declarations; only their type arguments bind locally. */
+export const typeScriptReferenceNodes = (node: SyntaxNode): readonly SyntaxNode[] =>
+  descendants(node, (child) =>
+    child.type === "import_type"
+      ? child.namedChildren.filter((argument) => argument.type === "type_arguments")
+      : child.namedChildren
+  ).filter(
+    (child) => child.type !== "type_query" || !child.namedChildren.some((operand) => operand.type === "import_type")
+  )
+export const typeScriptReferenceName = (node: SyntaxNode): string =>
+  node.type === "import_type" ? "import" : node.text
 const referenceSite = (node: SyntaxNode, kind: FunctionReference["kind"], name = node.text): ReferenceSite => ({
   offset: node.startIndex,
   reference: { kind, name }
@@ -254,9 +265,9 @@ const namedTypeReferencesWithOffsets = (
 ): ReferenceSite[] => {
   const parameters = typeParameters(node)
   const references: ReferenceSite[] = []
-  for (const child of descendants(node)) {
+  for (const child of typeScriptReferenceNodes(node)) {
     const kind = typeReferenceKind(child, ownName, parameters, importedNames)
-    if (kind !== undefined) references.push(referenceSite(child, kind))
+    if (kind !== undefined) references.push(referenceSite(child, kind, typeScriptReferenceName(child)))
   }
   return references
 }
@@ -271,7 +282,7 @@ const functionReferences = (
   boundFunctions: ReadonlySet<string>,
   valueFunctions: ReadonlySet<string>
 ): FunctionReference[] => {
-  const children = descendants(node)
+  const children = typeScriptReferenceNodes(node)
   const scope = functionScope(children, boundFunctions, node.type === "arrow_function")
   const parameter = node.childForFieldName("parameter")
   if (parameter?.type === "identifier") scope.localBindings.add(parameter.text)

@@ -31,7 +31,7 @@
     "effect": "catalog:",
     "istanbul-lib-instrument": "catalog:",
     "tree-sitter": "catalog:",
-    "tree-sitter-typescript": "catalog:",
+    "tree-sitter-typescript-next": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:",

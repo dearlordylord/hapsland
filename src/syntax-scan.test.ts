@@ -11,14 +11,16 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-it("lists an unlisted parser gap by shape through the local CLI without rules or classifier requests", () => {
+it("lists malformed syntax by shape through the local CLI without rules or classifier requests", () => {
   const root = mkdtempSync(join(tmpdir(), "hapsland-syntax-scan-"))
   roots.push(root)
   execFileSync("git", ["init", "--quiet", root])
-  const source =
-    'type Broken = (typeof import("./private-literal").value)[number]\nexport function sound() { return 1 }\n'
+  const source = 'type Broken = import("./private-literal").Remote<;\nexport function sound() { return 1 }\n'
   const expected = inspectTypeScriptSyntax("gap.ts", source)
   expect(expected.length).toBeGreaterThan(0)
+  const validSource = 'type Selected = (typeof import("./private-literal").value)[number]\n'
+  expect(inspectTypeScriptSyntax("valid.ts", validSource)).toEqual([])
+  writeFileSync(join(root, "valid.ts"), validSource)
   writeFileSync(join(root, "gap.ts"), source)
   writeFileSync(join(root, "sound.tsx"), "export const sound = <div />\n")
   writeFileSync(join(root, "module.mts"), "export const count = 1\n")
@@ -38,7 +40,7 @@ it("lists an unlisted parser gap by shape through the local CLI without rules or
   })
   expect(child.status, child.stderr).toBe(0)
   const output = JSON.parse(child.stdout)
-  expect(output).toMatchObject({ operation: "syntax-scan", scannedFiles: 4, errors: expected.length, unavailable: [] })
+  expect(output).toMatchObject({ operation: "syntax-scan", scannedFiles: 5, errors: expected.length, unavailable: [] })
   expect(output.groups.flatMap((group: { records: unknown[] }) => group.records)).toEqual(expected)
   expect(output.groups[0].shape).toBe(expected[0]!.shape.join(" > "))
   expect(child.stdout).not.toContain("private-literal")

@@ -150,8 +150,7 @@ test("changes to manifests, test fixtures and newly added tooling remain verific
     "tsconfig.build.json",
     ".hapsland.jsonc",
     "src/test-support/fixtures/input.json",
-    "scripts/new-check.mjs",
-    "vendor/tree-sitter-typescript/grammar.patch"
+    "scripts/new-check.mjs"
   ]) {
     await mkdir(dirname(join(root, path)), { recursive: true })
     const before = await sourceIdentity(root)

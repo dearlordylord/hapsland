@@ -120,6 +120,7 @@ export async function probeNativeParserBindings(root, node, files, env = process
     'type Generic = import("./probe").A<string>',
     'type ArrayType = readonly import("./probe").A[]',
     'type Index = import("./probe").A["b"]',
+    'type Element = (typeof import("./probe").items)[number]',
     'type Keys = keyof import("./probe").A',
     'type Rest = [...import("./probe").A[]]',
     'export type * from "./probe"',
@@ -130,16 +131,19 @@ export async function probeNativeParserBindings(root, node, files, env = process
     const require = createRequire(${JSON.stringify(resolve(node.path, "package.json"))});
     const bindings = ${JSON.stringify(bindings)};
     process.env.TREE_SITTER_PREBUILD = bindings["tree-sitter"];
-    process.env.TREE_SITTER_TYPESCRIPT_PREBUILD = bindings["tree-sitter-typescript"];
+    process.env.TREE_SITTER_TYPESCRIPT_NEXT_PREBUILD = bindings["tree-sitter-typescript-next"];
     process.env.TREE_SITTER_RUST_PREBUILD = bindings["tree-sitter-rust"];
     process.env.TREE_SITTER_PYTHON_PREBUILD = bindings["tree-sitter-python"];
     process.env.TREE_SITTER_GO_PREBUILD = bindings["tree-sitter-go"];
     const Parser = require("tree-sitter");
     const parser = new Parser();
-    const typescript = require("tree-sitter-typescript");
-    for (const language of [typescript.typescript, typescript.tsx]) {
+    const typescript = require("tree-sitter-typescript-next");
+    for (const [language, source] of [
+      [typescript.typescript, ${JSON.stringify(typeScriptProbe)}],
+      [typescript.tsx, ${JSON.stringify(typeScriptProbe + "\nconst view = <main />;")}]
+    ]) {
       parser.setLanguage(language);
-      if (parser.parse(${JSON.stringify(typeScriptProbe)}).rootNode.hasError)
+      if (parser.parse(source).rootNode.hasError)
         throw new Error("TypeScript binding does not support the declared grammar");
     }
     for (const [language, source] of [

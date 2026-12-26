@@ -31,7 +31,7 @@ const fixture = (t) => {
           "@effect/ai",
           "@effect/ai-typesafe",
           "tree-sitter",
-          "tree-sitter-typescript",
+          "tree-sitter-typescript-next",
           "tree-sitter-rust",
           "tree-sitter-python",
           "tree-sitter-go"

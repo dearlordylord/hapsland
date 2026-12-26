@@ -11,7 +11,7 @@ const nativeRoot = standalone
 if (!standalone && typeof Bun !== "undefined") Bun.plugin(physicalNativeBindings(JSON.stringify(nativeRoot), true))
 configureNativeBindings(nativeRoot)
 export const { default: Parser } = await import("tree-sitter")
-export const { default: TypeScript } = await import("tree-sitter-typescript")
+export const { default: TypeScript } = await import("tree-sitter-typescript-next")
 export const { default: Python } = await import("tree-sitter-python")
 export const { default: Go } = await import("tree-sitter-go")
 export const { default: Rust } = await import("tree-sitter-rust")
@@ -124,14 +124,17 @@ export const typeScriptRoot = (path: string, source: string): SyntaxNode => {
   }
 }
 
-export const descendants = (node: SyntaxNode): ReadonlyArray<SyntaxNode> => {
+export const descendants = (
+  node: SyntaxNode,
+  childrenOf: (node: SyntaxNode) => ReadonlyArray<SyntaxNode> = (node) => node.namedChildren
+): ReadonlyArray<SyntaxNode> => {
   const result: Array<SyntaxNode> = []
-  const pending = [...node.namedChildren].reverse()
+  const pending = [...childrenOf(node)].reverse()
   while (pending.length > 0) {
     const current = pending.pop()
     if (current === undefined) continue
     result.push(current)
-    const children = current.namedChildren
+    const children = childrenOf(current)
     for (let index = children.length - 1; index >= 0; index -= 1) {
       const child = children[index]
       if (child !== undefined) pending.push(child)

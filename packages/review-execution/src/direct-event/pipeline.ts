@@ -352,7 +352,19 @@ const resolveSelectedUnits = Effect.fn("DirectEvent.resolveSelectedUnits")(funct
       })
     } else {
       units.push(resolution.unit)
-      if (unitHasOmissions(resolution.unit)) graphFailures.push({ root: root.name, reason: "missing-evidence" })
+      if (unitHasOmissions(resolution.unit))
+        graphFailures.push({
+          root: root.name,
+          reason:
+            frame.contract === TYPE_INPUT_CONTRACT &&
+            languageForPath(path)?.id === "typescript" &&
+            resolution.unit.root.references.some(
+              (reference) =>
+                reference.kind === "omitted" && reference.reason === "unsupported" && reference.site.symbol === "import"
+            )
+              ? "import"
+              : "missing-evidence"
+        })
     }
   }
   return { units, graphFailures }

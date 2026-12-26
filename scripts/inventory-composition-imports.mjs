@@ -8,7 +8,7 @@ import { configureNativeBindings } from "../packages/source-analysis/src/direct-
 const root = resolve(import.meta.dirname, "..")
 configureNativeBindings(resolve(root, "native/prebuilt", `${process.platform}-${process.arch}`))
 const { default: Parser } = await import("tree-sitter")
-const { default: TypeScript } = await import("tree-sitter-typescript")
+const { default: TypeScript } = await import("tree-sitter-typescript-next")
 const entries =
   process.argv.length > 2
     ? process.argv.slice(2)

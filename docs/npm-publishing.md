@@ -240,21 +240,14 @@ capture the reason and recovery instructions in the release record.
 
 Generated native files under `native/prebuilt/` are ignored by Git and are still
 included in the npm archive through the explicit `package.json` files list.
-Parser bindings come from the exact installed npm dependency versions. Linux arm64
-parser bindings are built from those sources on Debian bookworm: the TypeScript
-0.23.2 upstream arm64 prebuild contains x86-64 code, and the runtime prebuild
-requires a newer libstdc++ than that baseline. The source-bound bundle includes
-the rebuilt bindings; its recipe binds the lockfile, package sources and
-Node addon headers. TypeScript and TSX additionally use the maintained grammar
-patch in `vendor/tree-sitter-typescript/grammar.patch` on both platforms. Run
-`node scripts/install-parser-generator.mjs` once in the checkout before native
-source production. It installs tree-sitter 0.24.7 from pinned archive and binary
-SHA-256 digests. Generation and compilation use an isolated copy of the exact npm
-package; generated C and native binaries remain ignored. The native recipe binds
-the patch and generator identity, and upstream TypeScript prebuilds cannot satisfy
-it. The Native inputs workflow produces each patched binding on its target host.
-Our C
-helpers compile on their target host; externally produced files use a source-bound
+Hapsland uses the exact parser versions in the lockfile. The
+`tree-sitter-typescript-next` package supplies both TypeScript and TSX.
+Linux arm64 builds compile the bindings from the package sources on Debian
+bookworm because the prebuilt Tree-sitter runtime requires a newer libstdc++.
+Darwin arm64 uses the published parser bindings. The Linux bundle recipe
+includes the lockfile, package sources and Node addon headers.
+
+Build C helpers on their target host. Externally produced files use a source-bound
 bundle in ignored `.test-runs/native-inputs/`, checked against current C sources,
 producer declarations, Node version, tooling, file modes and SHA-256 digests.
 A missing or stale bundle fails native preparation before compilation starts.

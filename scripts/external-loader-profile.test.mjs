@@ -71,15 +71,15 @@ for (const text of [
     assert.throws(() => externalLoaderProfile(text, "asset.js", options), /Unsupported external loader/))
 }
 const native =
-  'require(require("node:path").resolve(require("node:path").resolve(require("node:path").dirname(process.execPath), "../../../native/prebuilt", process.platform + "-" + process.arch), "tree-sitter-typescript", "build/Release", "tree_sitter_typescript_binding.node"))'
+  'require(require("node:path").resolve(require("node:path").resolve(require("node:path").dirname(process.execPath), "../../../native/prebuilt", process.platform + "-" + process.arch), "tree-sitter-typescript-next", "build/Release", "tree_sitter_typescript_binding.node"))'
 const approve = (text) => ({
   ...options,
   approval: {
     file: "asset.js",
-    originalSha256: "b3bdc95667c309b13ffde9165aa27d3e1436ab957e99c7e5defa1eda699b0a1d",
+    originalSha256: "7ef815f3f7810001775509da670f278cc7df3e6ab830677e0bf343695919b362",
     transformedSha256: externalLoaderHash(text),
     policy: "tree-sitter-native",
-    packageName: "tree-sitter-typescript",
+    packageName: "tree-sitter-typescript-next",
     nativeBinding: "tree_sitter_typescript_binding.node",
     nativeTargets: ["/native/tree_sitter_runtime_binding.node"]
   }

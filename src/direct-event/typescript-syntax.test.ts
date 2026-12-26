@@ -13,6 +13,7 @@ const corpus = [
   'export type ArrayModel = readonly import("./model.ts").Model[]',
   'export type Indexed = import("./model.ts").Model["name"]',
   'export type Keys = keyof import("./model.ts").Model',
+  'export type IndexedQuery = (typeof import("./model.ts").values)[number]',
   'export type * from "./model.ts"',
   'export type * as models from "./model.ts"',
   'export type Rest = [...import("./model.ts").Model[]]',

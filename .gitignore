@@ -8,7 +8,6 @@ dist
 *.tsbuildinfo
 .cleanup/
 .tools/lychee/
-.tools/tree-sitter/
 
 .tools/bend/
 .tools/canonical-defense/
