@@ -188,18 +188,23 @@ const sameInput = (left: ReviewInput, right: ReviewInput): boolean => {
   return canonicalValue(leftReview) === canonicalValue(rightReview)
 }
 
-const unitHasOmissions = (unit: ReviewUnit): boolean => {
+const unitOmissionReason = (unit: ReviewUnit): "reference-limit" | "missing-evidence" | undefined => {
+  let reason: "missing-evidence" | undefined
   const pending = [unit.root]
   while (pending.length > 0) {
     const node = pending.pop()
     if (node === undefined) continue
     for (const reference of node.references) {
-      if (reference.kind === "omitted") return true
+      if (reference.kind === "omitted") {
+        if (reference.reason === "reference-limit") return "reference-limit"
+        reason = "missing-evidence"
+      }
       if (reference.kind === "expanded") pending.push(reference.node)
     }
   }
-  return false
+  return reason
 }
+const unitHasOmissions = (unit: ReviewUnit): boolean => unitOmissionReason(unit) !== undefined
 
 const addNodeDependency = (unit: ReviewUnit, node: ReviewUnit["root"], paths: Set<string>): boolean => {
   if (node.artifact.origin !== undefined) return node !== unit.root && isBundledArtifact(node.artifact)
@@ -344,7 +349,8 @@ const resolveSelectedUnits = Effect.fn("DirectEvent.resolveSelectedUnits")(funct
       })
     } else {
       units.push(resolution.unit)
-      if (unitHasOmissions(resolution.unit)) graphFailures.push({ root: root.name, reason: "missing-evidence" })
+      const reason = unitOmissionReason(resolution.unit)
+      if (reason !== undefined) graphFailures.push({ root: root.name, reason })
     }
   }
   return { units, graphFailures }
