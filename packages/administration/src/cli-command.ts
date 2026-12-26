@@ -261,7 +261,13 @@ export const makeCliCommand = (invoke: (invocation: Invocation) => void) => {
         Command.withShortDescription("List TypeScript parser skips by syntax shape without review requests"),
         Command.withDescription(
           "Scan tracked and unignored TypeScript/TSX files locally. Return source-free JSON records with relative path, line, column, skip scope and syntax shape. Does not load rules, use credentials or contact a classifier."
-        )
+        ),
+        Command.withExamples([
+          {
+            command: `${CLI_NAME} syntax-scan --cwd /path/to/repository`,
+            description: "List syntax errors in a repository"
+          }
+        ])
       ),
       Command.make("mcp", {}, () => Effect.sync(() => invoke({ kind: "mcp" }))).pipe(
         Command.withShortDescription("Serve the rule-authoring MCP interface"),
