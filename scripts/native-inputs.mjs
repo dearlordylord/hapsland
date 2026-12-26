@@ -27,6 +27,7 @@ export async function provisionNativeInputs(root, operation, profile, supplied) 
       throw new Error("Source parser preparation requires the current host and no bundle path")
     const owner = "@hapsland/source-analysis"
     await withBuildLock(root, async (environment) => {
+      await buildDeclaredParserSources(root, plans, profile, environment, { patchedOnly: true })
       await prepareNativeTaskInputs(root, graph, environment, [owner], [profile])
       await runBuildProcess(process.execPath, [resolve(root, "scripts/native-task.mjs"), profile], {
         cwd: graph.packages.get(owner).path,

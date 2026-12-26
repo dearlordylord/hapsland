@@ -1,5 +1,11 @@
 import { LANGUAGE_EXTENSIONS } from "@hapsland/native-observation/direct-event/languages/path-language"
-import { descendants, sameSyntaxNode, typeScriptRoot, type SyntaxNode } from "./native-parser.ts"
+import {
+  descendants,
+  sameSyntaxNode,
+  typeScriptDeclarationNode,
+  typeScriptRoot,
+  type SyntaxNode
+} from "./native-parser.ts"
 import { createHash } from "node:crypto"
 import { extname, dirname, join, normalize } from "node:path"
 import type { TypeDeclaration } from "@hapsland/source-artifacts/direct-event/artifact-model"
@@ -69,8 +75,11 @@ const unshadowedIntrinsicContainers = (nodes: ReadonlyArray<SyntaxNode>): Readon
   let root = nodes[0]!
   while (root.parent != null) root = root.parent
   for (const statement of root.namedChildren) {
-    if (statement.type !== "import_statement") continue
-    removeImportedIntrinsics(statement, names)
+    if (statement.type === "import_statement") removeImportedIntrinsics(statement, names)
+    else {
+      const name = typeBindingName(statement)
+      if (name !== undefined) names.delete(name)
+    }
   }
   return names
 }
@@ -127,6 +136,21 @@ const topLevelTypes = (root: SyntaxNode): ReadonlyArray<SyntaxNode> =>
         ? []
         : [node]
   )
+const typeBindingName = (wrapper: SyntaxNode): string | undefined => {
+  const node = typeScriptDeclarationNode(wrapper)
+  if (
+    node === undefined ||
+    [
+      "function_declaration",
+      "function_signature",
+      "generator_function_declaration",
+      "lexical_declaration",
+      "variable_declaration"
+    ].includes(node.type)
+  )
+    return undefined
+  return node.childForFieldName("name")?.text
+}
 const parseDeclaration = (
   path: string,
   node: SyntaxNode,
@@ -183,6 +207,12 @@ const parsedDeclarations = (
     const declarations = allowImports
       ? topLevelTypes(tree.rootNode)
       : nodes.filter((node) => kindOf(node) !== undefined)
+    const names = new Set(declarations.map((node) => declarationNameNode(node)?.text))
+    for (const wrapper of tree.rootNode.omittedDeclarations ?? []) {
+      const name = typeBindingName(wrapper)
+      if (name !== undefined && names.has(name))
+        return { status: "unsupported", reason: "declaration-merge", units: [] }
+    }
     return parseDeclarationNodes(path, declarations)
   } catch {
     return { status: "unsupported", reason: "parse", units: [] }
@@ -246,6 +276,10 @@ export const inspectTypeScript = (path: string, source: string): GraphFile | und
   if (tree.rootNode.hasError) return undefined
   const imports = graphTypeImports(tree.rootNode)
   if (imports === undefined) return undefined
+  for (const wrapper of tree.rootNode.omittedDeclarations ?? []) {
+    const name = typeBindingName(wrapper)
+    if (name !== undefined && imports.has(name)) return undefined
+  }
   return {
     declarations: new Map(
       parsed.map((declaration) => [declaration.artifact.name, graphTypeDeclaration(path, declaration)])

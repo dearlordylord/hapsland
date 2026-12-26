@@ -1,3 +1,4 @@
+import { recordSyntaxSkips, readActivity, type SyntaxSkipRecord } from "@hapsland/activity-observation/activity/status"
 import { describe, expect, it } from "@effect/vitest"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
@@ -56,6 +57,62 @@ const enabledReview = (
   }).pipe(Effect.provide(controlledDecisionModelLayer(modelOptions)))
 
 describe("direct-event vertical slice", () => {
+  it.effect("reports root and supporting syntax skips once across function and type preparation and status", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      yield* Effect.promise(() =>
+        put(
+          root,
+          "gap.ts",
+          'import { helper } from "./support"\ntype Broken = { value: @@private_source_marker };\nexport function sound() { return helper() }\n'
+        )
+      )
+      yield* Effect.promise(() =>
+        put(
+          root,
+          "support.ts",
+          "type Hidden = { value: @@private_source_marker };\nexport function helper() { return 1 }\n"
+        )
+      )
+      const observation = yield* adaptCodexDirectEvent(addEvent(root, ["gap.ts"]))
+      if (observation === undefined) throw new Error("fixture adaptation failed")
+      const diagnostics: SyntaxSkipRecord[] = []
+      const prepared = yield* prepareObservation(observation, {
+        controlledWriter: true,
+        advicee: observation.advicee,
+        settings,
+        rules: configuredRules,
+        observeSyntaxDiagnostic: (diagnostic) => diagnostics.push(diagnostic)
+      })
+      expect(new Set(diagnostics.map((diagnostic) => diagnostic.path))).toEqual(new Set(["gap.ts", "support.ts"]))
+      expect(new Set(diagnostics.map((item) => JSON.stringify(item))).size).toBe(diagnostics.length)
+      expect(JSON.stringify(diagnostics)).not.toContain("private_source_marker")
+      expect(
+        prepared.outcomes.some(
+          (outcome) => outcome.status === "ready" && outcome.prepared.input.declaration.name === "sound"
+        )
+      ).toBe(true)
+      const statePath = join(root, ".activity")
+      recordSyntaxSkips({
+        statePath,
+        root,
+        advicee: observation.advicee,
+        lifetime: "fixture",
+        path: "gap.ts",
+        diagnostics
+      })
+      const status = readActivity({
+        statePath,
+        root,
+        sessionId: observation.advicee.sessionId,
+        resident: { available: true, lifetime: "fixture" }
+      })
+      expect(status.syntaxSkips?.errors).toBe(diagnostics.length)
+      for (const diagnostic of diagnostics)
+        expect(status.syntaxSkips?.byShape[diagnostic.shape.join(" > ")]).toBeGreaterThan(0)
+    })
+  )
+
   it.effect("prepares compact Bend roots and follows sibling aliases with measured reservations", () =>
     Effect.gen(function* () {
       const root = yield* Effect.promise(makeGitFixture)

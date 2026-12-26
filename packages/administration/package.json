@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./syntax/scan": {
+      "types": "./dist/syntax/scan.d.ts",
+      "default": "./dist/syntax/scan.js"
+    },
     "./cli-command": {
       "types": "./dist/cli-command.d.ts",
       "default": "./dist/cli-command.js"

@@ -151,6 +151,10 @@
     "./test-support/installed-resident-update": {
       "types": "./test-support/installed-resident-update.mjs",
       "default": "./test-support/installed-resident-update.mjs"
+    },
+    "./test-support/typescript-syntax": {
+      "types": "./test-support/typescript-syntax.ts",
+      "default": "./test-support/typescript-syntax.ts"
     }
   }
 }

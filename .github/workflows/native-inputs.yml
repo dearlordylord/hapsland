@@ -17,6 +17,7 @@ jobs:
       - name: Install baseline compiler prerequisites
         run: apt-get update && apt-get install -y build-essential python3 pkg-config libsecret-1-dev
       - run: bun install --frozen-lockfile --ignore-scripts
+      - run: node scripts/install-parser-generator.mjs
       - name: Build and probe Linux inputs on the Debian bookworm baseline
         id: bundle
         run: setsid --wait npm run native:inputs -- build linux-arm64
@@ -39,6 +40,7 @@ jobs:
         with:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile --ignore-scripts
+      - run: node scripts/install-parser-generator.mjs
       - name: Build macOS inputs on their target host
         id: bundle
         run: npm run native:inputs -- build darwin-arm64

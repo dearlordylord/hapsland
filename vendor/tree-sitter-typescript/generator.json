@@ -1,0 +1,24 @@
+{
+  "package": "tree-sitter-typescript",
+  "version": "0.23.2",
+  "generatorVersion": "0.24.7",
+  "release": "https://github.com/tree-sitter/tree-sitter/releases/tag/v0.24.7",
+  "profiles": {
+    "linux-arm64": {
+      "asset": "tree-sitter-linux-arm64.gz",
+      "archiveSha256": "bad9cd53adcbd18df33084bb811b8cf7868fffd79437acfc83ac1025e7574c78",
+      "binarySha256": "1f91930c247dc5f1fabab95694d6cd1c7bb5614239086956ddd16daeae74a3b9"
+    },
+    "darwin-arm64": {
+      "asset": "tree-sitter-macos-arm64.gz",
+      "archiveSha256": "5ef21da1bb7c9dccbce685ebe264881efc5187688a8fcd2385cb6269dec63905",
+      "binarySha256": "b50f2a14ea59f0296e530aaec2cc82abfdc0a3e21aaa58af0737cb6a28fc38e1"
+    }
+  },
+  "grammarPatchSha256": "ce96c7d64986f42f8cc5882323f35516a560d381c78d101c17b1de5e2ffdc1d1",
+  "grammarDependencies": [
+    "tree-sitter-javascript"
+  ],
+  "grammarFile": "common/define-grammar.js",
+  "patchedGrammarSha256": "ac34465ec1b1bf3af66e220c4c352a73604404353be0eb305dff9f4f816fb563"
+}

@@ -30,6 +30,28 @@ const producers = [
   "compiler-evidence",
   "build-process"
 ]
+export const patchedParserDirectory = (root, recipe, packageName) =>
+  resolve(root, ".test-runs/parser-source", recipe.profile, recipe.digest, encodeURIComponent(packageName))
+
+export function patchedParserBinding(root, recipe, producer) {
+  const directory = patchedParserDirectory(root, recipe, producer.package)
+  const output = resolve(directory, producer.localBuild)
+  let receipt
+  try {
+    receipt = JSON.parse(readFileSync(resolve(directory, ".parser-source-receipt.json"), "utf8"))
+  } catch (error) {
+    if (error.code === "ENOENT") return undefined
+    throw error
+  }
+  if (receipt.recipe !== recipe.digest || sha256(readFileSync(output)) !== receipt.outputSha256)
+    throw new Error("Patched parser output does not match its source recipe")
+  for (const file of receipt.generated)
+    if (sha256(readFileSync(resolve(directory, file.path))) !== file.sha256)
+      throw new Error("Patched parser generated source changed")
+  validateNativeBinary(output, recipe.profile)
+  return output
+}
+
 export function nativeInputRecipe(root, plans, profile) {
   const sourceInventory = (directory) => {
     const files = []
@@ -61,10 +83,28 @@ export function nativeInputRecipe(root, plans, profile) {
         const addonRoot = dirname(
           createRequire(resolve(packageRoot, "package.json")).resolve("node-addon-api/package.json")
         )
+        const generator = asset.producer.sourcePatch
+          ? JSON.parse(readFileSync(resolve(root, dirname(asset.producer.sourcePatch), "generator.json"), "utf8"))
+          : undefined
         return {
           path: installedPath,
           producer: asset.producer,
           lockSha256: sha256(readFileSync(resolve(root, "bun.lock"))),
+          ...(asset.producer.sourcePatch
+            ? {
+                sourcePatch: {
+                  path: asset.producer.sourcePatch,
+                  sha256: sha256(readFileSync(resolve(root, asset.producer.sourcePatch))),
+                  generator,
+                  dependencies: (generator.grammarDependencies ?? []).map((name) => ({
+                    package: name,
+                    sources: sourceInventory(
+                      dirname(createRequire(resolve(packageRoot, "package.json")).resolve(`${name}/package.json`))
+                    )
+                  }))
+                }
+              }
+            : {}),
           sources: sourceInventory(packageRoot),
           headers: sourceInventory(addonRoot)
         }

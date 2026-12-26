@@ -8,6 +8,7 @@ import {
   readActivity,
   formatActivityHuman,
   recordActivity,
+  recordSyntaxSkips,
   recordRoundClosure,
   recordExpiryBeforeDelivery,
   type ActivityStage
@@ -578,4 +579,88 @@ it("counts one tool use recorded under two roots once in each root and twice ses
     expect.objectContaining({ identity: "worktree", path: worktree, kind: "findings", findings: 1 })
   ])
   expect(status.roots.map((entry) => entry.counts.findings)).toEqual([1, 1])
+})
+
+it("counts unlisted syntax error shapes without changing the review stage", () => {
+  const statePath = makeRoot()
+  const root = "/synthetic/repository"
+  const identity = advicee("syntax-session", "edit")
+  recordActivity({ statePath, root, advicee: identity, lifetime: "resident", stage: "clear" })
+  const diagnostic = {
+    path: "example.ts",
+    line: 2,
+    column: 3,
+    scope: "declaration" as const,
+    shape: ["new_unlisted_node", "ERROR"]
+  }
+  for (let attempt = 0; attempt < 2; attempt++)
+    recordSyntaxSkips({
+      statePath,
+      root,
+      advicee: identity,
+      lifetime: "resident",
+      path: "example.ts",
+      diagnostics: [diagnostic, diagnostic]
+    })
+  recordSyntaxSkips({
+    statePath,
+    root,
+    advicee: identity,
+    lifetime: "resident",
+    path: "another-candidate.ts",
+    diagnostics: [diagnostic]
+  })
+  const status = readActivity({
+    statePath,
+    root,
+    sessionId: "syntax-session",
+    resident: { available: true, lifetime: "resident" }
+  })
+  expect(status.kind).toBe("clear")
+  expect(status.counts.clear).toBe(1)
+  expect(status.syntaxSkips).toEqual({
+    errors: 1,
+    fileErrors: 0,
+    declarationErrors: 1,
+    byShape: { "new_unlisted_node > ERROR": 1 }
+  })
+  expect(formatActivityHuman("syntax-session", status)).toContain("syntax-skip errors: 1 (file=0, declaration=1)")
+  expect(formatActivityHuman("syntax-session", status)).toContain("new_unlisted_node > ERROR=1")
+})
+
+it("retains every completed review unit when syntax records share a multi-file edit", () => {
+  const statePath = makeRoot()
+  const root = "/synthetic/repository"
+  const identity = advicee("multi-file-syntax", "edit")
+  const units = Array.from({ length: 40 }, (_, index) => `unit-${index}`)
+  recordActivity({
+    statePath,
+    root,
+    advicee: identity,
+    lifetime: "resident",
+    stage: "pending",
+    expectedUnitIdentities: units
+  })
+  for (const [index, unitIdentity] of units.entries()) {
+    const path = `candidate-${index}.ts`
+    recordSyntaxSkips({
+      statePath,
+      root,
+      advicee: identity,
+      lifetime: "resident",
+      path,
+      diagnostics: [{ path, line: 1, column: 1, scope: "declaration", shape: ["new_unlisted_node", "ERROR"] }]
+    })
+    recordActivity({ statePath, root, advicee: identity, lifetime: "resident", stage: "clear", unitIdentity })
+  }
+  const status = readActivity({
+    statePath,
+    root,
+    sessionId: "multi-file-syntax",
+    resident: { available: true, lifetime: "resident" }
+  })
+  expect(status.kind).toBe("clear")
+  expect(status.counts.clear).toBe(1)
+  expect(status.counts.pending).toBe(0)
+  expect(status.syntaxSkips?.errors).toBe(40)
 })

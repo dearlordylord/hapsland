@@ -1,4 +1,4 @@
-import { foreignNativeInput, nativeInputRecipe } from "./native-input-bundle.mjs"
+import { foreignNativeInput, nativeInputRecipe, patchedParserBinding } from "./native-input-bundle.mjs"
 import { createHash } from "node:crypto"
 import { existsSync, lstatSync, readFileSync, realpathSync, mkdirSync, writeFileSync, renameSync } from "node:fs"
 import { createRequire } from "node:module"
@@ -279,12 +279,22 @@ function bindingInputs(root, graph, node, plan, profile) {
     throw new Error("Parser package identity disagrees with manifest")
   const packageRoot = dirname(packagePath),
     host = `${process.platform}-${process.arch}`
-  const candidates = [
-    ...(profile === host ? [resolve(packageRoot, producer.localBuild)] : []),
-    ...(producer.profiles[profile].sourceBuild === true
-      ? []
-      : [resolve(packageRoot, producer.publishedPrebuild.replace("{profile}", profile))])
-  ]
+  if (producer.sourcePatch && (!safeRelative(producer.sourcePatch) || producer.profiles[profile].sourceBuild !== true))
+    throw new Error("Patched parser bindings require source production")
+  let recipe =
+    producer.profiles[profile].sourceBuild === true
+      ? nativeInputRecipe(root, nativeTaskPlans(root, graph, profile), profile)
+      : undefined
+  const candidates = producer.sourcePatch
+    ? profile === host
+      ? [patchedParserBinding(root, recipe, producer)].filter(Boolean)
+      : []
+    : [
+        ...(profile === host ? [resolve(packageRoot, producer.localBuild)] : []),
+        ...(producer.profiles[profile].sourceBuild === true
+          ? []
+          : [resolve(packageRoot, producer.publishedPrebuild.replace("{profile}", profile))])
+      ]
   const observed = []
   let selected
   for (const path of candidates) {
@@ -306,10 +316,6 @@ function bindingInputs(root, graph, node, plan, profile) {
     selected = evidence
     break
   }
-  let recipe =
-    producer.profiles[profile].sourceBuild === true
-      ? nativeInputRecipe(root, nativeTaskPlans(root, graph, profile), profile)
-      : undefined
   if (!selected && producer.profiles[profile].sourceBuild === true) {
     const supplied = foreignNativeInput(root, nativeTaskPlans(root, graph, profile), profile, plan.installedPath)
     selected = record(root, supplied.path)
