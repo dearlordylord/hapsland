@@ -2,6 +2,11 @@
   "format": 1,
   "packageName": "@hapsland/hapsland",
   "repositoryUrl": "https://github.com/dearlordylord/hapsland.git",
+  "version": "0.1.8",
   "tag": "latest",
-  "version": "0.1.8"
+  "sourceCommit": "fb20500d3eeea8e255e1d8dd65546ea349be3af3",
+  "sourceTreeSha256": "5a6fcd421f9faccf6ac44597031c08cf08fac4ae0c949e6c1457af7ba53a15a1",
+  "buildPlatform": "linux-arm64",
+  "archiveSha256": "79c853d5c2ccef23b3cdd4d6ab9b4c86f0c4ace545e4284550b6cd6d51dde1e6",
+  "auditSha256": "602abd878d199fd13bb2a2f7b35cb59f51e1497a3b4a922168e529f0ed79b6c5"
 }
