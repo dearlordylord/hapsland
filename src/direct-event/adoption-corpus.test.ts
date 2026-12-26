@@ -199,6 +199,7 @@ describe("proposed adoption corpus native completeness", () => {
         const stale = fixture.category === "stale-support"
         const noRule = fixture.category === "no-target-rule"
         const partialRoot =
+          (fixture.category === "depth-limit" && fixture.branch.split("/")[0] !== "type-shape") ||
           ["excluded-transitive", "private-support", "tree-overflow-continue"].includes(fixture.category) ||
           fixture.category === "package-import"
         expect(selected).toEqual(
@@ -271,7 +272,7 @@ describe("proposed adoption corpus native completeness", () => {
               ? "ambiguous-update"
               : fixture.category === "unsupported-binding"
                 ? "function-overload"
-                : fixture.category === "depth-limit"
+                : ["depth-limit", "tree-overflow-continue"].includes(fixture.category)
                   ? "reference-limit"
                   : "missing-evidence"
           expect(observed?.analysis).toMatchObject({
