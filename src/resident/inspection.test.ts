@@ -763,7 +763,7 @@ describe("resident inspection capture", () => {
           records.flatMap(({ fact }) =>
             fact.kind === "preparation-omission" && fact.declaration === "Pair" ? [fact.reason] : []
           )
-        ).toEqual(["no-applicable-rule", "missing-evidence"]),
+        ).toEqual(["no-applicable-rule", "reference-limit"]),
       { timeout: 10_000 }
     )
   })

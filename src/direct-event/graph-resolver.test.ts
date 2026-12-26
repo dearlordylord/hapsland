@@ -25,7 +25,7 @@ import {
 import { resolveGraphUnit } from "@hapsland/source-analysis/direct-event/graph-resolver"
 import { GRAPH_LIMIT_CEILINGS } from "@hapsland/canonical-policy/canonical/graph-limits"
 import { compileRule } from "@hapsland/review-definition/rules/compiler"
-import { TYPE_INPUT_CONTRACT } from "@hapsland/review-definition/rules/targets"
+import { FUNCTION_INPUT_CONTRACT, TYPE_INPUT_CONTRACT } from "@hapsland/review-definition/rules/targets"
 import type { ReviewNode } from "@hapsland/source-artifacts/direct-event/artifact-model"
 import { controlledDecisionModelLayer } from "@hapsland/review-execution/review-execution/controlled-decision-model"
 
@@ -66,6 +66,226 @@ const rootOnlyRules = [
     "fixture-current"
   )
 ]
+
+describe("function review within graph limits", () => {
+  const functionRules = [false, true].map((related) =>
+    compileRule(
+      {
+        version: 1,
+        id: related ? "function-related" : "function-body",
+        question: "Is the function clear?",
+        criteria: { false: "No", true: "Yes" },
+        message: "Clarify function",
+        inputs: [
+          {
+            languages: ["typescript"],
+            kind: "function",
+            requires: related ? ["signature", "body", "resolved-local-calls"] : ["signature", "body"]
+          }
+        ]
+      },
+      "fixture:function-limits"
+    )
+  )
+  const source = [
+    `function leaf(): number { /* ${"x".repeat(2000)} */ return 1 }`,
+    "function helper(): number { return leaf() }",
+    "export function run(): number { return helper() + leaf() }"
+  ].join("\n")
+  for (const [field, limit] of [
+    ["outgoingEdges", 1],
+    ["work", 1],
+    ["depth", 1],
+    ["treeBytes", 1000]
+  ] as const) {
+    it.effect(`reviews the function body when related code exceeds ${field}`, () =>
+      Effect.gen(function* () {
+        const root = yield* Effect.promise(makeGitFixture)
+        yield* Effect.promise(() => put(root, "a.ts", source))
+        const observation = yield* adaptCodexDirectEvent(addEvent(root, ["a.ts"]))
+        if (observation === undefined) throw new Error("fixture adaptation failed")
+        const context = {
+          controlledWriter: true,
+          advicee: observation.advicee,
+          inputContract: FUNCTION_INPUT_CONTRACT,
+          rules: functionRules,
+          settings: {
+            backend: DEFAULT_BACKEND,
+            destination: DEFAULT_DESTINATION,
+            configuration: {
+              policy: resolveConfiguration(
+                [
+                  {
+                    name: "user",
+                    source: "fixture:function-limits",
+                    document: { version: 1, graphLimits: { version: 1, [field]: limit } }
+                  }
+                ],
+                root
+              )
+            }
+          }
+        } as const
+        const prepared = yield* prepareObservation(observation, context)
+        const ready = prepared.outcomes.find(
+          (outcome) => outcome.status === "ready" && outcome.prepared.input.declaration.name === "run"
+        )
+        if (ready?.status !== "ready") throw new Error("root function did not prepare")
+        expect(ready.prepared.input.completeness).toBe("incomplete-irrelevant")
+        expect(ready.prepared.input.rules.map((rule) => rule.id)).toEqual(["function-body"])
+        expect(ready.prepared.input.unit.root.references).toEqual(
+          ["helper", "leaf"].map((symbol) => ({
+            kind: "omitted",
+            site: { symbol },
+            target: { kind: "unresolved", symbol },
+            reason: "reference-limit"
+          }))
+        )
+        const observed = prepared.observation.outcomes.find((outcome) => outcome.status === "observed")
+        expect(observed?.status === "observed" && observed.analysis).toMatchObject({
+          status: "incomplete",
+          failures: expect.arrayContaining([{ root: "run", reason: "reference-limit" }])
+        })
+        const evaluated = yield* evaluatePrepared(ready.prepared).pipe(
+          Effect.provide(
+            controlledDecisionModelLayer({ answers: { "function-body": { _tag: "Probability", probability: 0.91 } } })
+          )
+        )
+        expect(evaluated.status).toBe("evaluated")
+        const relatedOnly = yield* prepareObservation(observation, { ...context, rules: [functionRules[1]!] })
+        expect(
+          relatedOnly.outcomes.some(
+            (outcome) => outcome.status === "ready" && outcome.prepared.input.declaration.name === "run"
+          )
+        ).toBe(false)
+      })
+    )
+  }
+  for (const [field, limit] of [
+    ["outgoingEdges", 1],
+    ["depth", 1],
+    ["work", 1],
+    ["treeBytes", 1000]
+  ] as const) {
+    it.effect(`names ${field} overflow in an imported function as a reference limit`, () =>
+      Effect.gen(function* () {
+        const root = yield* Effect.promise(makeGitFixture)
+        yield* Effect.promise(() =>
+          put(root, "a.ts", 'import { helper } from "./helper"; export function run(): number { return helper() }')
+        )
+        yield* Effect.promise(() =>
+          put(
+            root,
+            "helper.ts",
+            source
+              .replace("function helper", "export function helper")
+              .replace("return leaf() }", "return leaf() + another() }") + "\nfunction another(): number { return 2 }"
+          )
+        )
+        const observation = yield* adaptCodexDirectEvent(addEvent(root, ["a.ts"]))
+        if (observation === undefined) throw new Error("fixture adaptation failed")
+        const prepared = yield* prepareObservation(observation, {
+          controlledWriter: true,
+          advicee: observation.advicee,
+          inputContract: FUNCTION_INPUT_CONTRACT,
+          rules: functionRules,
+          settings: {
+            backend: DEFAULT_BACKEND,
+            destination: DEFAULT_DESTINATION,
+            configuration: {
+              policy: resolveConfiguration(
+                [
+                  {
+                    name: "user",
+                    source: "fixture:imported-function-limit",
+                    document: { version: 1, graphLimits: { version: 1, [field]: limit } }
+                  }
+                ],
+                root
+              )
+            }
+          }
+        })
+        const ready = prepared.outcomes.find((outcome) => outcome.status === "ready")
+        if (ready?.status !== "ready") throw new Error("root function did not prepare")
+        expect(ready.prepared.input.rules.map((rule) => rule.id)).toEqual(["function-body"])
+        expect(ready.prepared.input.unit.root.references).toMatchObject([
+          { kind: "omitted", reason: "reference-limit" }
+        ])
+        const observed = prepared.observation.outcomes.find((outcome) => outcome.status === "observed")
+        expect(observed?.status === "observed" && observed.analysis).toMatchObject({
+          status: "incomplete",
+          failures: expect.arrayContaining([{ root: "run", reason: "reference-limit" }])
+        })
+      })
+    )
+  }
+  it.effect("names the work limit when local work consumes the budget before a queued import", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      yield* Effect.promise(() =>
+        put(
+          root,
+          "a.ts",
+          'import { remote } from "./remote"; function helper(): number { return 1 }; export function run(): number { return helper() + remote() }'
+        )
+      )
+      yield* Effect.promise(() => put(root, "remote.ts", "export function remote(): number { return 2 }"))
+      const observation = yield* adaptCodexDirectEvent(addEvent(root, ["a.ts"]))
+      if (observation === undefined) throw new Error("fixture adaptation failed")
+      const selected = yield* eligibleNamedPath(root, "a.ts", DEFAULT_DIRECT_FILE_POLICY, observation.rootIdentity)
+      if (selected === undefined) throw new Error("root selection failed")
+      const capture = yield* captureStable(root, selected, {}, observation.rootIdentity)
+      if (capture.status !== "captured") throw new Error("root capture failed")
+      const unit = graphUnit(
+        yield* resolveGraphUnit("a.ts", capture.capture, "run", {
+          root,
+          rootIdentity: observation.rootIdentity,
+          policy: DEFAULT_DIRECT_FILE_POLICY,
+          branch: "function",
+          limits: { ...GRAPH_LIMIT_CEILINGS, work: 1 }
+        })
+      )
+      expect(unit?.root.references).toMatchObject([
+        { kind: "expanded", node: { artifact: { name: "helper" } } },
+        { kind: "omitted", reason: "reference-limit", site: { symbol: "remote" } }
+      ])
+    })
+  )
+  it.effect("still refuses a function whose own body exceeds the tree budget", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(makeGitFixture)
+      yield* Effect.promise(() => put(root, "a.ts", source))
+      const observation = yield* adaptCodexDirectEvent(addEvent(root, ["a.ts"]))
+      if (observation === undefined) throw new Error("fixture adaptation failed")
+      const selected = yield* eligibleNamedPath(root, "a.ts", DEFAULT_DIRECT_FILE_POLICY, observation.rootIdentity)
+      if (selected === undefined) throw new Error("root selection failed")
+      const capture = yield* captureStable(root, selected, {}, observation.rootIdentity)
+      if (capture.status !== "captured") throw new Error("root capture failed")
+      const base = {
+        root,
+        rootIdentity: observation.rootIdentity,
+        policy: DEFAULT_DIRECT_FILE_POLICY,
+        limits: { ...GRAPH_LIMIT_CEILINGS, treeBytes: 1000 }
+      }
+      expect(yield* resolveGraphUnit("a.ts", capture.capture, "leaf", { ...base, branch: "function" })).toEqual({
+        status: "refused",
+        reason: "reference-limit"
+      })
+      yield* Effect.promise(() => put(root, "b.ts", "interface B { value: string }; interface A { b: B }"))
+      const typePath = yield* eligibleNamedPath(root, "b.ts", DEFAULT_DIRECT_FILE_POLICY, observation.rootIdentity)
+      if (typePath === undefined) throw new Error("type selection failed")
+      const typeCapture = yield* captureStable(root, typePath, {}, observation.rootIdentity)
+      if (typeCapture.status !== "captured") throw new Error("type capture failed")
+      expect(
+        yield* resolveGraphUnit("b.ts", typeCapture.capture, "A", {
+          ...base,
+          limits: { ...GRAPH_LIMIT_CEILINGS, treeBytes: 100 }
+        })
+      ).toEqual({ status: "refused", reason: "reference-limit" })
+    })
+  )
+})
 
 describe("cross-file graph preparation", () => {
   it.effect("reports supporting capture refusal against its owning candidate and preserves partial preparation", () =>

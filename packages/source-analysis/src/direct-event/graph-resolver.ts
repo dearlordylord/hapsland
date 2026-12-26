@@ -345,11 +345,32 @@ const prepareGraphFrame = Effect.fn("DirectEvent.prepareGraphFrame")(function* (
     failedWork: 0,
     maxDepth: 0
   }
-  const built = buildLocal(rootFile, rootPath, name, visited, budget, 0)
+  let built = buildLocal(rootFile, rootPath, name, visited, budget, 0)
   if (built === undefined) return refused("missing-evidence")
-  if (!permitLocalGraphFacts(binding.limits, budget.work, budget.maxDepth, budget.maxTargetsInFile, 0))
-    return refused("reference-limit")
-  const unit = rootReviewUnit(built, binding.dependencies, binding.bindingFingerprint)
+  let unit = rootReviewUnit(built, binding.dependencies, binding.bindingFingerprint)
+  if (
+    !permitLocalGraphFacts(binding.limits, budget.work, budget.maxDepth, budget.maxTargetsInFile, 0) ||
+    bytes(unit) > binding.limits.treeBytes
+  ) {
+    if (binding.branch !== "function") return refused("reference-limit")
+    built = {
+      node: {
+        artifact: rootDeclaration.artifact,
+        references: rootDeclaration.references.map((reference) =>
+          omittedReference(reference.name, reference.kind === "unsupported" ? "unsupported" : "reference-limit")
+        )
+      },
+      pending: []
+    }
+    unit = rootReviewUnit(built, binding.dependencies, binding.bindingFingerprint)
+    if (bytes(unit) > binding.limits.treeBytes) return refused("reference-limit")
+    visited.clear()
+    visited.add(rootDeclaration.artifact.id)
+    budget.targetsByPath.clear()
+    budget.maxTargetsInFile = 0
+    budget.work = 0
+    budget.maxDepth = 0
+  }
   const frame: GraphFrame = {
     ...binding,
     unit,
@@ -385,6 +406,10 @@ const overTreeLimit = (frame: GraphFrame): boolean => bytes(frame.unit) > frame.
 const completedGraphResolution = (frame: GraphFrame): GraphRootResolution =>
   overTreeLimit(frame) ? refused("reference-limit") : resolved(frame.unit)
 const partialGraphResolution = (frame: GraphFrame, reason: string): GraphRootResolution => {
+  if (isGraphLimitReason(reason)) {
+    for (const edge of frame.pending.values())
+      edge.owner.references[edge.index] = omittedReference(edge.symbol, "reference-limit", edge.name)
+  }
   if (overTreeLimit(frame)) return refused("reference-limit")
   if (
     reason === "Deadline" ||
@@ -456,6 +481,7 @@ const resolveGraphEdge = Effect.fn("DirectEvent.resolveGraphEdge")(function* (
 ): Effect.fn.Return<GraphCommandResult> {
   const edge = frame.pending.get(edgeId)
   if (edge === undefined) return "invalid"
+  frame.pending.delete(edgeId)
   if (edge.bundled !== undefined) {
     const key = edge.bundled.declaration.artifact.id
     const targetId = graphTargetId(frame, key)
@@ -555,11 +581,13 @@ const sourceFileDeclaration = (
 const importedGraphWork = ({ budget, state }: GraphFrame): number =>
   projectImportGraph(state).work - (budget.work - budget.failedWork)
 /** The attempt still costs work, but its shape is not part of the unit and must not limit later files. */
-const rejectCapturedChild = (frame: GraphFrame, before: LocalBudget): void => {
+const rejectCapturedChild = (frame: GraphFrame, before: LocalBudget, limited?: Pending): void => {
   frame.budget.failedWork += frame.budget.work - before.work
   frame.budget.maxDepth = before.maxDepth
   frame.budget.maxTargetsInFile = before.maxTargetsInFile
   advanceGraph(frame, { kind: "captureFailed" })
+  if (limited !== undefined)
+    limited.owner.references[limited.index] = omittedReference(limited.symbol, "reference-limit", limited.name)
 }
 const capturedChildAllowed = (frame: GraphFrame, child: Built | undefined): child is Built =>
   child !== undefined &&
@@ -628,6 +656,11 @@ const inspectCapturedSource = (
     ? { node: { artifact: declaration.artifact, references: [] }, pending: [] }
     : buildLocal(file, path, target.name, visited, frame.budget, target.edge.depth + 1, target.edge.expectedKind)
   if (!permitLocalGraphFacts(frame.limits, frame.budget.work, 0, 0, frame.budget.graphWork)) {
+    target.edge.owner.references[target.edge.index] = omittedReference(
+      target.edge.symbol,
+      "reference-limit",
+      target.edge.name
+    )
     advanceGraph(frame, {
       kind: "captured",
       sourceBytes: source.byteLength,
@@ -638,7 +671,7 @@ const inspectCapturedSource = (
     return
   }
   if (!capturedChildAllowed(frame, child)) {
-    rejectCapturedChild(frame, before)
+    rejectCapturedChild(frame, before, child === undefined ? undefined : target.edge)
     return
   }
   attachCapturedChild(frame, targetId, target, path, source, file, declaration, child, before.work, visited)
@@ -668,7 +701,7 @@ const attachBundledSource = (
     target.edge.depth + 1
   )
   if (!capturedChildAllowed(frame, child)) {
-    rejectCapturedChild(frame, before)
+    rejectCapturedChild(frame, before, child === undefined ? undefined : target.edge)
     return
   }
   target.edge.owner.references[target.edge.index] = {

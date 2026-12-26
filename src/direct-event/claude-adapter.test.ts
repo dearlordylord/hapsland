@@ -189,7 +189,7 @@ describe("Claude Code direct adapter", () => {
       expect(result.failures.map((failure) => failure.reason)).not.toContain("ambiguous-update")
     })
 
-    it("names the graph limit that refuses a function with too many related declarations", async () => {
+    it("reviews a function without related declarations and names their graph limit", async () => {
       const helpers = Array.from({ length: 17 }, (_, index) => `function helper${index}(): number { return ${index} }`)
       const original = [
         ...helpers,
@@ -199,7 +199,7 @@ describe("Claude Code direct adapter", () => {
         ""
       ].join("\n")
       const result = await preparedEdit(original, "  return helper0()", "  return 1 + helper0()")
-      expect(result.ready).toEqual([])
+      expect(result.ready).toEqual(["total"])
       expect(result.failures).toContainEqual({ root: "total", reason: "reference-limit" })
       expect(result.failures.map((failure) => failure.reason)).not.toContain("missing-evidence")
     })
