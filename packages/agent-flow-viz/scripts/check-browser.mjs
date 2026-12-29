@@ -49,7 +49,7 @@ try {
         const details = canonical.locator(".preparation-reference-details")
         assert.match(
           await details.locator(".preparation-reference-counts").innerText(),
-          /2 artifact trees.*1 complete.*1 incomplete.*7\/8 files read.*20480\/20480/
+          /2 artifact trees.*1 complete.*1 incomplete.*7\/16 files read.*20480\/20480/
         )
         const graph = await details.locator("svg").textContent()
         assert.match(graph, /IMPORT \/ REFERENCE GRAPH/)
@@ -265,7 +265,7 @@ try {
   }
   assert.match(
     await canonical.innerText(),
-    /reviewCompleted accepted · 2 command\(s\): reservationReleased, reviewRecorded/
+    /reviewCompleted accepted · 2 output\(s\): reservationReleased, reviewRecorded/
   )
   assert.match(await page.locator(".production-flow").innerText(), /reviewCompleted accepted/)
   assert.equal(

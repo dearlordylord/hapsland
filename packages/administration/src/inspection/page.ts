@@ -352,6 +352,10 @@ function renderRecording(snapshot) {
 }
 function omissionLabel(reason) {
   const labels = {
+    'reference-limit': 'Related-code reference limit reached',
+    'missing-evidence': 'Required evidence is missing',
+    'ambiguous-update': 'The update could not be attributed unambiguously',
+    'unsupported-reference': 'Reference form is unsupported',
     'ineligible': 'Eligibility refused; exact reason was not captured',
     'not-included': 'Not matched by includes',
     'empty-includes': 'Includes is empty',

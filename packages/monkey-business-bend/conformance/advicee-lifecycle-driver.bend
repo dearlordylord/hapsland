@@ -2472,6 +2472,13 @@ def stop_wake_queue(wake: Bool, state: Types.State, queue: Queue, now: Nat) -> Q
     case True{}: stop_wake_finishes(Engine.stop_entries(state), queue, now)
     case False{}: queue
 
+def completed_payload(result: Canonical.Step, event: Canonical.CanonicalEvent,
+    state: Types.State) -> List<&2, Driver.Action>:
+  match result:
+    case Canonical.Advanced{_, outputs}: Collector.completed_payload(
+      Minimal.submission_recorded(outputs), event, Engine.canonical(state))
+    case _: []
+
 def observed_collector_finished(
   -F: Data,
   changed: Engine.CollectorHandled,
@@ -2496,7 +2503,17 @@ def observed_collector_finished(
             stop_wake_queue(
               stop_wake_event(event),
               state,
-              actions(List.append(&2, Driver.Action, emitted, following), queue, now, job),
+              actions(
+                List.append(
+                  &2,
+                  Driver.Action,
+                  emitted,
+                  List.append(&2, Driver.Action, following, completed_payload(result, event, state))
+                ),
+                queue,
+                now,
+                job
+              ),
               now
             ),
             jobs,

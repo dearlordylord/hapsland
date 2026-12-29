@@ -197,6 +197,35 @@ try {
     for (const item of projected.evidence)
       assert.ok(edges.has(`${item.from}:${item.to}`), `step ${index + 1}: evidence has a visible connection`)
   }
+  const replayScenario = (scenario) => {
+    const history = scenario.events.map((event) => ({ event, origin: "guided" }))
+    const result = replay.replayCanonical(history, history.length, scenario.limits).steps
+    for (const step of result) {
+      assert.equal(step.rejection, undefined)
+      for (const item of flow.projectFlowStep(step).evidence)
+        assert.ok(edges.has(`${item.from}:${item.to}`), "guided evidence has a visible connection")
+    }
+    return result
+  }
+  const registration = replayScenario(replay.REGISTRATION_SCENARIO)
+  assert.ok(registration[0].outputs.some((output) => output.kind === "permitIssued"))
+  assert.ok(registration[1].outputs.some((output) => output.kind === "permitReused"))
+  for (const [index, reason] of [
+    [2, "permit-late"],
+    [3, "root-changed"]
+  ]) {
+    assert.ok(registration[index].after.editRefusals.some((entry) => entry.reason === reason))
+    assert.ok(flow.projectFlowStep(registration[index]).changedStages.includes("admission"))
+  }
+  assert.ok(!registration[4].after.editRefusals.some((entry) => entry.tool === 2))
+  assert.ok(
+    registration[5].outputs.some((output) => output.kind === "refusalClassified" && output.reason === "permit-rejected")
+  )
+  const retirement = replayScenario(replay.FINISH_PERMIT_SCENARIO)
+  assert.deepEqual(retirement[2].after.admissions, retirement[2].before.admissions)
+  assert.ok(retirement[2].outputs.some((output) => output.kind === "permitKept"))
+  assert.deepEqual(retirement[3].outputs.find((output) => output.kind === "permitsRetired")?.tokens, [1])
+  assert.deepEqual(retirement[4].outputs.find((output) => output.kind === "permitsRetired")?.tokens, [2])
   const refusedHistory = [
     { event: { kind: "startReview", partition: 1, lifetime: 1, round: 1, operation: 999 }, origin: "manual" }
   ]

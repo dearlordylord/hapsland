@@ -213,3 +213,15 @@ identities independently of these maxima, so ordinary demos do not imply that a
 handful of records saturates native retention. Retained resource details are omitted from the diagram.
 
 Review responses use response authority.
+
+## Registration and refusal memory
+
+Registration, refusal classification, and finish-permit retirement display the
+checked canonical outputs. A step without cross-square movement explains its
+changed square or decision without adding an arrow. Host retirement facts enter
+through Agent edit, including Interrupt facts that bypass Advice collection.
+
+Refusal memory is resident-wide, bounded to 256 entries, and has no partition
+identity. The Admission inspector reads the complete resident snapshot and labels
+that scope. Agent planes omit refusal memory and completed-edit history rather
+than assigning unknown ownership to every agent.

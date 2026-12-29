@@ -162,7 +162,7 @@ const stageSignature = (state: CanonicalProjection, stage: FlowStage): unknown =
     case "observation":
       return []
     case "admission":
-      return [state.charges, state.global, state.partitions, state.admissions]
+      return [state.charges, state.global, state.partitions, state.admissions, state.editRefusals, state.completedEdits]
     case "sourcePending":
       return state.work.filter((item) => item.kind === "awaitingSourceRead").map((item) => item.operation)
     case "scheduling":
@@ -263,6 +263,20 @@ type Rule = Readonly<{
 }>
 /** Links without a shared checked identity require explicit event or output evidence. */
 const FACT_RULES: readonly Rule[] = [
+  {
+    from: "observation",
+    to: "admission",
+    source: "native fact",
+    description: "pre-edit registration facts supplied",
+    events: ["registerEdit"]
+  },
+  {
+    from: "observation",
+    to: "admission",
+    source: "native fact",
+    description: "host finish-permit retirement facts supplied",
+    events: ["retireFinishPermits"]
+  },
   {
     from: "observation",
     to: "admission",
@@ -414,6 +428,7 @@ export const projectFlowStep = (step: FlowStepInput | undefined, numbers?: Recor
   const after = sameSnapshot ? before : placements(step.after, numbers)
   const evidence: FlowEvidence[] = []
   const changedStages = new Set<FlowStage>()
+  if (step.outputs.some((output) => output.kind === "refusalClassified")) changedStages.add("admission")
   if (!sameSnapshot)
     for (const stage of FLOW_STAGES)
       if (JSON.stringify(stageSignature(step.before, stage)) !== JSON.stringify(stageSignature(step.after, stage)))

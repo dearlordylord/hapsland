@@ -69,3 +69,54 @@ it.each(permitScenarioCases)("bounded campaign observes $outcome POST at $durati
   expect(run.projection.dispatch.reviewServiceRequests).toEqual([])
   expect(restoreReplay(run.exportReplay()).observe()).toEqual(run.observe())
 })
+
+it("replays late registration and host retirement facts through the native resident", () => {
+  const run = createRun({ inputs: [], retention: 1000 })
+  const registration = (tool: number, started: number, now: number) => ({
+    kind: "registerEdit" as const,
+    tool,
+    attempt: {
+      status: "admissible" as const,
+      partition: 1,
+      lifetime: 1,
+      started,
+      deadline: started + 600_000,
+      now,
+      minimumStarted: 0,
+      facts: {
+        clockValid: true,
+        hostTimeout: 15_000,
+        hostMargin: 3_000,
+        startedUpper: started,
+        nowLower: now,
+        adviceePermitLimit: 32,
+        residentPermitLimit: 4096
+      }
+    }
+  })
+  run.schedule({ kind: "canonical", at: 1, event: registration(101, 1, 1) })
+  run.schedule({
+    kind: "canonical",
+    at: 2,
+    event: { kind: "retireFinishPermits", partition: 1, lifetime: 1, editsSettled: false }
+  })
+  run.schedule({ kind: "canonical", at: 3, event: registration(102, 3, 3) })
+  run.schedule({
+    kind: "canonical",
+    at: 4,
+    event: { kind: "retireFinishPermits", partition: 1, lifetime: 1, editsSettled: true, startedBefore: 2 }
+  })
+  run.schedule({
+    kind: "canonical",
+    at: 5,
+    event: { kind: "retireFinishPermits", partition: 1, lifetime: 1, editsSettled: true }
+  })
+  run.schedule({ kind: "canonical", at: 12_010, event: registration(103, 10, 12_010) })
+  run.advance({ untilTime: 12_011, maxEvents: 100 })
+  const outputs = run.observations.flatMap((frame) => frame.outputs)
+  expect(outputs.filter((output) => output.kind === "permitIssued")).toHaveLength(2)
+  expect(outputs.some((output) => output.kind === "permitKept")).toBe(true)
+  expect(outputs.filter((output) => output.kind === "permitsRetired")).toMatchObject([{ tokens: [1] }, { tokens: [2] }])
+  expect(run.projection.editRefusals).toContainEqual({ tool: 103, reason: "permit-late" })
+  expect(restoreReplay(run.exportReplay()).observe()).toEqual(run.observe())
+})

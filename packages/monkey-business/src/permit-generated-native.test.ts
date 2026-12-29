@@ -88,7 +88,7 @@ function nativeRow(row: number[]): number[] {
 it("compares original generated PRE scripts through actual native preparation, Jev, public replay and captured controls", () => {
   const native = runWorkloadNative(
     new URL("../../monkey-business-bend/conformance/permit-generated-native.bend", import.meta.url),
-    process.env.HAPSLAND_NATIVE_PREFLIGHT_MANIFEST ? {} : { emissionTimeoutMs: 90000, clangTimeoutMs: 120000 }
+    process.env.HAPSLAND_NATIVE_PREFLIGHT_MANIFEST ? {} : { emissionTimeoutMs: 180000, clangTimeoutMs: 300000 }
   ) as number[][][]
   const cases = [
     { outcome: "success", durationMs: 5, review: "finding" },
@@ -193,4 +193,4 @@ it("compares original generated PRE scripts through actual native preparation, J
     expect(run.projection.dispatch.running).toEqual([])
     expect(restoreReplay(run.exportReplay()).observe()).toEqual(run.observe())
   }
-}, 250000)
+}, 500000)

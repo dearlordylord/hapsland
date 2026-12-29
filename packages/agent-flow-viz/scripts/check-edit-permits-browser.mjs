@@ -96,8 +96,12 @@ try {
   )
   await load(ordinary)
   await check(ordinary.projection, ordinary.capacityMetadata)
+  const permitControls = inspector.locator(".simulation-permit-controls")
+  await permitControls.locator("summary").click()
+  for (const name of ["Late registration", "Interrupt retire", "Stop retire", "Keep unsettled permits"])
+    assert.equal(await permitControls.getByRole("button", { name, exact: true }).isEnabled(), true)
   await ensemble.screenshot({ path: `${directory}/${before ? "before" : "after"}-ordinary-3d.png` })
-  await click("Focus selected agent")
+  await click("Focus selected advicee")
   await check(ordinary.projection, ordinary.capacityMetadata)
   await ensemble.screenshot({ path: `${directory}/${before ? "before" : "after"}-ordinary-focus.png` })
   await admission(ensemble.locator(".ensemble-layer")).screenshot({

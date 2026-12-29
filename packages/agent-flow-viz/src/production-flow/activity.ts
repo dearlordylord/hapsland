@@ -32,6 +32,29 @@ export const flowPresentation = (
       ? { tool: last.event.tool, token: last.event.token, round: consumed.round }
       : undefined
   const issuedPermit = outputs.find((command) => command.kind === "permitIssued")
+  const admissionOutput = outputs.find(
+    (command) =>
+      ["permitReused", "editRegistrationRefused", "permitsRetired", "refusalClassified"].includes(command.kind) ||
+      (event === "retireFinishPermits" && command.kind === "permitKept")
+  )
+  const admissionMarker = (() => {
+    if (admissionOutput?.kind === "permitReused")
+      return `Permit reused${last?.event.kind === "registerEdit" ? ` for edit #${last.event.tool}` : ""}`
+    if (admissionOutput?.kind === "editRegistrationRefused") {
+      const cause = admissionOutput.cause
+      return `Registration refused: ${admissionOutput.reason} (${cause.kind === "admission-denied" ? cause.rejection : cause.kind === "check-refused" ? cause.check : `already completed: ${cause.reason}`})`
+    }
+    if (admissionOutput?.kind === "permitsRetired") {
+      const cutoff = last?.event.kind === "retireFinishPermits" ? last.event.startedBefore : undefined
+      return admissionOutput.tokens.length === 0
+        ? "No pending permits matched retirement"
+        : `${admissionOutput.tokens.length} permit(s) retired${cutoff === undefined ? "" : `; permits started before ${cutoff} retired; newer permits kept`}`
+    }
+    if (admissionOutput?.kind === "permitKept") return "Edits not yet settled by host; pending permits kept"
+    if (admissionOutput?.kind === "refusalClassified") return `Refusal classified: ${admissionOutput.reason}`
+    if (event === "forgetEditRefusal") return "Edit refusal memory cleared for the supplied tool"
+    return undefined
+  })()
   const startedRound = outputs.find((command) => command.kind === "roundStarted")
   const admittedSource = outputs.find((command) => command.kind === "observationAdmitted")
   const stopEvent = event === "stopPolled" || event === "stopGroupPolled"
@@ -103,6 +126,7 @@ export const flowPresentation = (
     last?.rejection !== undefined
       ? undefined
       : (() => {
+          if (admissionMarker !== undefined) return admissionMarker
           const newLeases = projection.collection.leases.length - (last?.before.collection.leases.length ?? 0)
           if (last?.event.kind === "collectionReserveLease" && newLeases > 1)
             return `${newLeases} advice groups leased for one Stop output; no output slot is reserved yet.`
@@ -209,6 +233,7 @@ export const flowPresentation = (
     consumed,
     editAccepted,
     issuedPermit,
+    admissionMarker,
     startedRound,
     admittedSource,
     stopEvent,

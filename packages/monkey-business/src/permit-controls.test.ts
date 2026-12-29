@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import {
   DEFAULT_PERMIT_LIMITS,
+  DEFAULT_PERMIT_PROFILE,
   decodePermitFacts,
   encodePermitCapture,
   validatePermitControl,
@@ -8,6 +9,7 @@ import {
 } from "./permit-controls.ts"
 
 it("preserves production defaults and bounds without accepting additional settings", () => {
+  expect(DEFAULT_PERMIT_PROFILE.lifetimeMs).toBe(600_000)
   expect(DEFAULT_PERMIT_LIMITS).toEqual({ perAdvicee: 32, resident: 4096 })
   expect(validatePermitLimits({})).toEqual(DEFAULT_PERMIT_LIMITS)
   expect(validatePermitLimits({ perAdvicee: 2 })).toEqual({ perAdvicee: 2, resident: 4096 })
@@ -35,6 +37,11 @@ it("captures PRE profile and rejects unknown or overflowing fields", () => {
     limits
   }
   const captured = encodePermitCapture(input)
+  expect(captured).toMatchObject({ host_timeout: 15_000, host_margin: 3_000 })
+  expect(encodePermitCapture({ ...input, hostTimeout: 20, hostMargin: 5 })).toMatchObject({
+    host_timeout: 20,
+    host_margin: 5
+  })
   expect(Object.isFrozen(captured)).toBe(true)
   expect(Object.isFrozen(captured.outcome)).toBe(true)
   limits.perAdvicee = 1

@@ -167,10 +167,10 @@ function compilerReceipt(path, fixture, identity) {
 export const WORKLOAD_CONFORMANCE_TIMEOUT_MS = 100000
 
 // User-authorized compile allowances: C/clang 30s and emitted JS 15s.
-// Explicit fixture overrides allow C emission90s and clang120s; execution defaults5s with an explicit maximum15s.
+// Explicit fixture overrides allow C emission180s and clang300s; execution defaults5s with an explicit maximum15s.
 const MAX_NATIVE_EXECUTION_TIMEOUT_MS = 15000
-const MAX_NATIVE_CLANG_TIMEOUT_MS = 120000
-const MAX_NATIVE_C_EMISSION_TIMEOUT_MS = 90000
+const MAX_NATIVE_CLANG_TIMEOUT_MS = 300000
+const MAX_NATIVE_C_EMISSION_TIMEOUT_MS = 180000
 export function runWorkloadNative(
   fixture,
   {

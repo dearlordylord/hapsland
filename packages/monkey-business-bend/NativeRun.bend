@@ -2671,7 +2671,7 @@ def permit_job_capture(facts: Maybe<&2, T.JobFacts>) -> Maybe<&2, PermitScenario
 
 def permit_started(capture: PermitScenario.Capture) -> Nat:
   match capture:
-    case PermitScenario.Capture{_, _, _, started, _, _, _, _, _}: started
+    case PermitScenario.Capture{_, _, _, started, _, _, _, _, _, _, _}: started
 
 def permit_issued_capture(
   capture: Maybe<&2, PermitScenario.Capture>,
@@ -4822,7 +4822,9 @@ def permit_edit_timing(
         duration,
         outcome,
         local,
-        resident
+        resident,
+        15000n,
+        3000n
       }
       schedule_action(
         replace_runtime(state, advanced_tool(runtime(state))),

@@ -297,7 +297,7 @@ const coverageFamilies = [
   {
     name: "Round and observation admission",
     match:
-      /^(openRound|admitObservation|startObservation|completeObservation|interruptObservation|issuePermit|consumePermit|releasePermit|expirePermit|retireFinishPermits|closePermitRound)$/,
+      /^(registerEdit|forgetEditRefusal|classifyRefusal|checkCompletedEdit|rememberCompletedEdit|quietRoundTick|quietRoundReset|forgetAdmission|retirePartition|openRound|admitObservation|startObservation|completeObservation|interruptObservation|issuePermit|consumePermit|releasePermit|expirePermit|retireFinishPermits|closePermitRound)$/,
     source: "packages/agent-flow-bend/Canonical.bend"
   },
   {
@@ -314,7 +314,7 @@ const coverageFamilies = [
   {
     name: "Jev ready, command, attempt and terminal facts",
     match:
-      /^(reviewServiceRequestReady|reviewServiceRequestStarted|reviewServiceRequestInterrupted|reviewServiceRequestSettled|startReview|retireReview|reviewCompleted|reviewObserved|reviewFailureCheck|findingCountUpdated)$/,
+      /^(reviewServiceRequestReady|reviewServiceRequestStarted|reviewServiceRequestInterrupted|reviewServiceRequestSettled|cancelReview|startReview|retireReview|reviewCompleted|reviewObserved|reviewFailureCheck|findingCountUpdated)$/,
     source: "packages/agent-flow-bend/Canonical.bend"
   },
   {
@@ -330,7 +330,7 @@ const coverageFamilies = [
   },
   {
     name: "Advice submission, uncertain output and reoffer",
-    match: /^submission/,
+    match: /^(submission|outputStarted|outputTerminal|adviceOrderCheck)/,
     source: "packages/agent-flow-bend/Delivery.bend"
   },
   {
@@ -350,7 +350,7 @@ const coverageFamilies = [
   },
   {
     name: "Reuse, cache and operational notice",
-    match: /^(reuse|cache|notice)/,
+    match: /^(reuse|cache|notice|sourceCacheCheck)/,
     source: "packages/agent-flow-bend/Reuse.bend"
   },
   {

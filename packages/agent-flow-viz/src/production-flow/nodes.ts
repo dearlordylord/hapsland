@@ -17,6 +17,7 @@ export const flowNodesView = <Message>(
     | "changedStages"
     | "inspect"
     | "storedResultTransition"
+    | "admissionMarker"
     | "issuedPermit"
     | "editAccepted"
     | "resident"
@@ -44,6 +45,7 @@ export const flowNodesView = <Message>(
     inspect,
     storedResultTransition,
     issuedPermit,
+    admissionMarker,
     editAccepted,
     resident,
     projection,
@@ -84,6 +86,7 @@ export const flowNodesView = <Message>(
             `${node.title}: ${node.detail}${
               node.id === "admission"
                 ? [
+                    admissionMarker,
                     storedResultTransition,
                     issuedPermit?.kind === "permitIssued" ? `Permit #${issuedPermit.token} issued` : undefined,
                     editAccepted ? `Permit #${editAccepted.token} used` : undefined

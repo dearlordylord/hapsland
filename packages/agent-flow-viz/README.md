@@ -647,3 +647,17 @@ native permit defaults remain 32 per advicee and 4096 per resident.
 
 
 Review responses use response authority.
+
+## Registration and finish-permit guided replay
+
+Guided replay includes pre-edit registration and finish-permit retirement cases.
+The registration case shows permit issuance, reuse, late registration, root-change
+refusal, refusal-memory removal, and refusal classification. The retirement case
+shows unsettled edits retaining permits, Interrupt retiring only permits before
+a supplied cutoff, and Stop retiring the remaining permits. Each step executes
+the checked canonical adapter. These synthetic cases do not establish native
+agent-runtime execution.
+
+Admission details show resident refusal memory separately from partition-owned
+permits. Agent planes omit refusal records because those records have no
+partition identity.

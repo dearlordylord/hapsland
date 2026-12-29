@@ -43,7 +43,19 @@ def facts(xs: List<&2, Permit.Fact>, state: C.State) -> List<&2, List<&2, Nat>>:
       row(result) <> facts(tail, next_state(result))
 
 def scenario(outcome: Permit.PostOutcome, delay: Nat) -> List<&2, List<&2, Nat>>:
-  +capture: Permit.Capture = Permit.Capture{1n, 1n, 7n, 1n, 11n, delay, outcome, 32n, 4096n}
+  +capture: Permit.Capture = Permit.Capture{
+    1n,
+    1n,
+    7n,
+    1n,
+    11n,
+    delay,
+    outcome,
+    32n,
+    4096n,
+    15000n,
+    3000n
+  }
   +issued = C.step(C.initial(L.Limits{512n, 1000000n, 16n, 100000n}), Permit.issue(capture, 1n))
   row(issued) <> facts(Permit.issued(capture, 1n), next_state(issued))
 

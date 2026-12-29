@@ -111,7 +111,7 @@ export const flowStepDetails = <Message>(
           `Branches at this step: ${
             outputs
               .filter((command) =>
-                /Refused|Unavailable|Interrupted|Ignored|Stale|Cancel|Clear|Finding|Waiting|Allowed|Expired|Lease|Reoffer|Unknown|Recorded|Terminal/.test(
+                /Retired|Reused|Kept|Classified|Refused|Unavailable|Interrupted|Ignored|Stale|Cancel|Clear|Finding|Waiting|Allowed|Expired|Lease|Reoffer|Unknown|Recorded|Terminal/.test(
                   command.kind
                 )
               )

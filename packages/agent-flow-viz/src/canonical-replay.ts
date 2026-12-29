@@ -91,16 +91,16 @@ export const SHOWCASE_SCENARIO = {
     { kind: "queueDispatch", ...showcaseScope, operation: 4 },
     { kind: "startReview", ...showcaseScope, operation: 4 },
     { kind: "reviewServiceRequestReady", ...showcaseReady, operation: 4 },
-    { kind: "reviewServiceRequestStarted", ...showcaseScope, operation: 4, request: 8 },
+    { kind: "reviewServiceRequestStarted", ...showcaseScope, operation: 4, reviewServiceRequestId: 8 },
     { kind: "queueDispatch", ...showcaseScope, operation: 6 },
     { kind: "startReview", ...showcaseScope, operation: 6 },
     { kind: "reviewServiceRequestReady", ...showcaseReady, operation: 6 },
-    { kind: "reviewServiceRequestStarted", ...showcaseScope, operation: 6, request: 9 },
+    { kind: "reviewServiceRequestStarted", ...showcaseScope, operation: 6, reviewServiceRequestId: 9 },
     {
       kind: "reviewServiceRequestSettled",
       ...showcaseScope,
       operation: 4,
-      request: 8,
+      reviewServiceRequestId: 8,
       outcome: "finding",
       currentWork: true
     },
@@ -111,7 +111,7 @@ export const SHOWCASE_SCENARIO = {
       kind: "reviewServiceRequestSettled",
       ...showcaseScope,
       operation: 6,
-      request: 9,
+      reviewServiceRequestId: 9,
       outcome: "finding",
       currentWork: true
     },
@@ -119,12 +119,12 @@ export const SHOWCASE_SCENARIO = {
     { kind: "queueDispatch", ...showcaseScope, operation: 7 },
     { kind: "startReview", ...showcaseScope, operation: 7 },
     { kind: "reviewServiceRequestReady", ...showcaseReady, operation: 7 },
-    { kind: "reviewServiceRequestStarted", ...showcaseScope, operation: 7, request: 10 },
+    { kind: "reviewServiceRequestStarted", ...showcaseScope, operation: 7, reviewServiceRequestId: 10 },
     {
       kind: "reviewServiceRequestSettled",
       ...showcaseScope,
       operation: 7,
-      request: 10,
+      reviewServiceRequestId: 10,
       outcome: "clear",
       currentWork: true
     },
@@ -228,6 +228,47 @@ export const ALTERNATE_LEDGER_LIMITS_SCENARIO = {
     { kind: "reserveCapacity", partition: 1, bytes: 20, purpose: "reviewUnit" }
   ] as CanonicalEvent[]
 }
+const registration = (tool: number, started: number, now = started + 100): CanonicalEvent => ({
+  kind: "registerEdit",
+  tool,
+  attempt: {
+    status: "admissible",
+    partition: 1,
+    lifetime: 1,
+    started,
+    now,
+    deadline: started + 600_000,
+    minimumStarted: 0,
+    facts: { ...showcasePermitFacts, hostTimeout: 15_000, hostMargin: 3_000, startedUpper: started, nowLower: now }
+  }
+})
+export const REGISTRATION_SCENARIO = {
+  name: "Pre-edit registration, reuse and refusal memory",
+  description:
+    "A repeated pre-edit hook reuses its permit. Late registration and a changed root leave refusal memory; forgetting removes one remembered refusal.",
+  limits: fixture.limits,
+  events: [
+    registration(1, 1_000),
+    registration(1, 1_000),
+    registration(2, 2_000, 14_000),
+    { kind: "registerEdit", tool: 3, attempt: { status: "check-failed", check: "root-changed" } },
+    { kind: "forgetEditRefusal", tool: 2 },
+    { kind: "classifyRefusal", check: "root-unanswered" }
+  ] as CanonicalEvent[]
+}
+export const FINISH_PERMIT_SCENARIO = {
+  name: "Stop and Interrupt permit retirement",
+  description:
+    "An unsettled host retains both permits. Interrupt retires only the old turn; Stop retires the remaining permit.",
+  limits: fixture.limits,
+  events: [
+    registration(1, 1_000),
+    registration(2, 5_000),
+    { kind: "retireFinishPermits", partition: 1, lifetime: 1, editsSettled: false },
+    { kind: "retireFinishPermits", partition: 1, lifetime: 1, editsSettled: true, startedBefore: 3_000 },
+    { kind: "retireFinishPermits", partition: 1, lifetime: 1, editsSettled: true }
+  ] as CanonicalEvent[]
+}
 export const CANONICAL_SCENARIOS = [
   SHOWCASE_SCENARIO,
   CAPACITY_SCENARIO,
@@ -252,7 +293,9 @@ export const CANONICAL_SCENARIOS = [
       return event as CanonicalEvent
     })
   })),
-  ALTERNATE_LEDGER_LIMITS_SCENARIO
+  ALTERNATE_LEDGER_LIMITS_SCENARIO,
+  REGISTRATION_SCENARIO,
+  FINISH_PERMIT_SCENARIO
 ] as const
 
 const stepReplayEntry = (

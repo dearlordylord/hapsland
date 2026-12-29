@@ -632,7 +632,7 @@ def expiry(state: T.State, profile: Expiry.Profile, runtime: T.RuntimeProfile) -
       }
 
 def default_permit() -> T.PermitProfile:
-  T.PermitProfile{0n, 30000n, Permit.Successful{}, 32n, 4096n}
+  T.PermitProfile{0n, 600000n, Permit.Successful{}, 32n, 4096n}
 
 def permit_current(value: Maybe<&2, T.PermitProfile>) -> T.PermitProfile:
   match value:

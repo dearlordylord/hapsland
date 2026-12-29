@@ -144,9 +144,28 @@ def permit_follow(event: Canonical.CanonicalEvent, outputs: List<&2, Canonical.O
     state: Types.State, queue: Minimal.Queue, duration: Nat, now: Nat) -> Minimal.Queue:
   match event:
     case Canonical.IssuePermit{partition, lifetime, tool, +started, deadline, _, _, _}:
-      Minimal.enqueue(permit_fact_actions(Engine.permit_issued(
-        PermitScenario.Capture{partition, lifetime, tool, started, deadline, duration,
-          PermitScenario.Successful{}, 2n, 2n}, issued_token(outputs))), queue, started)
+      Minimal.enqueue(
+        permit_fact_actions(
+          Engine.permit_issued(
+            PermitScenario.Capture{
+              partition,
+              lifetime,
+              tool,
+              started,
+              deadline,
+              duration,
+              PermitScenario.Successful{},
+              2n,
+              2n,
+              15000n,
+              3000n
+            },
+            issued_token(outputs)
+          )
+        ),
+        queue,
+        started
+      )
     case _: queue
 
 def permit_control(+state: Types.State, event: Canonical.CanonicalEvent) -> Types.State:
@@ -389,7 +408,7 @@ def permit_scenario(+duration: Nat) -> List<&2, List<&2, Nat>>:
   +state = duration_state(duration, 10n)
   permit_loop(10n, (state, Minimal.enqueue([Driver.Action{
     Engine.permit_issue(PermitScenario.Capture{1n, 1n, 1n, 10n, 20n, duration,
-      PermitScenario.Successful{}, 2n, 2n}, 10n), 0n, None{}, True{}, None{}}],
+      PermitScenario.Successful{}, 2n, 2n, 15000n, 3000n}, 10n), 0n, None{}, True{}, None{}}],
     Minimal.Queue{[], 0n, 0n}, 10n)), duration)
 
 def trace() -> List<&2, List<&2, Nat>>:

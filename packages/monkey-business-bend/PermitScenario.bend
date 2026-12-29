@@ -11,14 +11,15 @@ type PostOutcome is Data:
 
 type Capture is Data:
   Capture{partition: Nat, lifetime: Nat, tool: Nat, started: Nat, deadline: Nat,
-    post_delay: Nat, outcome: PostOutcome, advicee_limit: Nat, resident_limit: Nat}
+    post_delay: Nat, outcome: PostOutcome, advicee_limit: Nat, resident_limit: Nat,
+    host_timeout: Nat, host_margin: Nat}
 
 type Fact is Data:
   Fact{event: Canonical.CanonicalEvent, delay: Nat, job: Bool}
 
 def issue(capture: Capture, +now: Nat) -> Canonical.CanonicalEvent:
   match capture:
-    case Capture{p, l, tool, +started, +deadline, _, _, local, resident}:
+    case Capture{p, l, tool, +started, +deadline, _, _, local, resident, timeout, margin}:
       Canonical.IssuePermit{
         p,
         l,
@@ -29,8 +30,8 @@ def issue(capture: Capture, +now: Nat) -> Canonical.CanonicalEvent:
         0n,
         Admission.ProspectiveFacts{
           True{},
-          ((deadline - started : Nat) + (deadline - started : Nat) : Nat),
-          (deadline - started : Nat),
+          timeout,
+          margin,
           started,
           now,
           local,
@@ -77,7 +78,7 @@ def schedule_outcome(outcome: PostOutcome, +p: Nat, +l: Nat, +token: Nat,
 
 def issued(capture: Capture, token: Nat) -> List<&2, Fact>:
   match capture:
-    case Capture{p, l, tool, started, deadline, delay, outcome, _, _}:
+    case Capture{p, l, tool, started, deadline, delay, outcome, _, _, _, _}:
       schedule_outcome(outcome, p, l, token, tool, started, deadline, delay)
 
 # Admission's permit round differs from Canonical's resident-wide round identity.
@@ -122,7 +123,10 @@ law absent_post_expires:
   for resident: Nat
   for +token: Nat
   {
-    issued(Capture{p, l, tool, started, deadline, delay, Absent{}, local, resident}, token)
+    issued(
+      Capture{p, l, tool, started, deadline, delay, Absent{}, local, resident, 15000n, 3000n},
+      token
+    )
     == [expire(p, l, token, (deadline - started : Nat))]
     : List<&2, Fact>
   }

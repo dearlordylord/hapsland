@@ -36,3 +36,13 @@ and the dashboard consume them without depending on each other.
 
 Run `npm run typecheck` here; the dashboard build also runs this check and
 exercises replay evidence through its offline fixture.
+
+## Edit registration and finish permits
+
+Admission displays checked edit-registration outcomes, permit reuse, and finish-permit
+retirement. Registration and host retirement facts enter through Agent edit.
+Refusal-memory changes stay within Admission; they do not imply movement to another square.
+
+Edit refusal memory and completed-edit history have no partition identity. Agent
+planes omit those records. The Admission inspector identifies refusal memory as
+resident-wide and reads it from the complete resident snapshot.

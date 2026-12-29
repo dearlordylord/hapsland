@@ -3786,9 +3786,9 @@ def permitscenario_capture(
   suffix: List<&2, Nat>
 ) -> List<&2, Nat>:
   match values:
-    case PermitScenario.Capture{v0, v1, v2, v3, v4, v5, v6, v7, v8} <> Nil{}: 0n <> v0 <> v1 <> v2 <> v3 <> v4 <> v5 <> permitscenario_postoutcome(
+    case PermitScenario.Capture{v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10} <> Nil{}: 0n <> v0 <> v1 <> v2 <> v3 <> v4 <> v5 <> permitscenario_postoutcome(
       [v6],
-      v7 <> v8 <> suffix
+      v7 <> v8 <> v9 <> v10 <> suffix
     )
     case _: 999999n <> suffix
 

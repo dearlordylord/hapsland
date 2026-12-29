@@ -23,7 +23,7 @@ export const DEFAULT_PERMIT_LIMITS: PermitLimits = Object.freeze({ ...DEFAULT_ED
 export const DEFAULT_PERMIT_PROFILE: PermitProfile = Object.freeze({
   outcome: "success",
   durationMs: 0,
-  lifetimeMs: 30000
+  lifetimeMs: 600_000
 })
 const readLimits = decoder(PermitLimitsSchema)
 const readLimitSettings = decoder(EditPermitLimitsSettings)
@@ -56,7 +56,9 @@ const CaptureSchema = Schema.Struct({
   deadline: PositiveNat,
   postDelay: Nat.check(Schema.isLessThanOrEqualTo(1_000_000_000)),
   outcome: PermitProfileSchema.fields.outcome,
-  limits: PermitLimitsSchema
+  limits: PermitLimitsSchema,
+  hostTimeout: Schema.optionalKey(PositiveNat),
+  hostMargin: Schema.optionalKey(Nat)
 }).check(Schema.makeFilter((value) => value.deadline >= value.started && value.started + value.postDelay < 2 ** 48))
 export type PermitCapture = typeof CaptureSchema.Type
 const readCapture = decoder(CaptureSchema)
@@ -74,7 +76,9 @@ export const encodePermitCapture = (value: unknown) => {
     post_delay: capture.postDelay,
     outcome: Object.freeze({ $: `PermitScenario.${outcomes[capture.outcome]}` }),
     advicee_limit: capture.limits.perAdvicee,
-    resident_limit: capture.limits.resident
+    resident_limit: capture.limits.resident,
+    host_timeout: capture.hostTimeout ?? 15_000,
+    host_margin: capture.hostMargin ?? 3_000
   })
 }
 const FactSchema = Schema.Struct({

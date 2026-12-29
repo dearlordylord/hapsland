@@ -23846,9 +23846,9 @@ function $PermitScenario_issue(_capture_0, _now_0) {
   const _deadline_0 = _capture_0["deadline"];
   const _local_0 = _capture_0["advicee_limit"];
   const _resident_0 = _capture_0["resident_limit"];
-  const _x_0 = (_deadline_0 < _started_0 ? 0 : _deadline_0 - _started_0);
-  const _x_1 = (_deadline_0 < _started_0 ? 0 : _deadline_0 - _started_0);
-  return {$: "Canonical.IssuePermit", "partition": _p_0, "lifetime": _l_0, "tool": _tool_0, "started": _started_0, "deadline": _deadline_0, "now": _now_0, "minimum_started": 0, "facts": {$: "Admission.ProspectiveFacts", "clock_valid": true, "host_timeout": nat_chk(_x_0 + _x_1), "host_margin": (_deadline_0 < _started_0 ? 0 : _deadline_0 - _started_0), "started_upper": _started_0, "now_lower": _now_0, "advicee_permit_limit": _local_0, "resident_permit_limit": _resident_0}};
+  const _timeout_0 = _capture_0["host_timeout"];
+  const _margin_0 = _capture_0["host_margin"];
+  return {$: "Canonical.IssuePermit", "partition": _p_0, "lifetime": _l_0, "tool": _tool_0, "started": _started_0, "deadline": _deadline_0, "now": _now_0, "minimum_started": 0, "facts": {$: "Admission.ProspectiveFacts", "clock_valid": true, "host_timeout": _timeout_0, "host_margin": _margin_0, "started_upper": _started_0, "now_lower": _now_0, "advicee_permit_limit": _local_0, "resident_permit_limit": _resident_0}};
 }
 
 function $PermitScenario_expire(_p_0, _l_0, _token_0, _delay_0) {
@@ -30130,7 +30130,7 @@ function $List_contains_0_c24(_t_0,_x_0) {
     return $List_contains_0(_t_0, _x_0);
   }
 }
-export const SOURCE_IDENTITY = "shared-monkey-business-source-sha256:73b4d17885004ece4a4c5da7a2e6be46a986aadfd90091f42b778b31b9cfbc5a";
+export const SOURCE_IDENTITY = "shared-monkey-business-source-sha256:8d9c93ddb85857299c1ee8e23b39cebf03c0bb5e11a001d38844e0c0d17e934c";
 export const PREPARATION_SOURCE_IDENTITY = "import-preparation-sha256:82d517ada54edc4f9d73e08250583064e188c06c31810ab96e8da60d3806a93b";
 
 const facts = value => {

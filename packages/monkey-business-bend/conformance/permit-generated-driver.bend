@@ -127,11 +127,25 @@ def follow(
       duration,
       outcome,
       local,
-      resident
+      resident,
+      timeout,
+      margin
     }:
       facts(
         Engine.permit_issued(
-          Permit.Capture{p, l, tool, started, deadline, duration, outcome, local, resident},
+          Permit.Capture{
+            p,
+            l,
+            tool,
+            started,
+            deadline,
+            duration,
+            outcome,
+            local,
+            resident,
+            timeout,
+            margin
+          },
           tokens(outputs)
         ),
         queue,
@@ -356,7 +370,7 @@ def opened(transition: Engine.Transition) -> Types.State:
 def captured(timing: Workload.PreTiming, outcome: Permit.PostOutcome) -> Permit.Capture:
   match timing:
     case Workload.PreTiming{started, deadline, _, duration, _}:
-      Permit.Capture{1n, 1n, 1n, started, deadline, duration, outcome, 32n, 4096n}
+      Permit.Capture{1n, 1n, 1n, started, deadline, duration, outcome, 32n, 4096n, 15000n, 3000n}
 
 def run(
   +outcome: Permit.PostOutcome,

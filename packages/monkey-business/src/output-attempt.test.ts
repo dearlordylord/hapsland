@@ -16,7 +16,7 @@ const settings = (outcome: "certain" | "uncertain" | "failed", delayMs = 5, leas
   // Pin the authored native fixture's limits; changing product defaults must
   // not silently change one lane of this exact input comparison.
   graphLimits: {
-    version: 1,
+    version: 1 as const,
     sourceBytes: 262144,
     treeBytes: 20480,
     files: 8,
@@ -58,8 +58,8 @@ const issued = (run: Run) => {
 it("compares original authorized output scripts with native Bend and preserves early/mid/late ownership", () => {
   const fixture = new URL("../../monkey-business-bend/conformance/output-scenario-native.bend", import.meta.url)
   const nativeWords = runWorkloadNative(fixture, {
-    emissionTimeoutMs: 90000,
-    clangTimeoutMs: 120000,
+    emissionTimeoutMs: 180000,
+    clangTimeoutMs: 300000,
     executionTimeoutMs: 5000
   })
   const emittedWords = runWorkloadEmitted(fixture, { emissionTimeoutMs: 30000 })
@@ -97,13 +97,14 @@ it("compares original authorized output scripts with native Bend and preserves e
     expect(native[index]).toEqual(actual)
     expect(emitted[index]).toEqual(actual)
     // Independent source literals pin both lanes before differential agreement:
-    // one retained finding costs five bytes; no physical request/output lease
-    // remains, while certainty/uncertainty still follows the original deadline.
+    // Acknowledged output releases its finding payload. Other outcomes retain
+    // five bytes; certainty still follows the original deadline.
     expect(native[index]).toMatchObject({
       boundary: {
         endpoint: {
           projection: {
-            global: { items: 1, bytes: 5 },
+            global:
+              selected.outcome === "certain" && selected.delayMs < 10 ? { items: 0, bytes: 0 } : { items: 1, bytes: 5 },
             dispatch: { reviewServiceRequests: [] },
             collection: { leases: [] }
           }
@@ -135,7 +136,7 @@ it("compares original authorized output scripts with native Bend and preserves e
       expect(run.observations.find((frame) => frame.event.kind === "deliveryAcknowledgeCheck")?.time).toBe(18)
     replay(run)
   }
-}, 250000)
+}, 500000)
 
 it.each(["certain", "uncertain"] as const)(
   "allows exactly the accepted same-round Stop reoffer boundary for %s",

@@ -41,13 +41,28 @@ export const permitControls = <Message>(
     [h.Class("simulation-permit-controls")],
     [
       h.summary([], ["Edit permits and PRE/POST outcomes"]),
+      h.div(
+        [],
+        [
+          button("Late registration", "permit-late"),
+          button("Interrupt retire", "permit-interrupt"),
+          button("Stop retire", "permit-stop"),
+          button("Keep unsettled permits", "permit-unsettled")
+        ]
+      ),
       h.p(
         [],
         [
           `Pending permit limits: ${limits.perAdvicee} per advicee, ${limits.resident} resident-wide. Production defaults are 32 and 4096; demo values and replay values remain explicit.`
         ]
       ),
-      h.div([], [button("Use production permit defaults", "permit-limits:32:4096")]),
+      h.div(
+        [],
+        [
+          button("Use production permit defaults", "permit-limits:32:4096"),
+          button("Use 10 minute permit lifetime", `permit-profile:${profile.outcome}:${profile.durationMs}:600000`)
+        ]
+      ),
       h.p(
         [],
         [

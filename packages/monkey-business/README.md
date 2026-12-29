@@ -513,3 +513,16 @@ fix additionally needs an externally bounded failed-opening execution, refusal
 then recovery, and independently expected non-idle/replay endpoints. A reducer
 change needs its existing canonical proofs and authority/artifact checks; a host
 refactor must not claim them from native/TypeScript agreement alone.
+
+## Pre-edit timing and finish-permit controls
+
+New permit profiles use a 600,000 ms lifetime. Captured registration facts
+carry a separate 15,000 ms host timeout and 3,000 ms margin. Permit lifetime
+does not determine the pre-edit registration window. The late-registration control supplies the canonical registration event so
+checked refusal memory remains observable. Generated permit issuance retains
+its existing canonical issue event.
+
+The dashboard supplies late registration and finish-permit retirement examples
+through the public scheduled-event boundary. Interrupt supplies a start-time
+cutoff, Stop omits the cutoff, and unsettled host edits keep pending permits.
+These are synthetic host facts and do not establish native runtime behavior.

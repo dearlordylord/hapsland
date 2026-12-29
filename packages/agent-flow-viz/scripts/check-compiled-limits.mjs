@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -14,7 +14,11 @@ let browser
 try {
   const sourceBend = join(root, "packages/agent-flow-bend")
   const alternateBend = join(temporary, "packages/agent-flow-bend")
+  symlinkSync(join(root, "node_modules"), join(temporary, "node_modules"), "dir")
   cpSync(sourceBend, alternateBend, { recursive: true })
+  cpSync(join(root, "packages/bend-javascript-abi"), join(temporary, "packages/bend-javascript-abi"), {
+    recursive: true
+  })
   writeFileSync(join(temporary, "package.json"), '{"type":"module"}\n')
   mkdirSync(join(temporary, "src/canonical"), { recursive: true })
   const dispatchFile = join(alternateBend, "Dispatch.bend")

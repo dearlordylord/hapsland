@@ -83,7 +83,7 @@ export const initialSimulation: SimulationModel = {
   permitPerAdvicee: "16",
   permitResident: "64",
   permitDuration: "1",
-  permitLifetime: "30000",
+  permitLifetime: "600000",
   agentId: "agent-1",
   agentCount: "1",
   resourceScenario: "none",

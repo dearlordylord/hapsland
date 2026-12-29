@@ -145,6 +145,50 @@ const names: Record<string, string> = {
 export const decodeDriverEvent = (value: unknown): CanonicalEvent => {
   const event = readRecord(value)
   if (typeof event.$ !== "string" || !event.$.startsWith("Canonical.")) throw new TypeError("invalid driver event")
+  if (event.$ === "Canonical.RegisterEdit") {
+    if (Object.keys(event).length !== 3) throw new TypeError("invalid registration event")
+    if (readRecord(event.attempt).$ === "Canonical.CheckFailed") {
+      const failed = readRecord(event.attempt)
+      if (Object.keys(failed).length !== 2) throw new TypeError("invalid failed registration")
+      const check = readRecord(failed.check)
+      if (typeof check.$ !== "string") throw new TypeError("invalid registration check")
+      if (Object.keys(check).length !== 1 || !check.$.startsWith("Canonical."))
+        throw new TypeError("invalid registration check")
+      return readCanonicalEvent({
+        kind: "registerEdit",
+        tool: readNat(event.tool),
+        attempt: {
+          status: "check-failed",
+          check: check.$.slice(10).replace(/[A-Z]/g, (letter, index) => `${index ? "-" : ""}${letter.toLowerCase()}`)
+        }
+      })
+    }
+    const attempt = readRecord(event.attempt)
+    if (attempt.$ !== "Canonical.Admissible") throw new TypeError("invalid registration attempt")
+    const issued = decodeDriverEvent({ ...attempt, $: "Canonical.IssuePermit", tool: event.tool })
+    if (issued.kind !== "issuePermit") throw new TypeError("invalid registration attempt")
+    const { kind: _kind, tool: _tool, ...facts } = issued
+    return readCanonicalEvent({
+      kind: "registerEdit",
+      tool: readNat(event.tool),
+      attempt: { status: "admissible", ...facts }
+    })
+  }
+  if (event.$ === "Canonical.RetireFinishPermits") {
+    const cutoff = readRecord(event.started_before)
+    if (
+      Object.keys(event).length !== 5 ||
+      (cutoff.$ === "Some" ? Object.keys(cutoff).length !== 2 : cutoff.$ !== "None" || Object.keys(cutoff).length !== 1)
+    )
+      throw new TypeError("invalid finish retirement event")
+    return readCanonicalEvent({
+      kind: "retireFinishPermits",
+      partition: readNat(event.partition),
+      lifetime: readNat(event.lifetime),
+      editsSettled: readBool(event.edits_settled),
+      ...(cutoff.$ === "Some" ? { startedBefore: readNat(cutoff.value) } : {})
+    })
+  }
   const result: Record<string, unknown> = { kind: event.$.slice(10).replace(/^./, (c) => c.toLowerCase()) }
   for (const [key, item] of Object.entries(event)) {
     if (key === "$") continue

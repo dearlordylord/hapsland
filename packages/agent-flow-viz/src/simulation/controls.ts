@@ -15,9 +15,89 @@ import type { SimulationRun } from "./run-model"
 export const applySimulationControl = (
   model: SimulationModel,
   action: string,
-  run: Pick<SimulationRun, "applyControl" | "observe" | "futurePermitProfile" | "interventions" | "now"> | undefined,
+  run:
+    | Pick<
+        SimulationRun,
+        | "applyControl"
+        | "observe"
+        | "futurePermitProfile"
+        | "interventions"
+        | "now"
+        | "schedule"
+        | "agentScopes"
+        | "editPermitLimits"
+        | "runtimeSnapshot"
+      >
+    | undefined,
   replaySource: boolean
 ): SimulationModel | undefined => {
+  if (["permit-late", "permit-stop", "permit-interrupt", "permit-unsettled"].includes(action)) {
+    if (!run || replaySource) return { ...model, feedback: "Start a live run before supplying permit facts." }
+    const scope = run.agentScopes.find((value) => value.agent === model.agentId) ?? run.agentScopes[0]
+    if (!scope) return { ...model, feedback: "No agent is available." }
+    const resident = run.observe().projection
+    const admission = resident.admissions.find((value) => value.partition === scope.partition)
+    if (!admission)
+      return { ...model, feedback: "Wait for the selected agent’s first PRE before supplying permit facts." }
+    const lifetime = admission.lifetime
+    const now = run.now
+    if (action === "permit-late") {
+      const tools = [
+        ...resident.admissions.flatMap((value) => value.permits.map((permit) => permit.tool)),
+        ...resident.completedEdits.map((value) => value.tool),
+        ...resident.editRefusals.map((value) => value.tool)
+      ]
+      for (const item of run.runtimeSnapshot().queue) {
+        if (item.input.kind === "canonical" && "tool" in item.input.event) tools.push(item.input.event.tool)
+      }
+      const tool = Math.max(2 ** 40, ...tools) + 1
+      const started = now
+      const observed = now + 12_000
+      run.schedule({
+        kind: "canonical",
+        at: observed,
+        event: {
+          kind: "registerEdit",
+          tool,
+          attempt: {
+            status: "admissible",
+            partition: scope.partition,
+            lifetime,
+            started,
+            deadline: started + 600_000,
+            now: observed,
+            minimumStarted: 0,
+            facts: {
+              clockValid: true,
+              hostTimeout: 15_000,
+              hostMargin: 3_000,
+              startedUpper: started,
+              nowLower: observed,
+              adviceePermitLimit: run.editPermitLimits.perAdvicee,
+              residentPermitLimit: run.editPermitLimits.resident
+            }
+          }
+        }
+      })
+    } else
+      run.schedule({
+        kind: "canonical",
+        at: now,
+        event: {
+          kind: "retireFinishPermits",
+          partition: scope.partition,
+          lifetime,
+          editsSettled: action !== "permit-unsettled",
+          ...(action === "permit-interrupt" ? { startedBefore: now } : {})
+        }
+      })
+    return {
+      ...model,
+      selected: -1,
+      revision: model.revision + 1,
+      feedback: `Scheduled ${action} native facts for ${scope.agent}.`
+    }
+  }
   const lifecycle = adviceeLifecycleAction(action)
   const permit = permitAction(action)
   if (lifecycle || permit || action === "permitLimits" || action === "permitTiming") {

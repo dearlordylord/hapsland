@@ -59,6 +59,14 @@ export const stageResourceDetails = <Message>(
           : undefined)
     const usage = resident.partitions.find((p) => p.partition === scopedPartition)
     rows.push(
+      h.p(
+        [],
+        ["Resident refusal memory (shared across partitions) · bounded to 256 records; ownership is not recorded"]
+      ),
+      h.ul(
+        [],
+        resident.editRefusals.map((item) => h.li([], [`Tool #${item.tool}: ${item.reason}`]))
+      ),
       h.p([], ["Selected agent / partition · common ledger"]),
       resourceMeter(h, "Items", usage?.items ?? 0, resident.limits.partitionItems),
       resourceMeter(h, "Bytes", usage?.bytes ?? 0, resident.limits.partitionBytes),

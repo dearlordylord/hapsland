@@ -135,17 +135,17 @@ it("reports a bounded-output failure and cleans the fresh directory", () => {
 it("allows an explicit bounded C allowance without changing clang or execution defaults", () => {
   spawn.mockReturnValue({ status: 0, stdout: "[0]", stderr: "" })
   expect(
-    runWorkloadNative(new URL("file:///tmp/owned-output-bound-fixture.bend"), { emissionTimeoutMs: 90000 })
+    runWorkloadNative(new URL("file:///tmp/owned-output-bound-fixture.bend"), { emissionTimeoutMs: 180000 })
   ).toEqual([0])
-  expect(spawn.mock.calls.map((call) => call[2].timeout)).toEqual([90000, 30000, 5000])
+  expect(spawn.mock.calls.map((call) => call[2].timeout)).toEqual([180000, 30000, 5000])
 })
 
-it("allows an explicit clang90 allowance without changing emission or execution defaults", () => {
+it("allows an explicit clang300 allowance without changing emission or execution defaults", () => {
   spawn.mockReturnValue({ status: 0, stdout: "[0]", stderr: "" })
-  expect(runWorkloadNative(new URL("file:///tmp/owned-output-bound-fixture.bend"), { clangTimeoutMs: 90000 })).toEqual([
-    0
-  ])
-  expect(spawn.mock.calls.map((call) => call[2].timeout)).toEqual([30000, 90000, 5000])
+  expect(runWorkloadNative(new URL("file:///tmp/owned-output-bound-fixture.bend"), { clangTimeoutMs: 300000 })).toEqual(
+    [0]
+  )
+  expect(spawn.mock.calls.map((call) => call[2].timeout)).toEqual([30000, 300000, 5000])
 })
 
 it("allows execution15 while leaving default execution5 unchanged", () => {
@@ -166,15 +166,15 @@ it.each([0, -1, 15001, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
   }
 )
 
-it("rejects a clang allowance over120 before identity capture or spawn", () => {
+it("rejects a clang allowance over300 before identity capture or spawn", () => {
   expect(() =>
-    runWorkloadNative(new URL("file:///tmp/owned-output-bound-fixture.bend"), { clangTimeoutMs: 120001 })
+    runWorkloadNative(new URL("file:///tmp/owned-output-bound-fixture.bend"), { clangTimeoutMs: 300001 })
   ).toThrow("invalid native clang timeout")
   expect(spawn).not.toHaveBeenCalled()
   expect(preflight.capture).not.toHaveBeenCalled()
 })
 
-it.each([0, -1, 90001, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+it.each([0, -1, 180001, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
   "rejects invalid C allowance %s before any spawn",
   (emissionTimeoutMs) => {
     expect(() =>

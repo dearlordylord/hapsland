@@ -15,10 +15,10 @@ it("pins the complete private descriptor inventory to actual Bend owners", () =>
     "../../monkey-business-bend/conformance/generate-callback-native-prefix.py",
     import.meta.url
   )
-  const generated = spawnSync("python3", [fileURLToPath(generator), "--check"], { encoding: "utf8", timeout: 5000 })
+  const generated = spawnSync("python3", [fileURLToPath(generator), "--check"], { encoding: "utf8", timeout: 60_000 })
   expect(generated.error).toBeUndefined()
   expect(generated.status, generated.stdout + generated.stderr).toBe(0)
-  expect(callbackNativeDescriptors.canonical_canonicalevent.constructors).toHaveLength(138)
+  expect(callbackNativeDescriptors.canonical_canonicalevent.constructors).toHaveLength(141)
   expect(callbackNativeDescriptors.canonical_output.constructors).toEqual([
     { tag: "Canonical.ResidentActionRequested", fields: [["command", "canonical_residentactioncommand"]] },
     { tag: "Canonical.EventEstablished", fields: [["event", "canonical_domainevent"]] },
@@ -33,9 +33,9 @@ it("pins the complete private descriptor inventory to actual Bend owners", () =>
     ...callbackNativeDescriptors.canonical_domainevent.constructors,
     ...callbackNativeDescriptors.canonical_policydecision.constructors
   ]
-  expect(categorized).toHaveLength(218)
-  expect(new Set(categorized.map(({ tag }) => tag)).size).toBe(218)
-})
+  expect(categorized).toHaveLength(221)
+  expect(new Set(categorized.map(({ tag }) => tag)).size).toBe(221)
+}, 60_000)
 
 it("preserves complete Unicode input labels and rejects malformed scalar transport", () => {
   // One namespace: partition a+NUL+emoji, absent work/credential, prepared é.

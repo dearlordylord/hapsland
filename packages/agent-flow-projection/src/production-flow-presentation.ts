@@ -92,6 +92,10 @@ export const SQUARES: Record<Place, Square> = {
     y: 52,
     facets: (s, n) => [
       facet(
+        "edit refusals",
+        s.editRefusals.map((x) => `Tool #${x.tool}: ${x.reason}`)
+      ),
+      facet(
         "edit permits",
         ids(
           s.admissions.flatMap((x) => x.permits.map((permit) => permit.token)),
